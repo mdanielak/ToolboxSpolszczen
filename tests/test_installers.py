@@ -48,7 +48,10 @@ class InstallerTests:
 
     def test_install_relative_path_with_spaces_and_brackets(self):
         self.run_installer("--projekt", self.project.name)
-        self.assertEqual(files(self.project / ".opencode"), files(ROOT / ".opencode"))
+        installed = files(self.project / ".opencode")
+        pointer = installed.pop("PROJEKTSPOLSZCZENAI.txt")
+        self.assertEqual(pointer.decode("utf-8").strip(), str(ROOT.resolve()))
+        self.assertEqual(installed, files(ROOT / ".opencode"))
 
     def test_repeat_preserves_custom_files_and_whole_skill(self):
         self.run_installer("--projekt", self.project)
@@ -72,6 +75,8 @@ class InstallerTests:
                      ("--projekt", ""), ("--wrong", str(self.project)),
                      ("-ConfigDir", str(self.project)),
                      ("--projekt", str(self.project), "extra"),
+                     ("--aktualizuj", "--projekt", str(self.project)),
+                     ("--projekt", str(self.project), "--aktualizuj", "--aktualizuj"),
                      ("--projekt", str(self.project), "--projekt", str(self.project))]:
             with self.subTest(args=args):
                 self.run_installer(*args, ok=False)
@@ -137,6 +142,169 @@ class InstallerTests:
         (source / ".opencode" / "agents").mkdir(parents=True)
         self.run_installer("--projekt", self.project, source=source, ok=False)
         self.assertFalse((self.project / ".opencode").exists())
+
+    def bundle(self):
+        source = self.base / "Toolbox ze spacjami [PL]"
+        shutil.copytree(ROOT / ".opencode", source / ".opencode")
+        shutil.copy2(ROOT / self.script, source / self.script)
+        return source
+
+    def test_update_backups_changes_and_preserves_knowledge_and_custom_files(self):
+        source = self.bundle()
+        self.run_installer("--projekt", self.project, source=source)
+        dest = self.project / ".opencode"
+        old_agent = b"moj agent"
+        old_skill = b"moj skill"
+        (dest / "agents/localizer.md").write_bytes(old_agent)
+        (dest / "skills/translate/SKILL.md").write_bytes(old_skill)
+        notes = dest / "skills/game-recon/references/engines"
+        (notes / "unity.md").write_text("moje doswiadczenia")
+        (notes / "cases/local.md").write_text("moj przypadek")
+        (dest / "skills/translate/notatki.txt").write_text("zostaw")
+        (dest / "skills/font-check/SKILL.md").unlink()
+        (source / ".opencode/skills/translate/.hidden").write_text("ukryty")
+        (source / ".opencode/skills/game-recon/references/engines/cases/new.md").write_text("nowy")
+        self.run_installer("--projekt", self.project, "--aktualizuj", source=source)
+        backups = list(dest.glob("toolbox-backup-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(files(backups[0]), {
+            "agents/localizer.md": old_agent, "skills/translate/SKILL.md": old_skill,
+        })
+        for name in ("agents/localizer.md", "skills/translate/SKILL.md", "skills/font-check/SKILL.md"):
+            self.assertEqual((dest / name).read_bytes(), (source / ".opencode" / name).read_bytes())
+        self.assertEqual((notes / "unity.md").read_text(), "moje doswiadczenia")
+        self.assertEqual((notes / "cases/local.md").read_text(), "moj przypadek")
+        self.assertEqual((notes / "cases/new.md").read_text(), "nowy")
+        self.assertEqual((dest / "skills/translate/.hidden").read_text(), "ukryty")
+        self.assertEqual((dest / "skills/translate/notatki.txt").read_text(), "zostaw")
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, "--aktualizuj", source=source)
+        self.assertEqual(files(self.project), before)
+        self.assertEqual(list(dest.glob("toolbox-backup-*")), backups)
+
+    def test_unchanged_update_does_not_create_backup(self):
+        self.run_installer("--projekt", self.project)
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, "--aktualizuj")
+        self.assertEqual(files(self.project), before)
+        self.assertEqual(list((self.project / ".opencode").glob("toolbox-backup-*")), [])
+
+    def test_update_can_install_fresh_project(self):
+        self.run_installer("--projekt", self.project, "--aktualizuj")
+        installed = files(self.project / ".opencode")
+        installed.pop("PROJEKTSPOLSZCZENAI.txt")
+        self.assertEqual(installed, files(ROOT / ".opencode"))
+        self.assertEqual(list((self.project / ".opencode").glob("toolbox-backup-*")), [])
+
+    def test_old_install_without_pointer_can_be_updated(self):
+        self.run_installer("--projekt", self.project)
+        pointer = self.project / ".opencode/PROJEKTSPOLSZCZENAI.txt"
+        pointer.unlink()
+        self.run_installer("--projekt", self.project, "--aktualizuj")
+        self.assertEqual(pointer.read_text(encoding="utf-8").strip(), str(ROOT.resolve()))
+
+    def test_second_update_uses_distinct_backup(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        for content in (b"pierwsza zmiana", b"druga zmiana"):
+            (dest / "agents/localizer.md").write_bytes(content)
+            self.run_installer("--projekt", self.project, "--aktualizuj")
+        backups = list(dest.glob("toolbox-backup-*"))
+        self.assertEqual(len(backups), 2)
+        self.assertEqual({(p / "agents/localizer.md").read_bytes() for p in backups},
+                         {b"pierwsza zmiana", b"druga zmiana"})
+
+    def test_foreign_pointer_rejected_before_writes(self):
+        dest = self.project / ".opencode"
+        dest.mkdir()
+        (dest / "PROJEKTSPOLSZCZENAI.txt").write_text(str(self.base / "inny toolbox"))
+        before = files(self.project)
+        for extra in ((), ("--aktualizuj",)):
+            self.run_installer("--projekt", self.project, *extra, ok=False)
+            self.assertEqual(files(self.project), before)
+            self.assertFalse((dest / "agents").exists())
+
+    def test_pointer_symlink_is_rejected(self):
+        dest = self.project / ".opencode"
+        dest.mkdir()
+        self.make_link(dest / "PROJEKTSPOLSZCZENAI.txt", self.global_config / "missing.txt")
+        for extra in ((), ("--aktualizuj",)):
+            self.run_installer("--projekt", self.project, *extra, ok=False)
+            self.assertFalse((dest / "agents").exists())
+
+    def test_pointer_directory_is_rejected(self):
+        pointer = self.project / ".opencode/PROJEKTSPOLSZCZENAI.txt"
+        pointer.mkdir(parents=True)
+        self.run_installer("--projekt", self.project, "--aktualizuj", ok=False)
+        self.assertFalse((pointer.parent / "agents").exists())
+
+    def test_pointer_accepts_crlf_and_missing_final_newline(self):
+        self.run_installer("--projekt", self.project)
+        pointer = self.project / ".opencode/PROJEKTSPOLSZCZENAI.txt"
+        for ending in (b"\r\n", b""):
+            content = str(ROOT.resolve()).encode("utf-8") + ending
+            pointer.write_bytes(content)
+            self.run_installer("--projekt", self.project, "--aktualizuj")
+            self.assertEqual(pointer.read_bytes(), content)
+
+    def test_nested_type_conflict_fails_before_any_update(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        (dest / "agents/localizer.md").write_text("nie aktualizuj przed walidacja")
+        conflict = dest / "skills/translate/SKILL.md"
+        conflict.unlink()
+        conflict.mkdir()
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, "--aktualizuj", ok=False)
+        self.assertEqual(files(self.project), before)
+        self.assertEqual(list(dest.glob("toolbox-backup-*")), [])
+
+    def test_nested_directory_conflict_fails_before_any_update(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        (dest / "agents/localizer.md").write_text("zachowaj")
+        conflict = dest / "skills/translate"
+        shutil.rmtree(conflict)
+        conflict.write_text("plik zamiast katalogu")
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, "--aktualizuj", ok=False)
+        self.assertEqual(files(self.project), before)
+        self.assertEqual(list(dest.glob("toolbox-backup-*")), [])
+
+    def test_nested_destination_symlink_blocks_update(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        self.make_link(dest / "skills/translate/.outside", self.global_config, directory=True)
+        (dest / "agents/localizer.md").write_text("zachowaj")
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, "--aktualizuj", ok=False)
+        self.assertEqual(files(self.project), before)
+        self.assertEqual(list(dest.glob("toolbox-backup-*")), [])
+
+    def test_nested_source_symlink_is_rejected(self):
+        source = self.bundle()
+        self.make_link(source / ".opencode/skills/translate/.outside",
+                       self.global_config / "sentinel.txt")
+        for extra in ((), ("--aktualizuj",)):
+            self.run_installer("--projekt", self.project, *extra, source=source, ok=False)
+            self.assertFalse((self.project / ".opencode").exists())
+
+    def test_update_does_not_modify_external_hardlink_target(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        target = self.base / "external.md"
+        target.write_bytes(b"zachowaj inode")
+        installed = dest / "agents/localizer.md"
+        installed.unlink()
+        try:
+            os.link(target, installed)
+        except OSError as error:
+            self.skipTest(f"Hardlink niedostepny: {error}")
+        self.run_installer("--projekt", self.project, "--aktualizuj")
+        self.assertEqual(target.read_bytes(), b"zachowaj inode")
+        self.assertEqual(installed.read_bytes(), (ROOT / ".opencode/agents/localizer.md").read_bytes())
+        backups = list(dest.glob("toolbox-backup-*"))
+        self.assertEqual((backups[0] / "agents/localizer.md").read_bytes(), b"zachowaj inode")
 
 
 @unittest.skipUnless(shutil.which("sh"), "Brak sh")

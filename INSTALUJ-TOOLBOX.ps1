@@ -1,16 +1,15 @@
-# Celowo bez param(): parsujemy $args, aby przyjmować dokładnie --projekt
-# także przy uruchomieniu przez powershell/pwsh -File.
+# Bez param(): zachowujemy doslowne --projekt rowniez przez powershell/pwsh -File.
+# ASCII w samym skrypcie zapewnia zgodnosc kodowania z Windows PowerShell 5.1.
 $ErrorActionPreference = 'Stop'
 
 function Show-Usage {
- Write-Host 'Użycie: .\INSTALUJ-TOOLBOX.ps1 --projekt "path/to/dir"'
- Write-Host 'Kopiuje toolbox do .opencode w istniejącym katalogu projektu.'
- Write-Host 'Istniejące pliki i katalogi skilli są pomijane w całości.'
+ Write-Host 'Uzycie: .\INSTALUJ-TOOLBOX.ps1 --projekt "path/to/dir" [--aktualizuj]'
+ Write-Host 'Instaluje do .opencode istniejacego projektu. Domyslnie pomija istniejace elementy.'
+ Write-Host '--aktualizuj: zastepuje zmienione pliki z backupem; zachowuje notesy i cases/.'
 }
 
 function Get-ExistingEntry([string]$Path) {
- # Czytaj wpis katalogu, nie cel dowiązania. Get-Item w Windows PowerShell
- # może nie zwrócić wpisu dla dowiązania prowadzącego do brakującego pliku.
+ # Enumeracja wpisow nie wymaga istnienia celu dowiazania (takze w PS 5.1).
  $parent = [System.IO.Path]::GetDirectoryName($Path)
  $name = [System.IO.Path]::GetFileName($Path)
  if ([System.IO.Directory]::Exists($parent)) {
@@ -19,15 +18,97 @@ function Get-ExistingEntry([string]$Path) {
  }
 }
 
+function Assert-NoLink($Item) {
+ if ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+  throw "Dowiazanie lub junction w drzewie: $($Item.FullName)"
+ }
+ if ($Item.Attributes -band [System.IO.FileAttributes]::Device) {
+  throw "Nieobslugiwany typ pliku: $($Item.FullName)"
+ }
+}
+
 function Assert-LocalDirectory([string]$Path) {
  $item = Get-ExistingEntry $Path
  if ($null -ne $item) {
-  if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-   throw "Katalog docelowy jest dowiązaniem lub junction: $Path"
-  }
+  Assert-NoLink $item
   if ($item -isnot [System.IO.DirectoryInfo]) {
-   throw "Ścieżka docelowa nie jest katalogiem: $Path"
+   throw "Sciezka nie jest katalogiem: $Path"
   }
+ }
+}
+
+function Assert-Tree($Item) {
+ if ($null -eq $Item) { return }
+ Assert-NoLink $Item
+ if ($Item -is [System.IO.DirectoryInfo]) {
+  foreach ($child in $Item.GetFileSystemInfos()) { Assert-Tree $child }
+ } elseif ($Item -isnot [System.IO.FileInfo]) {
+  throw "Nieobslugiwany typ pliku: $($Item.FullName)"
+ }
+}
+
+function Assert-Pairs($Source, [string]$Target) {
+ $existing = Get-ExistingEntry $Target
+ if ($Source -is [System.IO.DirectoryInfo]) {
+  if ($null -ne $existing -and $existing -isnot [System.IO.DirectoryInfo]) {
+   throw "Konflikt katalog/plik: $Target"
+  }
+  foreach ($child in $Source.GetFileSystemInfos()) {
+   Assert-Pairs $child (Join-Path $Target $child.Name)
+  }
+ } elseif ($null -ne $existing -and $existing -isnot [System.IO.FileInfo]) {
+  throw "Konflikt plik/katalog: $Target"
+ }
+}
+
+function Ensure-Backup {
+ if ([string]::IsNullOrEmpty($script:backup)) {
+  $name = 'toolbox-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N')
+  $script:backup = Join-Path $script:dst $name
+  [System.IO.Directory]::CreateDirectory($script:backup) | Out-Null
+ }
+}
+
+function Copy-Update($Source, [string]$Target, [string]$Relative) {
+ if ($Source -is [System.IO.DirectoryInfo]) {
+  [System.IO.Directory]::CreateDirectory($Target) | Out-Null
+  foreach ($child in $Source.GetFileSystemInfos()) {
+   Copy-Update $child (Join-Path $Target $child.Name) "$Relative/$($child.Name)"
+  }
+  return
+ }
+ $existing = Get-ExistingEntry $Target
+ if ($null -ne $existing) {
+  if ($Relative.StartsWith('skills/game-recon/references/engines/')) {
+   $script:skipped++
+   return
+  }
+  $sourceHash = (Get-FileHash -LiteralPath $Source.FullName -Algorithm SHA256).Hash
+  $targetHash = (Get-FileHash -LiteralPath $Target -Algorithm SHA256).Hash
+  if ($sourceHash -eq $targetHash) {
+   $script:skipped++
+   return
+  }
+  Ensure-Backup
+  $save = Join-Path $script:backup $Relative
+  [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($save)) | Out-Null
+  [System.IO.File]::Copy($Target, $save, $false)
+ }
+
+ # Zastepuj wpis pliku, nie zawartosc istniejacego inode/hardlinka.
+ # Brak transakcji calej paczki: po bledzie zachowujemy backup.
+ $temporary = $Target + '.toolbox-' + [guid]::NewGuid().ToString('N')
+ try {
+  [System.IO.File]::Copy($Source.FullName, $temporary, $false)
+  if ($null -ne $existing) {
+   [System.IO.File]::Replace($temporary, $Target, $null)
+   $script:changed++
+  } else {
+   [System.IO.File]::Move($temporary, $Target)
+   $script:added++
+  }
+ } finally {
+  if ([System.IO.File]::Exists($temporary)) { [System.IO.File]::Delete($temporary) }
  }
 }
 
@@ -36,58 +117,88 @@ try {
   Show-Usage
   exit 0
  }
- if ($args.Count -ne 2) {
+ $update = $args.Count -eq 3 -and $args[2] -ceq '--aktualizuj'
+ if ($args.Count -ne 2 -and -not $update) {
   Show-Usage
-  throw 'Wymagany jest dokładnie jeden argument --projekt ze ścieżką.'
+  throw 'Podaj --projekt ze sciezka i opcjonalnie --aktualizuj.'
  }
  if ($args[0] -cne '--projekt') {
-  throw "Nieznany argument: $($args[0]). Użyj --projekt lub --help."
+  throw "Nieznany argument: $($args[0]). Uzyj --projekt lub --help."
  }
- if ([string]::IsNullOrEmpty($args[1])) {
-  throw 'Ścieżka projektu nie może być pusta.'
- }
-
- # Get-Item rozwiązuje ścieżkę względem katalogu wywołania i nie rozwija globów.
+ if ([string]::IsNullOrEmpty($args[1])) { throw 'Sciezka projektu nie moze byc pusta.' }
  $project = Get-Item -LiteralPath $args[1] -Force
  if (-not $project.PSIsContainer -or $project.PSProvider.Name -ne 'FileSystem') {
-  throw "Ścieżka projektu nie jest katalogiem systemu plików: $($args[1])"
+  throw "Sciezka projektu nie jest katalogiem systemu plikow: $($args[1])"
  }
- $dst = Join-Path $project.FullName '.opencode'
+ $src = (Get-Item -LiteralPath $PSScriptRoot -Force).FullName
+ if ($src.Contains("`n") -or $src.Contains("`r")) { throw 'Sciezka toolboxa zawiera nowa linie.' }
+ $script:dst = Join-Path $project.FullName '.opencode'
  $sections = @('agents', 'commands', 'skills')
-
- # Walidacja całej paczki i katalogów docelowych przed pierwszym zapisem.
  Assert-LocalDirectory $dst
+ Assert-LocalDirectory (Join-Path $src '.opencode')
  foreach ($section in $sections) {
   Assert-LocalDirectory (Join-Path $dst $section)
-  $source = Join-Path $PSScriptRoot ".opencode/$section"
-  if (-not (Test-Path -LiteralPath $source -PathType Container)) {
+  $source = Get-ExistingEntry (Join-Path $src ".opencode/$section")
+  if ($null -eq $source -or $source -isnot [System.IO.DirectoryInfo]) {
    throw "Brak sekcji w paczce: $section"
+  }
+  Assert-Tree $source
+  if ($update) {
+   Assert-Tree (Get-ExistingEntry (Join-Path $dst $section))
+   Assert-Pairs $source (Join-Path $dst $section)
   }
  }
 
+ $pointer = Join-Path $dst 'PROJEKTSPOLSZCZENAI.txt'
+ $pointerEntry = Get-ExistingEntry $pointer
+ if ($null -ne $pointerEntry) {
+  Assert-NoLink $pointerEntry
+  if ($pointerEntry -isnot [System.IO.FileInfo]) { throw "Wskazanie toolboxa nie jest plikiem: $pointer" }
+  $lines = [System.IO.File]::ReadAllLines($pointer)
+  if ($lines.Count -eq 0 -or $lines[0] -cne $src) {
+   throw "Projekt wskazuje inny toolbox. Zachowaj jego wiedze i swiadomie popraw $pointer."
+  }
+ }
+
+ $script:backup = ''
+ $script:added = 0
+ $script:changed = 0
+ $script:skipped = 0
  $copied = 0
- $skipped = 0
  foreach ($section in $sections) {
   $dest = Join-Path $dst $section
-  # CreateDirectory traktuje nawiasy [] dosłownie, również w Windows PowerShell.
   [System.IO.Directory]::CreateDirectory($dest) | Out-Null
-  foreach ($item in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot ".opencode/$section")) {
+  $source = [System.IO.DirectoryInfo](Join-Path $src ".opencode/$section")
+  foreach ($item in $source.GetFileSystemInfos()) {
    $target = Join-Path $dest $item.Name
-   $existing = Get-ExistingEntry $target
-   if ($null -ne $existing) {
-    Write-Host "Pomijam istniejący: $target"
-    $skipped++
+   if ($update) {
+    Copy-Update $item $target "$section/$($item.Name)"
+   } elseif ($null -ne (Get-ExistingEntry $target)) {
+    Write-Host "Pomijam istniejacy: $target"
+    $script:skipped++
    } else {
-    Copy-Item -LiteralPath $item.FullName -Destination $target -Recurse
+    Copy-Item -LiteralPath $item.FullName -Destination $target -Recurse -Force
     $copied++
    }
   }
  }
+ if ($null -eq $pointerEntry) {
+  $encoding = New-Object System.Text.UTF8Encoding($false)
+  $bytes = $encoding.GetBytes($src + "`n")
+  $stream = [System.IO.File]::Open($pointer, [System.IO.FileMode]::CreateNew)
+  try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+ }
  Write-Host "Gotowe. Toolbox projektu: $dst"
- Write-Host "Skopiowano elementów: $copied; pominięto: $skipped."
+ Write-Host "Zrodlo centralnej wiedzy: $src"
+ if ($update) {
+  Write-Host "Pliki: dodano $added; zmieniono $changed; pominieto $skipped."
+ } else {
+  Write-Host "Skopiowano elementow: $copied; pominieto: $skipped."
+ }
+ if ($backup) { Write-Host "Backup zmienionych plikow: $backup" }
  Write-Host "Uruchom opencode w katalogu: $($project.FullName)"
- Write-Host 'Następnie wpisz /spolszcz. Konfiguracja globalna nie została zmieniona.'
+ Write-Host 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-lekcje. Konfiguracja globalna bez zmian.'
 } catch {
- [Console]::Error.WriteLine("Błąd: $($_.Exception.Message)")
+ [Console]::Error.WriteLine("Blad: $($_.Exception.Message)")
  exit 1
 }
