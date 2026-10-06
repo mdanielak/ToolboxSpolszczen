@@ -1,0 +1,21 @@
+# unity
+
+## Sprawdzone lekcje — Bloomtown (2026-10-06)
+
+Szczegóły i zakres potwierdzenia: [cases/bloomtown.md](cases/bloomtown.md). To obserwacje z Unity 2022.3.30f1 / Mono / Addressables 1.21.21, nie gwarancje dla wszystkich buildów.
+
+- **Najpierw round-trip bez zmiany tekstu.** Okrojony typetree MonoBehaviour może pozwalać na odczyt nagłówka, lecz nie odtwarzać całego obiektu. Schemat tej samej klasy z bundle danego buildu wykorzystuj dopiero po potwierdzeniu zgodności bajtowej. Dla własnego kodeka zachowuj nagłówek, kolejność, ID, długości UTF-8 i wyrównanie; po imporcie otwórz zapisany plik ponownie.
+- **Zapis UnityPy i odczyt tego samego ObjectReader to nie zawsze odczyt nowego stanu.** W 1.25.4 opisany przypadek renderował stare glify po save_typetree. Między etapami przekazuj aktualne tabele/obraz albo otwórz zapisany zasób w nowym środowisku. Sprawdzenie tekstury wynikowej nie wykryje samo, że generator użył niewłaściwego źródła.
+- **Font identyfikuj po PPtr konkretnej etykiety, nie nazwie.** Ten sam krój może mieć niezależne kopie w głównych zasobach i scenach Addressables. Sprawdzaj character → glyph → atlas, metryki, piksele i próbkę ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ. Obecność znaków nie dowodzi zgodnej grubości. Fallback może mieszać kroje.
+- **Przy zmianie prostokąta glifu obejrzyj też otoczenie w atlasie.** W Bloomtown sama zmiana metryk zostawiła stary rząd pikseli; crop go ukrywał. Nie wyciągaj z próbki atlasu wniosku o działaniu masek, materiałów lub renderera Unity. Ręczna poprawka bitmapy nie jest przepisem na SDF.
+- **Zmiana bundle może wymagać aktualizacji katalogu Addressables.** W badanym buildzie potwierdzono CRC nieskompresowanych bloków, rozmiary i offsety sekcji binarnych po zmianie długości JSON. Najpierw odtwórz wartości oryginału, potem popraw metadane; nie wyłączaj CRC w zastępstwie rozpoznania formatu.
+- **Delty buduj względem zweryfikowanych oryginałów.** Zachowanie niezmienionych skompresowanych bloków ograniczyło patch. Rozdzielaj aktualną integrację, zainstalowaną paczkę i archiwalne wydanie; zachowuj właściwy instalator do cofnięcia oraz pierwsze backupy.
+- **Uczciwy zakres instalatora:** udany cykl na kopii potwierdza tylko sprawdzoną platformę i komplet plików. Preflight nie jest transakcją całej paczki; lista patchy odkryta z katalogu sama nie dowodzi kompletności payloadu. Windows, Steam Deck i wygląd w Unity wymagają osobnych potwierdzeń.
+- **Font może zawierać komplet PL, ale mieć wadliwe proporcje.** W mother_default 14 obecnych liter było cieńszych; ź miało 4 px wobec z 6 px. Naprawa czterech kopii z lokalnych baz, z zachowaniem poprawnych ć/Ć/ó/Ó, przeszła odczyt i akceptację próbki. Obniżenie kropki Ż w mother_bubble wymagało zgodnej zmiany dodatku i BearingY, żeby nie przesunąć Z. To nie dowodzi wyglądu w Unity.
+- **Oddziel zależności autora od odbiorcy.** RC3 ma te same patche co RC2, ale Linux używa statycznego helpera Go (CGO=0, amd64), bez systemowego Pythona; Windows już używał PowerShella. Install/uninstall z ZIP przy PATH bez Pythona potwierdził 62 wyniki/backupy/przywrócenia. Nie jest to test rzeczywistego Steam Deck. Dołącz źródło/licencję runtime i sprawdź bit wykonywalny po rozpakowaniu; statyczne linkowanie nie zastępuje testu platformy.
+- **Zabezpieczenia opisuj per wersja/platforma.** RC3 Linux ma skompilowany komplet ścieżek i publikację ukończonego backupu przez hard link; wcześniejszy Python/Windows tego nie mają. Hard link wymaga odpowiedniego systemu plików. Nie deklaruj transakcji całej paczki ani odporności na awarie na podstawie zwykłego cyklu instalacja/cofnięcie.
+- **Główna tabela nie oznacza całego tekstu.** Osobno rozpoznaj lokalizowane pola w bundle, TMP nadpisywane w runtime, grafiki i literały kodu. Przykładowy literał DLL lub obecny kod języka nie dowodzi działania nowego slotu językowego.
+
+## Rozpoznanie
+
+Rozpoznanie: UnityPlayer.dll, *_Data, globalgamemanagers. Managed/ sugeruje Mono; GameAssembly.dll i il2cpp_data sugerują IL2CPP. Najpierw sprawdź zewnętrzne lokalizacje, StreamingAssets i Addressables. UnityPy/AssetRipper mogą pomóc w analizie, ale nie każdy eksport daje poprawny round-trip. Dla TextMeshPro sprawdź character table, glyph table, atlas i fallback. TTF z polskimi znakami nie wystarcza. BepInEx jest opcją zależną od builda/runtime/platformy, nie domyślnym wymaganiem.
