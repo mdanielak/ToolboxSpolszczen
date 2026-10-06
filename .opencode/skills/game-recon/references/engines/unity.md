@@ -16,6 +16,12 @@ Szczegóły i zakres potwierdzenia: [cases/bloomtown.md](cases/bloomtown.md). To
 - **Zabezpieczenia opisuj per wersja/platforma.** RC3 Linux ma skompilowany komplet ścieżek i publikację ukończonego backupu przez hard link; wcześniejszy Python/Windows tego nie mają. Hard link wymaga odpowiedniego systemu plików. Nie deklaruj transakcji całej paczki ani odporności na awarie na podstawie zwykłego cyklu instalacja/cofnięcie.
 - **Główna tabela nie oznacza całego tekstu.** Osobno rozpoznaj lokalizowane pola w bundle, TMP nadpisywane w runtime, grafiki i literały kodu. Przykładowy literał DLL lub obecny kod języka nie dowodzi działania nowego slotu językowego.
 
+## Dodatkowe warunki sprawdzone w Bloomtown RC2–RC6
+
+- **Bitmapowy TMP: przezroczystość nie oznacza wolnego miejsca.** W naprawie mother_default (Unity 2022.3.30f1, UnityPy 1.25.4) zajętość atlasu uwzględnia zarówno alfa, jak i wszystkie prostokąty glifów oraz margines. Przed zastąpieniem glifu sprawdzane jest współdzielenie indeksu przez inne znaki. Zapis RGBA32 z kontrolą osi Y i ponownym porównaniem metryk/pikseli wszystkich glifów chroni także znaki spoza PL. Dotyczy statycznej bitmapy 256×256/1 mipmap, nie ogólnej regeneracji SDF; wygląd najnowszej poprawki w Unity pozostaje NIEPOTWIERDZONY.
+- **Pozostały tmp może być hard linkiem backupu.** Linux/amd64 RC6 usuwa tylko znane zwykłe pliki robocze po preflight całej paczki i ponownym sprawdzeniu ich stanu; używa unlink, nie obcięcia wspólnego inode. Próba sztucznych pozostałości zachowała pierwszy backup i poprawnie odtworzyła/cofnęła 62 zasoby. Nie jest to dowód odporności na awarię zasilania; flock RC6 nie chroni przed starym RC5 ani grą.
+- **Pomiar lokalny nie diagnozuje karty SD.** RC6 dodał postęp per etap i grupowanie syncfs (Linux/amd64); lokalny cykl i ponowienie bez zapisów przeszły, lecz poprawa czasu na Steam Deck jest NIEPOTWIERDZONA. Nie przypisuj długiego oczekiwania fsync bez pomiaru etapu; syncfs może czekać także na inne programy. Identyfikuj badany wariant hashem, jeśli pod tą samą nazwą RC przebudowano helper.
+
 ## Rozpoznanie
 
 Rozpoznanie: UnityPlayer.dll, *_Data, globalgamemanagers. Managed/ sugeruje Mono; GameAssembly.dll i il2cpp_data sugerują IL2CPP. Najpierw sprawdź zewnętrzne lokalizacje, StreamingAssets i Addressables. UnityPy/AssetRipper mogą pomóc w analizie, ale nie każdy eksport daje poprawny round-trip. Dla TextMeshPro sprawdź character table, glyph table, atlas i fallback. TTF z polskimi znakami nie wystarcza. BepInEx jest opcją zależną od builda/runtime/platformy, nie domyślnym wymaganiem.

@@ -1,0 +1,54 @@
+{{TYTUŁ_GRY}} — spolszczenie {{WERSJA}}
+
+{{KRÓTKI_OPIS_GRY_I_STATUS_WYDANIA}}
+
+ZAKRES
+{{POTWIERDZONY_ZAKRES_ORAZ_ŚWIADOMIE_POZOSTAWIONE_FRAGMENTY_EN}}
+
+WYMAGANIA
+{{OBSŁUGIWANY_BUILD_I_PLATFORMY}}
+Windows: systemowy Windows PowerShell 5.1 lub nowszy zgodny wariant.
+Linux / Steam Deck: {{ARCHITEKTURA_I_WYMAGANIA_SYSTEMU_PLIKÓW}}.
+{{WYMAGANE_WOLNE_MIEJSCE}}
+Python ani Go nie są potrzebne do instalacji tej paczki.
+
+INSTALACJA WINDOWS
+1. Zamknij grę. Rozpakuj CAŁY folder paczki w dowolnym miejscu.
+2. Uruchom instaluj.bat. Instalator wyszuka grę w bibliotekach Steam.
+   Jedna kopia zostanie wybrana automatycznie; przy wielu wybierz numer.
+   Jeśli nie znajdzie gry, podaj pełną ścieżkę.
+   Katalog można też wskazać od razu z cmd:
+   instaluj.bat "D:\SteamLibrary\steamapps\common\{{KATALOG_GRY}}"
+3. {{JĘZYK_LUB_INNA_CZYNNOŚĆ_W_GRZE}}
+
+LINUX / STEAM DECK (TRYB PULPITU)
+1. Zamknij grę. Rozpakuj cały folder i otwórz w nim terminal.
+2. Jeśli potrzeba, nadaj uprawnienia:
+   chmod +x instaluj.sh odinstaluj.sh
+3. Uruchom ./instaluj.sh. Gra zostanie wyszukana w bibliotekach Steam,
+   również Flatpak i dodatkowych bibliotekach.
+   Możesz też wskazać katalog od razu:
+   ./instaluj.sh --game "/ścieżka/steamapps/common/{{KATALOG_GRY}}"
+4. {{JĘZYK_LUB_INNA_CZYNNOŚĆ_W_GRZE}}
+{{WYJAŚNIENIE_PROTON_ALBO_NATYWNEGO_BUILDU}}
+
+WERSJA SPOZA STEAM / INNY BUILD
+Katalog można wskazać ręcznie jak powyżej. Ręczny wybór nie pomija
+kontroli zgodności zasobów.
+{{RZECZYWISTA_POLITYKA_ODMOWY_LUB_POTWIERDZANIA_INNEGO_BUILDU}}
+{{STATUS_TESTÓW_NON_STEAM_I_INNYCH_BUILDÓW}}
+
+ODINSTALOWANIE I AKTUALIZACJA
+Zamknij grę. Użyj paczki odpowiadającej zainstalowanej wersji:
+Windows: odinstaluj.bat "D:\SteamLibrary\steamapps\common\{{KATALOG_GRY}}"
+Linux: ./odinstaluj.sh --game "/ścieżka/steamapps/common/{{KATALOG_GRY}}"
+{{ZASADY_PRZYWRACANIA_BACKUPÓW_I_PRZEJŚCIA_NA_NOWĄ_WERSJĘ}}
+Nie usuwaj pierwszych backupów ani nie uruchamiaj dwóch instalatorów naraz.
+{{POSTĘPOWANIE_PO_PRZERWANIU_ZGODNE_Z_IMPLEMENTACJĄ}}
+
+WAŻNE
+{{CZY_GAMEFILES_ZAWIERA_DELTY_CZY_PLIKI_ORAZ_JAK_JE_INSTALOWAĆ}}
+{{ISTOTNE_OGRANICZENIA_I_NIEPRZETESTOWANE_PLATFORMY}}
+{{UWAGI_LICENCYJNE_JEŚLI_WYMAGANE}}
+
+Autor: {{AUTOR_I_UZGODNIONA_INFORMACJA_O_AI}}

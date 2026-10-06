@@ -69,6 +69,14 @@ Font-check rozróżnia font źródłowy, atlas/mapowanie glifów i faktycznie u�
 
 Uruchamiaj OpenCode z katalogu podanego jako `--projekt`. Projekt spolszczenia powstaje w katalogu gry: <GameName>_PolishTranslation/. Pozostań w katalogu gry również przy wznowieniu: zagnieżdżone repozytorium spolszczenia może stanowić granicę wykrywania agentów i skilli z nadrzędnego `.opencode`. Oryginały pozostają nietknięte podczas analizy i budowy. Instalację gotowej paczki wykonujesz zgodnie z jej README. Git jest inicjalizowany tylko wewnątrz projektu spolszczenia. Skonfiguruj własną tożsamość Git, jeżeli chcesz automatyczne lokalne commity.
 
+## Powtarzalne paczki spolszczeń
+
+Skill `package` (`.opencode/skills/package/SKILL.md`) opisuje pełną procedurę na podstawie Bloomtown RC6: wersjonowany folder i ZIP, `GameFiles/`, `instaluj`/`odinstaluj` dla Windows oraz Linux/Steam Deck, wykrywanie bibliotek Steam i ręczną ścieżkę non-Steam. Profil z deltami używa systemowego PowerShella na Windows i dołączonego statycznego helpera na Linuxie — bez Pythona/Go u odbiorcy. Dla prostego kopiowania plików helper nie jest wymagany.
+
+Wywołaj `@package` albo poproś: „Przygotuj paczkę spolszczenia według skilla package, na wzór Bloomtown”. Localizer ładuje go także w zwykłym toku `/spolszcz`. Skill zawiera kontrakt ochrony pierwszych backupów, kompletności payloadu i ponowień, checklistę testów z końcowego ZIP oraz szablon `CZYTAJ_MNIE.txt`. To instrukcja przygotowania generatora dopasowanego do gry, **nie gotowy uniwersalny patcher**. Ograniczenia i niewykonane testy historycznego Bloomtown opisano osobno; nie są gwarancją obsługi innych gier/platform.
+
+Aktualizacja toolboxa dodaje również materiały `package/references/` i `package/templates/`. W istniejącym projekcie użyj opisanej wyżej instalacji z `--aktualizuj`; bez niej cały istniejący skill jest pomijany. Sama zmiana centralnego toolboxa nie aktualizuje zainstalowanych kopii. Budowa paczki nie oznacza instalacji w grze ani zgody na publikację.
+
 ## Pluginy i narzędzia
 
 OMO Slim i tool-linux nie są wymagane. Działające dodatki do Twojego providera (np. Foundry compatibility/auth) mogą nadal być potrzebne dla API, niezależnie od toolboxa. Jeśli plugin przejmuje orkiestrację, używaj /spolszcz z agentem localizer i sprawdź, że nie uruchamia własnych translatorów w tle. Narzędzia silników, np. UnityPy lub UndertaleModTool, dobiera się po analizie; nie są dołączone ani pobierane automatycznie.

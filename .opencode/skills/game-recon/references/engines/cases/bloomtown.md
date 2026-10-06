@@ -47,6 +47,40 @@ Gzip COPY/ADD z rozmiarami i SHA256 źródła/wyniku; bez pełnych archiwów/EXE
 
 **Ograniczenia ujawnione przeglądem kodu, nie testem awarii:** starszy Python i bieżący PowerShell odkrywają patche z katalogu bez niezależnej listy kompletu. RC3 Linux porównuje komplet ścieżek z listą skompilowaną w programie; źródło i wynik weryfikuje przez hashe w patchu. Pierwszy backup zapisuje do pliku tymczasowego, wykonuje Sync i publikuje twardym dowiązaniem bez nadpisania istniejącego. Wymaga to systemu plików z twardymi dowiązaniami (np. ext4/btrfs; FAT/exFAT nieobsługiwane). Nie testowano usuwania patchy ani awarii. Nadal brak transakcji całej paczki, automatycznego rollbacku, gwarancji trwałości całej operacji po utracie zasilania i wbudowanej kontroli procesów gry. Nie utożsamiać preflightu/Sync/pojedynczych rename z pełną atomowością. Skrypt partii nadpisuje nagłówek POSTEP ze starszego szablonu — nadal wymaga poprawki przed kolejną partią.
 
+## Uzupełnienie przeglądu: fonty i instalatory RC4–RC6 (2026-10-06)
+
+Zakres: ten sam build Unity/Mono; referencyjny Steam build **20301980**, appID **2445990**. RC4–RC6 zmieniają instalator, nie 62 patche RC2. Według dokumentacji właściwa gra pozostaje RC2.
+Przegląd odczytowy kodu, dokumentacji, zachowanych logów i próbki mother_default; bez nowej ekstrakcji, budowy, instalacji ani testu runtime. Poniższe wyniki prób pochodzą z zapisanych dowodów projektu.
+
+### Warunki poprawnej naprawy bitmapowych fontów
+
+- `tools/default_font.py` identyfikuje obiekt przez asset/pathID z `translation/default-font-targets.json`; wymaga statycznego mother_default, jednego lokalnego atlasu 256×256 i jednego mipmap level. Nie jest importerem dowolnego TMP_FontAsset.
+- Przed zmianą mother_default zapis schematu porównywany jest z zachowanymi surowymi bajtami. Kod sprawdza także brak współdzielenia indeksu każdego z 14 zastępowanych glifów. Bez takiej kontroli edycja glifu mogłaby zmienić inny znak wskazujący ten sam indeks.
+- Wolny obszar wyznaczany jest z sumy zajętych pikseli alfa i prostokątów wszystkich glifów, z marginesem 1 px. Sam przezroczysty fragment tekstury nie wystarcza do uznania miejsca za nieużywane.
+- Przy zapisie Pillow → Unity odwracana jest oś Y prostokąta: `m_Y = image.height - y - height`. Metryki kopiowane z litery bazowej, BearingY powiększany o dodatek górny, BearingX pomniejszany o lewy nawis; advance pozostaje bazowy.
+- Zapis atlasu: `set_image(..., target_format=4, mipmap_count=1)` — RGBA32 zamiast stratnego DXT5, bez podmiany materiału i wymiarów. Po otwarciu wyniku w nowym środowisku UnityPy porównywane są metryki i bajty wycinków **wszystkich** glifów mother_default, nie tylko 18 znaków PL.
+- Dowód: `work/build-default-font.log` rejestruje poprawny odczyt; obejrzana `docs/font-mother_default-PL.png` pokazuje poprawę grubości przy zachowanych odrębnych małych/wielkich literach. Akceptacja użytkownika jest zapisana w `docs/FONT.md`; wygląd najnowszej instalacji w Unity: **NIEPOTWIERDZONE**.
+- Dla P/p w mother_small sprawdzany jest dodatkowo wyzerowany rząd RGBA **poza** nowym prostokątem (`verify_small_font`). Komentarz kodu o pobieraniu marginesu przez TMP nie jest dowodem runtime; potwierdzone są pozostawione wcześniej piksele i późniejsze ich usunięcie.
+
+### Powtarzalne wejścia narzędzi, nie polecenie uruchomienia
+
+- Z katalogu projektu: `.venv/bin/python tools/localization.py extract` — odmawia nadpisania EN/PL; `.venv/bin/python tools/localization.py build` — import wyłącznie do `work/integrated/`, ponowny odczyt tekstów/fontów i przebudowa bundle/katalogu.
+- `.venv/bin/python tools/build_rc6.py` buduje dystrybucję RC6 z istniejących patchy RC2. Nie zastępuje integracji nowych zmian przekładu.
+
+### Instalator: potwierdzone zachowanie i granice
+
+- Od RC4 zgoda na inny/nieznany build lub SHA źródła pozwala jedynie **spróbować** odtworzenia; nie znosi granic COPY ani SHA/rozmiaru wyniku. Nieznany bieżący stan różny od źródła i wyniku nadal blokuje zapis. To doprecyzowanie starszego opisu odmowy nieznanych źródeł powyżej.
+- Próba RC4 opisana w `docs/PAKOWANIE.md`: symulowany build i dopisane nieużywane bajty DLL, 62 wyników/backupów/przywróceń zgodnych. Nie dowodzi kompatybilności rzeczywistego innego buildu ani niepatchowanych plików.
+- RC5 automatycznie wybiera jedyną wykrytą grę; próba na kopii ze spacjami, kontrolowanym HOME/strukturą Steam Flatpak i `stdin=/dev/null` nie wymagała Enter. Nie był to test klienta Flatpak.
+- Zgłoszenie użytkownika: RC5 długo czekał na Steam Deck z grą na SD. Komunikat obejmował również zapis, więc przyczyny nie ustalono. RC6 dodaje etap/plik/czas i heartbeat; nie wolno przedstawiać `fsync` jako udowodnionego źródła opóźnienia.
+- `rc6_io_linux_amd64.go` grupuje utrwalanie przez `syncfs` po przygotowaniu plików, publikacji pierwszych backupów i podmianach. ABI syscall 306 ogranicza implementację do Linux/amd64; synchronizacja obejmuje też zapisy innych aplikacji na danym systemie plików.
+- `work/install-rc6-copy-result.txt`: lokalnie instalacja 2,490 s, ponowienie 1,113 s, cofanie 2,016 s; 62 wyników/backupów/przywróceń zgodnych. Ponowienie zachowało inode/mtime/SHA 124 plików. **To nie pomiar SD ani dowód przyspieszenia względem RC5.**
+- Po przerwanym RC5 zgłoszono pozostawiony `.bloomtown-pl-original.bak.bloomtown-pl.tmp`. Poprawiony RC6 usuwa wyłącznie dwie znane odmiany zwykłych plików tmp, po kontroli wszystkich źródeł/wyników i ponownym sprawdzeniu tożsamości/rozmiaru/mtime tmp. Nie usuwa pierwszego `.bak` ani symlinków.
+- Kluczowe: **unlink zamiast obcięcia pliku** — tmp może być hard linkiem pierwszego backupu. `work/install-rc6-temp-recovery.txt` potwierdza próbę czterech sztucznych pozostałości, w tym hard linku: 62/62 wyników i backupów, istniejący backup niezmieniony; cofanie również poprawne. Nie symulowano fizycznej awarii zasilania.
+- Korekta RC6 była wydana pod tą samą nazwą ZIP; wersja z obsługą tmp ma ZIP 6260123 B i SHA256 helpera `7fe9d57998cc19149d443fe2986507b764e15d6517fc2f53db8be8fd677d4b0e`. Sama etykieta „RC6” nie identyfikuje jednoznacznie testowanego wariantu.
+- `flock` katalogu chroni tylko współpracujące instalatory RC6, nie stary RC5 ani grę. Nadal wymagane hard linki; brak transakcji całej paczki, automatycznego rollbacku i naprawy uszkodzonych źródeł/backupów. Windows nie otrzymał tych zmian Linuxa i pozostaje niewykonany w testach.
+- Efekt na rzeczywistym Steam Deck/SD, heartbeat podczas rzeczywistego zastoju, odporność na utratę zasilania oraz runtime nowych fontów: **NIEPOTWIERDZONE**. Zgłoszenie problemu na urządzeniu nie jest potwierdzeniem jego naprawy.
+
 ## Narzędzia i granice dowodów
 
 Python **3.12.3**, UnityPy **1.25.4**, Pillow **12.3.0**, lz4 **4.4.5**; analiza PE/IL: dnfile **0.18.0**, dncil **1.0.2**, pefile **2024.8.26**. Skrypty projektu: `localization.py`, `extra_text.py`, `bundle_patch.py`, `menu_bundles.py`, `menu_font.py`, `small_font.py`, `world_fonts.py`, `graphics_patch.py`, `build_package.py`, `apply_patch.py`.
