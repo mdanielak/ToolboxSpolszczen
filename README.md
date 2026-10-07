@@ -21,6 +21,8 @@ W OpenCode wpisz:
 
 Wznowienie istniejącego spolszczenia: `/spolszcz-kontynuuj`.
 
+Przegląd gotowego tłumaczenia: `/spolszcz-review`. Najpierw zapisuje w `docs/REVIEW.md` tabele propozycji z oceną **zalecana** / **do decyzji**, niczego nie zmieniając. Po lekturze podaj decyzje, np. `/spolszcz-review przyjmij zalecane; z do decyzji tylko partia 3; odrzuć Scout → Skaut`. Wtedy nakłada przyjęte poprawki i buduje nową paczkę RC.
+
 ## 2. Aktualizacja toolboxa w projekcie
 
 Po uaktualnieniu plików źródłowego toolboxa uruchom w terminalu:
@@ -56,4 +58,4 @@ W PowerShell, z katalogu toolboxa:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX.ps1 --projekt "C:\Gry\Nazwa Gry"
 ```
 
-Przy aktualizacji dopisz `--aktualizuj`. Następnie przejdź do katalogu gry i uruchom `opencode`; komendy `/spolszcz`, `/spolszcz-kontynuuj` i `/spolszcz-lekcje` są takie same.
+Przy aktualizacji dopisz `--aktualizuj`. Następnie przejdź do katalogu gry i uruchom `opencode`; komendy `/spolszcz`, `/spolszcz-kontynuuj`, `/spolszcz-review` i `/spolszcz-lekcje` są takie same.

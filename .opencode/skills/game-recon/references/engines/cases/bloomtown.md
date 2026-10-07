@@ -86,3 +86,15 @@ Przegląd odczytowy kodu, dokumentacji, zachowanych logów i próbki mother_defa
 Python **3.12.3**, UnityPy **1.25.4**, Pillow **12.3.0**, lz4 **4.4.5**; analiza PE/IL: dnfile **0.18.0**, dncil **1.0.2**, pefile **2024.8.26**. Skrypty projektu: `localization.py`, `extra_text.py`, `bundle_patch.py`, `menu_bundles.py`, `menu_font.py`, `small_font.py`, `world_fonts.py`, `graphics_patch.py`, `build_package.py`, `apply_patch.py`.
 
 Screens użytkownika potwierdzają wybrane polskie dialogi i wcześniejszą poprawę Ę, nie całą grę. Kalendarz pl-PL i zegar HH:mm sprawdzono tylko przez odczyt PE/IL; brak Mono/dotnet do wykonania poza grą. Brak testu najnowszej wersji w Unity, Windows/PowerShell i na rzeczywistym Steam Deck. Licencja fontów nieustalona; delta sama nie rozstrzyga praw dystrybucji. Ukończenie głównej tabeli nie oznacza kompletnego ani gotowego publicznie wydania.
+
+## Przegląd EN↔PL i RC7 (2026-10-06)
+
+**Sprawdzone (na kopiach, bez testu w grze):**
+- Pełny przegląd stylu po przekładzie: partie tylko z wierszy różnych od EN (`work/review/ui_NN`, `dlg_NN`, 3 linie na wpis), czytane chunkami ok. 80 wpisów. Wyjście narzędzi ucina się przy ok. 10–11 tys. znaków, dlatego trzeba sprawdzać `wc -c` i zaczynać kolejny chunk od ostatniego widocznego wpisu.
+- Poprawki jako JSON `[klucz, stary_fragment, nowy_fragment]` (`tools/review_fix.py`). Fragment musi wystąpić dokładnie raz w danym kluczu, a po nałożeniu działa ta sama kontrola placeholderów co przy imporcie. Ten sam klucz bywa w `txt_ids` i `cutscene_uid` (np. `MusicShop_schedule` z różnymi godzinami), więc fragment musi pasować do obu wystąpień albo trzeba go zawęzić.
+- Tabele „Oryginał | Jest aktualnie | Nowa propozycja” generowane z JSON: stan „przed” odtwarzany wstecz z bieżącego PL. Dokument nie rozjeżdża się z danymi. Razem 9 partii, ~388 poprawek.
+- Najczęstsze klasy błędów po przekładzie maszynowym: kalki („Spędźmy razem czas”, „Nie ma spokoju dla grzeszników”), nadmiar zaimków dzierżawczych, zwroty grzecznościowe zależne od relacji postaci (pan/pani/panie, ojciec vs pastor), radio „odbiór” zamiast „zgłoś się”, rodzaj gramatyczny w grupie mieszanej, rozjazd nazw NPC (`extra-text`) i placeholderów TMP z dialogami.
+- ID `*_<Mówca>_TextNN` nie zawsze wskazuje mówcę; płeć i relację oceniać z kontekstu.
+- RC7: `localization.py build` (~5 min) → `build_package.py` → `build_rc7.py`. RC7 bierze payload z `package/payload`, a nie z RC2, i odtwarza każdy patch z oryginału do SHA z integracji. Zmiana tekstu i TMP dotknęła 6 z 62 plików (data.unity3d, catalog.json, battlescene, central_district, city_district, scenestech). Jeden install/uninstall z ZIP na kopii ze sztucznym appmanifestem: 62/62.
+
+**NIEPOTWIERDZONE:** wygląd i działanie RC7 w grze, na Steam Decku i w Windows. Właściwa gra nadal ma RC2.

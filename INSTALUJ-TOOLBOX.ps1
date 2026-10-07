@@ -197,7 +197,7 @@ try {
  }
  if ($backup) { Write-Host "Backup zmienionych plikow: $backup" }
  Write-Host "Uruchom opencode w katalogu: $($project.FullName)"
- Write-Host 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-lekcje. Konfiguracja globalna bez zmian.'
+ Write-Host 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-review, /spolszcz-lekcje. Konfiguracja globalna bez zmian.'
 } catch {
  [Console]::Error.WriteLine("Blad: $($_.Exception.Message)")
  exit 1

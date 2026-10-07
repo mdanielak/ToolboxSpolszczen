@@ -165,4 +165,4 @@ else
 fi
 [ -z "$backup" ] || printf 'Backup zmienionych plików: %s\n' "$backup"
 printf 'Uruchom opencode w katalogu: %s\n' "$project"
-printf '%s\n' 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-lekcje. Konfiguracja globalna nie została zmieniona.'
+printf '%s\n' 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-review, /spolszcz-lekcje. Konfiguracja globalna nie została zmieniona.'
