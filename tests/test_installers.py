@@ -34,11 +34,11 @@ class InstallerTests:
     def tearDown(self):
         self.assertEqual(files(self.home), self.global_before)
 
-    def run_installer(self, *args, ok=True, source=ROOT):
+    def run_installer(self, *args, ok=True, source=ROOT, input_text=""):
         result = subprocess.run(
             [*self.command, str(source / self.script), *map(str, args)],
             cwd=self.base, env=self.env, capture_output=True, text=True,
-            errors="replace", timeout=30,
+            errors="replace", timeout=30, input=input_text,
         )
         if ok:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -223,6 +223,99 @@ class InstallerTests:
             self.run_installer("--projekt", self.project, *extra, ok=False)
             self.assertEqual(files(self.project), before)
             self.assertFalse((dest / "agents").exists())
+
+    def test_pointer_change_declined_before_writes(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        (dest / "PROJEKTSPOLSZCZENAI.txt").write_text(str(self.base / "stary toolbox"))
+        (dest / "agents/localizer.md").write_text("nie nadpisuj")
+        before = files(self.project)
+        for answer in ("", "\n", "n\n", "N\n", "tak\n", "y\n", "inne\n"):
+            with self.subTest(answer=answer):
+                result = self.run_installer("--projekt", self.project, "--aktualizuj",
+                                            input_text=answer, ok=False)
+                self.assertIn("[t/N]", result.stdout + result.stderr)
+                self.assertEqual(files(self.project), before)
+                self.assertEqual(list(dest.glob("toolbox-backup-*")), [])
+
+    def test_confirmed_pointer_change_is_backed_up_and_updates_files(self):
+        old_source = self.base / "stary toolbox"
+        old_source.mkdir()
+        (old_source / "wiedza.txt").write_text("zachowaj stare zrodlo")
+        source_before = files(old_source)
+        for index, answer in enumerate(("t\n", "T\n")):
+            with self.subTest(answer=answer):
+                project = self.project / str(index)
+                project.mkdir()
+                self.run_installer("--projekt", project)
+                dest = project / ".opencode"
+                pointer = dest / "PROJEKTSPOLSZCZENAI.txt"
+                old_pointer = (str(old_source) + "\r\nnotatka\r\n").encode("utf-8")
+                pointer.write_bytes(old_pointer)
+                (dest / "agents/localizer.md").write_bytes(b"stary agent")
+                notes = dest / "skills/game-recon/references/engines/unity.md"
+                notes.write_bytes(b"moje lekcje")
+                result = self.run_installer("--projekt", project, "--aktualizuj", input_text=answer)
+                self.assertIn("[t/N]", result.stdout + result.stderr)
+                self.assertIn(str(old_source), result.stdout + result.stderr)
+                self.assertEqual(pointer.read_bytes(), (str(ROOT.resolve()) + "\n").encode("utf-8"))
+                self.assertEqual((dest / "agents/localizer.md").read_bytes(),
+                                 (ROOT / ".opencode/agents/localizer.md").read_bytes())
+                self.assertEqual(notes.read_bytes(), b"moje lekcje")
+                backups = list(dest.glob("toolbox-backup-*"))
+                self.assertEqual(len(backups), 1)
+                self.assertEqual(files(backups[0]), {
+                    "PROJEKTSPOLSZCZENAI.txt": old_pointer,
+                    "agents/localizer.md": b"stary agent",
+                })
+                before = files(project)
+                result = self.run_installer("--projekt", project, "--aktualizuj")
+                self.assertNotIn("[t/N]", result.stdout + result.stderr)
+                self.assertEqual(files(project), before)
+                self.assertEqual(files(old_source), source_before)
+
+    def test_pointer_change_requires_update_option(self):
+        dest = self.project / ".opencode"
+        dest.mkdir()
+        (dest / "PROJEKTSPOLSZCZENAI.txt").write_text(str(self.base / "inny toolbox"))
+        before = files(self.project)
+        result = self.run_installer("--projekt", self.project, input_text="t\n", ok=False)
+        self.assertNotIn("[t/N]", result.stdout + result.stderr)
+        self.assertEqual(files(self.project), before)
+        self.assertFalse((dest / "agents").exists())
+
+    def test_pointer_change_cannot_bypass_preflight(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        (dest / "PROJEKTSPOLSZCZENAI.txt").write_text(str(self.base / "inny toolbox"))
+        conflict = dest / "skills/translate/SKILL.md"
+        conflict.unlink()
+        conflict.mkdir()
+        before = files(self.project)
+        result = self.run_installer("--projekt", self.project, "--aktualizuj",
+                                    input_text="t\n", ok=False)
+        self.assertNotIn("[t/N]", result.stdout + result.stderr)
+        self.assertEqual(files(self.project), before)
+        self.assertEqual(list(dest.glob("toolbox-backup-*")), [])
+
+    def test_pointer_change_does_not_modify_external_hardlink(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        pointer = dest / "PROJEKTSPOLSZCZENAI.txt"
+        external = self.base / "external-pointer.txt"
+        old_pointer = (str(self.base / "stary toolbox") + "\n").encode("utf-8")
+        external.write_bytes(old_pointer)
+        pointer.unlink()
+        try:
+            os.link(external, pointer)
+        except OSError as error:
+            self.skipTest(f"Hardlink niedostepny: {error}")
+        self.run_installer("--projekt", self.project, "--aktualizuj", input_text="t\n")
+        self.assertEqual(external.read_bytes(), old_pointer)
+        self.assertEqual(pointer.read_bytes(), (str(ROOT.resolve()) + "\n").encode("utf-8"))
+        backups = list(dest.glob("toolbox-backup-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(files(backups[0]), {"PROJEKTSPOLSZCZENAI.txt": old_pointer})
 
     def test_pointer_symlink_is_rejected(self):
         dest = self.project / ".opencode"

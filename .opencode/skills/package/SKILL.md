@@ -1,13 +1,15 @@
 ---
 name: package
-description: Twórz powtarzalne paczki ZIP spolszczeń z instalacją i odinstalowaniem Windows/Linux/Steam Deck, wykrywaniem Steam i bez Pythona u odbiorcy; wzorzec Bloomtown RC6.
+description: Buduj proste paczki ZIP z instalacją i odinstalowaniem Windows/Linux/Steam Deck oraz krótkim CZYTAJ_MNIE; flow Beacon Pines RC5, delty w razie potrzeby.
 ---
 
 # package
 
 Używaj po integracji spolszczenia na kopiach albo przy przebudowie samego instalatora. Wynik: wersjonowany folder i ZIP, źródła generatora/instalatorów oraz krótki zapis faktycznych sprawdzeń. To procedura dla agenta, nie gotowy uniwersalny silnik patchowania.
 
-Przed implementacją przeczytaj `references/installer-contract.md`. Przy przenoszeniu rozwiązań Bloomtown przeczytaj również `references/bloomtown.md`; nie traktuj ograniczeń tego przypadku jako zalecanej implementacji. Ścieżki tych materiałów są względem katalogu skilla.
+Przed budową paczki załaduj `game-header-pl`. Jeśli grafiki już są, zachowaj je także przy nowym RC/review; nie generuj ich od nowa. Zostają w projektowym `package/` jako materiały do publikacji obok ZIP, nie payload gry. Brak grafiki nie blokuje pakowania.
+
+Przeczytaj `references/installer-contract.md`, stosując części dotyczące wybranego sposobu instalacji. Prostym wzorcem układu i obsługi odbiorcy jest `references/beacon-pines.md`; dla delt pomocniczo `references/bloomtown.md`. To doświadczenia, nie gotowy kod dla każdej gry. Ścieżki tych materiałów są względem katalogu skilla.
 
 ## 1. Rozpoznaj wejście i zachowaj ustalenia
 
@@ -21,21 +23,20 @@ Przed implementacją przeczytaj `references/installer-contract.md`. Przy przenos
 
 Preferuj najmniejszy wystarczający format: pliki moda/lokalizacji, dozwolone zmienione zasoby albo delty dla dużych archiwów. Nie dołączaj całej gry, EXE, backupów, zapisów, środowiska autora ani oryginalnych fontów bez podstawy licencyjnej. Sam format delta nie rozstrzyga praw do dystrybucji.
 
-Domyślny profil wzorowany na Bloomtown:
+Dwa warianty, bez rozbudowy ponad potrzebę:
 
-- **Windows:** `instaluj.bat` → lokalny `instaluj.ps1`, systemowy Windows PowerShell 5.1+, bez Pythona i pobierania zależności.
-- **Linux x86-64 / Steam Deck:** `instaluj.sh` → dołączony statyczny program patchujący, np. Go z biblioteką standardową. Python/Go mogą być potrzebne autorowi, nie odbiorcy. Sam wrapper SH nie zastępuje programu odtwarzającego delty.
-- Przy zwykłym kopiowaniu niewielkich plików nie dodawaj helpera Go bez potrzeby. Dla innych architektur przygotuj osobny zweryfikowany wariant albo jawnie odmów uruchomienia.
+- **Kopiowanie plików — flow Beacon Pines RC5:** `GameFiles/` odwzorowuje względne ścieżki zasobów gry. Windows: `instaluj.bat` → `instaluj.ps1` (systemowy PowerShell 5.1+); Linux/Steam Deck: `instaluj.sh` z narzędziami systemowymi. Bez helpera Go, Pythona u odbiorcy ani pobierania zależności. Lista oczekiwanych plików i SHA256 payloadu jest wbudowana w oba instalatory; sama liczba plików nie wystarcza. Kopiowanie pełnych zasobów stosuj tylko przy dopuszczalnym rozmiarze i prawach dystrybucji.
+- **Delty dużych zasobów — doświadczenia Bloomtown:** dodaj odtwarzanie i kontrolę każdej delty; na Linux można dołączyć statyczny helper np. Go. Python/Go mogą być potrzebne autorowi, nie odbiorcy. Dobierz i sprawdź architekturę helpera; wrapper SH nie zastępuje patchera.
 - Windows uruchamiany przez Proton to nie natywny build Linux. Rozdziel ich payloady; nie kopiuj Windowsowego `winhttp.dll` do natywnego Linux.
 
 Nie pobieraj nic podczas instalacji. Wymagania systemu plików, miejsce na wynik/backup/pliki tymczasowe oraz istotne ograniczenia podaj odbiorcy.
 
 ## 3. Utrzymuj jeden generator i czytelny układ
 
-Zachowaj dobry istniejący generator; w nowym projekcie przygotuj `tools/build_release.py` (lub odpowiednik stosowany w projekcie), źródła instalatora i szablony pod `tools/installer/`. Wersję oraz dane gry utrzymuj w jednym źródle i podstawiaj do wszystkich wejść. Nie twórz nowej kopii całego generatora dla każdego RC.
+Zachowaj dobry istniejący generator i układ katalogów. W nowym projekcie prosty wzorzec to `package/build.py`, źródła i szablony w `package/installer/`, wydania w `package/dist/`. Nie przenoś działających `tools/build_release.py` / `tools/installer/` tylko dla zgodności z przykładem. Wersję i dane gry utrzymuj w jednym źródle, także w statusie RC i treści CZYTAJ_MNIE (bez pozostawionego numeru starego RC). Nie kopiuj całego generatora dla każdego wydania.
 
 ```text
-build/<Gra>_spolszczenie_<wersja>/
+package/dist/<TytulGry>_PL_<wersja>/
 ├── CZYTAJ_MNIE.txt
 ├── GameFiles/                    # tylko payload, ze strukturą ścieżek zasobów
 ├── instaluj.bat
@@ -45,8 +46,8 @@ build/<Gra>_spolszczenie_<wersja>/
 ├── instaluj.sh
 ├── odinstaluj.sh
 ├── <slug>-patch-linux-x86_64      # tylko gdy potrzebny
-└── InstallerSource/              # źródła helpera, sposób budowy, wymagane licencje
-build/<Gra>_spolszczenie_<wersja>.zip
+└── InstallerSource/              # tylko gdy dołączasz helper: źródła, budowa, licencje
+package/dist/<TytulGry>_PL_<wersja>.zip
 ```
 
 Używaj nazw `instaluj.sh` i `odinstaluj.sh` małymi literami, konsekwentnie w kodzie i instrukcji. Nie dodawaj domyślnie osobnych `OGRANICZENIA.txt`, `SPRAWDZENIA.txt` ani modułu wykrywania Steam obok wejść. Szczegóły techniczne/testowe zostają w projekcie; istotne ostrzeżenia dla odbiorcy nadal należą do `CZYTAJ_MNIE.txt`. Źródła mogą być modularne, nawet jeśli generator scala wydany PowerShell.
@@ -54,7 +55,7 @@ Używaj nazw `instaluj.sh` i `odinstaluj.sh` małymi literami, konsekwentnie w k
 Generator powinien:
 
 1. Odmówić nadpisania istniejącego folderu lub ZIP. Nie usuwać starych wydań; przebudowę tej samej wersji wykonywać tylko na wyraźne polecenie, zachowując potrzebną kopię do cofania.
-2. Sprawdzić komplet wejść względem wyników integracji, bez opierania się tylko na liczbie znalezionych patchy. Odtworzyć każdą deltę z oryginału i porównać wynik z integracją. Błędy zgłaszać jawnie, nie wyłącznie przez wyłączalne `assert`.
+2. Sprawdzić komplet wejść względem wyników integracji, nie tylko liczbę plików. Przy kopiowaniu porównać każdy plik payloadu z integracją; przy deltach odtworzyć każdą z oryginału i porównać wynik. Błędy zgłaszać jawnie, nie wyłącznie przez wyłączalne `assert`.
 3. Budować w nowym katalogu roboczym, bez zapisów do gry. Użyć jawnej listy plików wydania; nie pakować przypadkowych zawartości `work/`, `.venv/` czy wcześniejszego ZIP.
 4. Jeśli używa Go: zapisać wersję lokalnego toolchaina, kompilować bez automatycznego pobierania modułów/toolchaina, np. `CGO_ENABLED=0`, `GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1`, `GOTOOLCHAIN=local`, `-trimpath`. Zweryfikować architekturę ELF i brak dynamicznego loadera; dołączyć właściwe licencje i instrukcję budowy. Nie przenosić numeru syscall na inną architekturę.
 5. Ustawić SH na LF i prawa wykonywania skryptów/helpera. BAT na CRLF; PS1 z polskimi znakami kodować UTF-8 z BOM dla Windows PowerShell 5.1. Wrapper SH obsługuje utracony bit wykonywalny helpera.
@@ -72,7 +73,7 @@ Po uzyskaniu wymaganej zgody uruchamiaj próby **z rozpakowanego końcowego ZIP*
 
 - Składnia SH, parsowanie PS1/kompilacja helpera w dostępnych środowiskach; pomoc i propagacja niezerowych kodów błędów przez wrappery.
 - Jeden cykl instalacja → ponowienie → odinstalowanie w ścieżce ze spacjami i polskimi znakami. Porównaj **wszystkie** wyniki, pierwsze backupy i odtworzone oryginały. Ponowienie nie zmienia poprawnych zasobów ani backupów; przy optymalizacji braku zapisu sprawdź również mtime/inode, gdzie dostępne.
-- Dla wariantu bez zależności ogranicz PATH tak, aby nie było Python/Go, i sprawdź utratę bitu wykonywalnego helpera. Pozostaw zadeklarowane narzędzia systemowe.
+- Dla wariantu bez zależności ogranicz PATH tak, aby nie było Python/Go, i — jeśli dołączasz helper — sprawdź utratę jego bitu wykonywalnego. Pozostaw zadeklarowane narzędzia systemowe.
 - Gdy jest wykrywanie Steam: kontrolowane HOME/rejestr, biblioteka dodatkowa, metadane Flatpak, inny `installdir`; jedna gra bez pytania, wiele z wyborem, brak z ręczną ścieżką. Zamknięte stdin nie może udzielać zgody na niezgodność.
 - Krótkie próby odmowy przed zapisem: brak/uszkodzony patch, obcy plik w payloadzie, zły wynik, nieznana zmiana zasobu, nieprawidłowa ścieżka/dowiązanie. Porównaj drzewo przed/po, aby potwierdzić brak zmian.
 - Jeśli wdrażasz sprzątanie tmp: sprawdź znane zwykłe pozostałości, symlink, tmp będące hardlinkiem backupu i zachowanie pierwszego backupu. Nie nazywaj tej symulacji testem awarii zasilania.
@@ -81,7 +82,7 @@ Niedostępne środowisko oznacz jako **niewykonane**. Test Linux nie potwierdza 
 
 ## 6. Instrukcja i zakończenie
 
-Użyj `templates/CZYTAJ_MNIE.txt` jako punktu wyjścia, nie nadpisuj nim własnej instrukcji użytkownika. Uzupełnij fakty, usuń znaczniki i niedotyczące warianty. Podaj zakres, instalację/cofnięcie, slot językowy, platformy, wymagania i istotne ograniczenia. Nie deklaruj pełnego przekładu wyłącznie na podstawie zapełnienia głównej tabeli.
+Użyj krótkiego `templates/CZYTAJ_MNIE.txt`, wzorowanego na Beacon Pines RC5: tytuł i wersja → krótki opis → zakres/status → instalacja Windows → Linux/Steam Deck → odinstalowanie. Nie nadpisuj własnej instrukcji użytkownika; uzupełnij fakty, usuń znaczniki i niedotyczące warianty. Flow odbiorcy: rozpakuj całość → uruchom instalator → wykrycie Steam lub wskazanie katalogu → wybierz właściwy język w grze. Bez poradnika technicznego i dziennika QA; istotne wymagania, ograniczenia testów, prawa/licencje i zasady aktualizacji nadal podaj zwięźle. Nie deklaruj pełnego przekładu tylko na podstawie zapełnienia tabeli.
 
 W `docs/PAKOWANIE.md` zapisz zwięźle komendę budowy, źródło payloadu, wersję narzędzi, ścieżkę/rozmiar ZIP, wyniki i niewykonane próby, ograniczenia oraz stan właściwej instalacji i jej paczkę do cofania. Bez dziennika każdej przebudowy. Do repozytorium nadają się narzędzia i instrukcje, nie generowane duże archiwa, binarki, oryginały ani backupy; commit tylko na polecenie.
 

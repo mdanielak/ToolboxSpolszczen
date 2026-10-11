@@ -53,13 +53,17 @@ for section in agents commands skills; do
 done
 
 pointer=$dst/PROJEKTSPOLSZCZENAI.txt
+replace_pointer=0
 [ ! -L "$pointer" ] || fail "Wskazanie toolboxa jest dowiązaniem: $pointer"
 if [ -e "$pointer" ]; then
  [ -f "$pointer" ] || fail "Wskazanie toolboxa nie jest plikiem: $pointer"
  previous=''
  IFS= read -r previous < "$pointer" || :
  previous=${previous%"$cr"}
- [ "$previous" = "$src" ] || fail "Projekt wskazuje inny toolbox: $previous. Zachowaj jego wiedzę i świadomie popraw $pointer."
+ if [ "$previous" != "$src" ]; then
+  [ "$update" -eq 1 ] || fail "Projekt wskazuje inny toolbox: $previous. Użyj --aktualizuj, aby zatwierdzić zmianę."
+  replace_pointer=1
+ fi
 fi
 
 # Preflight przed pierwszym zapisem: także pliki ukryte i głębokie konflikty typów.
@@ -92,6 +96,20 @@ for section in agents commands skills; do
   check_pairs "$src/.opencode/$section" "$dst/$section"
  fi
 done
+
+# Pytaj dopiero po preflight, nadal przed jakimkolwiek zapisem.
+if [ "$replace_pointer" -eq 1 ]; then
+ printf 'Projekt wskazuje inny toolbox: %s\nNowy toolbox: %s\n' "$previous" "$src"
+ printf '%s\n' 'Zmiana dotyczy wskaźnika źródła; nie przenosi wiedzy ze starego toolboxa.'
+ printf 'Nadpisać? [t/N] '
+ answer=''
+ IFS= read -r answer || fail 'Anulowano aktualizację; brak odpowiedzi.'
+ answer=${answer%"$cr"}
+ case $answer in
+  t|T) ;;
+  *) fail 'Anulowano aktualizację; nic nie zmieniono.' ;;
+ esac
+fi
 
 backup=''
 pending=''
@@ -153,7 +171,15 @@ for section in agents commands skills; do
   fi
  done
 done
-if [ ! -e "$pointer" ]; then
+if [ "$replace_pointer" -eq 1 ]; then
+ ensure_backup
+ cp -p "$pointer" "$backup/PROJEKTSPOLSZCZENAI.txt"
+ pending=$(mktemp "$pointer.toolbox-XXXXXX")
+ printf '%s\n' "$src" > "$pending"
+ mv -f "$pending" "$pointer"
+ pending=''
+ changed=$((changed + 1))
+elif [ ! -e "$pointer" ]; then
  (set -C; printf '%s\n' "$src" > "$pointer")
 fi
 printf 'Gotowe. Toolbox projektu: %s\n' "$dst"
@@ -165,4 +191,4 @@ else
 fi
 [ -z "$backup" ] || printf 'Backup zmienionych plików: %s\n' "$backup"
 printf 'Uruchom opencode w katalogu: %s\n' "$project"
-printf '%s\n' 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-review, /spolszcz-lekcje. Konfiguracja globalna nie została zmieniona.'
+printf '%s\n' 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-review, /spolszcz-header-jpg, /spolszcz-lekcje. Konfiguracja globalna nie została zmieniona.'
