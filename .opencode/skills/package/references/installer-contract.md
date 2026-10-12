@@ -1,65 +1,65 @@
-# Kontrakt instalatora spolszczenia
+# Wspólny kontrakt instalatora
 
-Wymagania do implementacji i przeglądu, nie deklaracja, że każdy istniejący instalator już je spełnia. Stosuj na Windows i Linux. Mechanizm kopiowania plików może być prostszy niż silnik delt, ale nadal musi chronić cudze dane.
+Domyślnie używaj `../templates/copy-installer/`, nie implementuj od nowa.
+Szczegóły delt czytaj dopiero po wyborze tego formatu: `deltas.md`.
 
-## Katalog gry i Steam
+## Bez zbędnych interakcji
 
-Kolejność wyboru:
+- Jawna ścieżka ma pierwszeństwo; błędna nie uruchamia wyszukiwania innej gry.
+  Potem folder paczki ze znacznikami, potem Steam (także dodatkowe biblioteki
+  i Linux Flatpak). Jedna gra → automatyczny wybór. Zero/wiele → błąd z instrukcją
+  `--game` / `-GamePath`. Bez skanowania całych dysków ani zgadywania.
+- Czytaj VDF/ACF jako dane, nigdy kod; sprawdzaj AppID, installdir, znaczniki
+  katalogu i bezpieczne ścieżki. Hash EXE nie jest znacznikiem zgodności zasobów.
+- Bez pytania „czy gra jest zamknięta”. Wykryty proces → odmowa, bez zabijania.
+  Brak wiarygodnego wykrywania → informacja o ograniczeniu, nie dodatkowe pytanie.
+- **Kopiowanie nadpisuje niezależnie od wersji i hashy zastanych plików**, ale
+  dopiero po zachowaniu zastanego stanu. Nie oznacza kompatybilności z każdym
+  buildem gry. Delty wymagają poprawnego odtworzenia całego wyniku przed zapisem.
 
-1. Jawny argument katalogu gry (najwyższy priorytet; błędny argument powoduje błąd, nie ciche wyszukanie innej gry).
-2. Katalog paczki, jeśli zawiera rozpoznane znaczniki gry.
-3. Zarejestrowane biblioteki Steam: jedna gra → automatyczny wybór z wypisaniem ścieżki; wiele → wybór numeru lub ścieżki; zero → pytanie o ścieżkę non-Steam.
+## Zanim podmienisz plik gry
 
-Nie skanuj całych dysków. Windows: znane wpisy Steam w HKCU/HKLM i standardowe katalogi. Linux: standardowe katalogi Steam, absolutny `XDG_DATA_HOME`, Steam Flatpak. Czytaj `steamapps/libraryfolders.vdf` (w razie potrzeby także starsze `config/libraryfolders.vdf`) oraz `appmanifest_<AppID>.acf`. Nazwę gry bierz z potwierdzonego `installdir`, nie wyłącznie z tytułu marketingowego. Metadane parsuj jako dane, nigdy jako kod; obsłuż escapowanie VDF. Odrzuć `installdir` z separatorami, ścieżką absolutną, `.` lub `..`. Deduplikuj kanoniczne ścieżki bibliotek/gier.
+1. Sprawdź kompletny payload względem jawnej listy ścieżek i hashy wbudowanej
+   w instalator. Brakujące/dodatkowe/uszkodzone pliki → błąd. SHA nie jest podpisem.
+2. Odrzuć wyjście przez `..`, ścieżki absolutne, kolizje plik/katalog i wielkości
+   liter, symlinki/reparse points pod zasobami i stanem. Nie obcinaj inode celu:
+   podmieniaj gotowym plikiem, aby nie zmienić cudzych hardlinków.
+3. Zablokuj równoległe operacje własnego instalatora. Nie obiecuj blokowania gry
+   i starych narzędzi, które nie respektują blokady.
+4. Sprawdź istniejące pierwsze backupy. Kopia to odrębne dane, nie hardlink do gry;
+   nigdy jej nie nadpisuj. Nazwij ją **pierwszym zastanym stanem**, jeśli nie masz
+   dowodu czystego oryginału. Brak pliku przed instalacją zapisz jawnie.
+5. Przygotuj wszystkie wyniki i kopie sprzed bieżącej operacji. Obsłuż brak miejsca
+   przed podmianami; zachowaj tryby plików. Tuż przed podmianą ponownie sprawdź cel.
+6. Po podmianach sprawdź wszystkie hashe; dopiero wtedy zapisz stan zakończenia.
+   Błąd → próba cofnięcia z kopii sprzed operacji, nie sukces częściowy. Nieudane
+   cofnięcie → zachowane kopie, blokada i instrukcja diagnostyki.
 
-Sprawdź znaczniki gry (np. obecność EXE i katalogu danych), nie hash EXE. Ręczne non-Steam nadal wymaga kontroli zasobów. Zła odpowiedź, anulowanie albo EOF w miejscu wymagającym odpowiedzi kończą operację bez zapisu. Tryb `--find-game`, jeśli obecny, wyłącznie czyta i wypisuje kandydatów.
+## Nadpisanie i odinstalowanie
 
-## Zgodność wersji
+Numery wersji nie blokują instalacji ani nie powodują pytań. Zgodnego pliku nie
+trzeba przepisywać. Zmieniona lista zasobów wymaga historii wszystkich objętych
+plików; nie usuwaj samoczynnie plików pominiętych w nowej wersji. Zachowaj źródła
+instalatora i poprzednie paczki, zwłaszcza jeśli zmieniasz format stanu.
 
-Build Steam odczytuj tylko z manifestu właściwego AppID i wskazującego wybrany katalog. To pomoc diagnostyczna, nie dowód zgodności wszystkich zasobów.
+Odinstalowanie nie wymaga payloadu. Przed przywróceniem sprawdza komplet kopii
+oraz bieżące pliki względem stanu zainstalowanego. Późniejsza obca zmiana → błąd,
+nie usunięcie cudzych danych. Przywróć pierwszy zastany stan, a pliki wcześniej
+nieistniejące usuń tylko gdy są nadal własnym zgodnym wynikiem. Zapisów gry nie
+ruszaj. Nie czyść backupów ani pozostałości globem. Przerwana operacja wymaga
+oceny snapshotów; nie usuwaj blokady automatycznie po restarcie.
 
-Domyślnie niezgodne źródło blokuje patchowanie. Opcjonalny tryb znany z Bloomtown można dodać, gdy silnik potrafi **przed zapisem** odtworzyć i sprawdzić wszystkie wyniki z rzeczywistego źródła:
+## Komunikaty i dowody
 
-- Inny/nieznany build albo SHA/rozmiar źródła → jawne ostrzeżenie i jednorazowa zgoda na próbę w ramach operacji, np. `Zainstalować mimo to [T/n]`.
-- Jeśli stosujesz tę dokładną konwencję, Enter/T oznacza zgodę, n odmowę; **EOF nie oznacza Enter ani zgody**. Cofanie ma osobny komunikat o przywróceniu.
-- Zgoda nigdy nie omija granic COPY, formatu patcha, kontroli rozmiaru/SHA256 każdego wyniku, ochrony backupów ani odmowy nadpisania nieznanych modyfikacji.
-- Backup przechowuje rzeczywiste źródło, także gdy różni się od referencyjnego. Poprawny wynik patcha nie gwarantuje kompatybilności niepatchowanych plików innego buildu.
+Log od początku (folder paczki, awaryjnie temp); widoczne etapy, licznik i nazwy
+plików. Dla każdego zmienianego pliku wypisz `Instaluję: resources.pak...`, a po
+kontroli wyniku `Zainstalowano: resources.pak`; identyczny plik → `Bez zmian`.
+Odinstalowanie analogicznie: przywracanie albo usunięcie dodanego pliku. Te same
+komunikaty w logu. Przy długich operacjach nie wymyślaj procentu ani ETA. Końcowy banner:
+`Instalacja zakończona sukcesem :)` albo `Operacja nie powiodła się`, etap,
+ścieżka logu i niezerowy kod błędu. Kolory zielony/czerwony, tekst czytelny bez nich.
+Wrappery zachowują kod. Odinstalowanie ma analogiczny wynik.
 
-Nie dodawaj opcji „force” zapisującej wynik z błędnym SHA.
-
-## Preflight całej paczki
-
-Zanim zmienisz jakikolwiek plik gry lub usuniesz pozostałość tmp:
-
-- Porównaj komplet ścieżek payloadu z niezależną listą oczekiwaną wbudowaną przy budowie w **oba** instalatory. Samo znalezienie wszystkich istniejących `*.delta.gz` nie wykrywa brakującego patcha. Odrzuć brakujące, dodatkowe i kolidujące ścieżki (także kolizje wielkości liter dla Windows).
-- Odrzuć ścieżki absolutne, wyjście przez `..`, niedozwolone typy plików, przekierowane katalogi zasobów i symlinki; Windows także reparse points/junction. Ścieżki wynikowe, backupy i tmp muszą pozostać pod wybranym katalogiem. Linki typowe dla katalogów głównych Steam można najpierw rozwiązać, ale nie wolno dowolnie podążać za linkami wewnątrz patchowanego drzewa.
-- Sprawdź format/wersję, dekompresję, granice i limity pamięci/rozmiaru. W delcie weryfikuj źródło i każdy odtworzony wynik. Nie uznawaj checksum za podpis/autentyczność paczki.
-- Sprawdź istniejące pierwsze backupy i bieżące zasoby. Rozpoznaj: oryginał, oczekiwany wynik tej wersji, stan obcy. Obcy stan zatrzymuje operację; nie traktuj go jako nowego oryginału. Poprawny wynik bez wymaganego backupu nie uprawnia do utworzenia „oryginalnego” backupu z już spolszczonego pliku.
-- Sprawdź uprawnienia i zapotrzebowanie na miejsce; jeśli nie da się wiarygodnie sprawdzić wolnego miejsca, ujawnij to i obsłuż błąd zapisu bez podmiany niekompletnego wyniku.
-
-Dla plików dodawanych przez moda zapisz stan „wcześniej nie istniał”; odinstalowanie usuwa tylko taki własny, nadal zgodny plik. Nie usuwaj katalogów z cudzą zawartością.
-
-## Backup i podmiana
-
-1. Wymagaj zamknięcia gry. Jeśli nie wykrywasz procesu, napisz to zamiast deklarować automatyczną ochronę. Wprowadź blokadę równoległych operacji własnego instalatora; nie twierdź, że blokuje grę lub stare instalatory, które jej nie respektują.
-2. Po preflight przygotuj komplet wyników i potrzebne nowe backupy w osobnych plikach tymczasowych na właściwych systemach plików. Twórz je bez nadpisywania obcych wpisów.
-3. Pierwszy backup zawiera odrębną kopię danych, nie hardlink do zasobu gry. Publikuj go dopiero po pełnym zapisie i wymaganym utrwaleniu, operacją niepozwalającą zastąpić istniejącego backupu. Można użyć hardlinka **z ukończonej kopii tymczasowej backupu**, nie z oryginału. Jeśli wymagane są hardlinki, jasno wymagaj obsługującego je systemu plików; nie przechodź po cichu na nadpisujący fallback.
-4. Przed podmianami ponownie sprawdź, czy źródła/backupy nie zmieniły się od kontroli. Zachowaj wymagane tryby plików. Podmieniaj gotowym plikiem zamiast obcinać istniejący inode, również ze względu na hardlinki.
-5. Nie przepisuj wyniku już zgodnego, gdy istnieje poprawny pierwszy backup. Nigdy nie nadpisuj pierwszego backupu przy ponowieniu.
-6. Zakończ niezerowym kodem przy błędzie; podaj etap i plik. Wrapper BAT/SH musi zachować kod właściwego instalatora. Nie wypisuj „gra niezmieniona”, jeżeli błąd wystąpił już po podmianie części plików.
-
-Preflight i atomowa podmiana pojedynczego pliku **nie są transakcją całej paczki**, automatycznym rollbackiem ani gwarancją odporności na utratę zasilania. Nie obiecuj ich bez osobnej implementacji i prób.
-
-## Odinstalowanie, aktualizacja i pozostałe tmp
-
-- Odinstalowanie sprawdza całość przed przywracaniem, odmawia przy brakującym/uszkodzonym backupie lub obcej zmianie bieżącego pliku; zachowuje pierwszy backup. Nie dotyka zapisów gry.
-- Przed nową wersją zachowaj kompletną paczkę i opis stanu aktualnej instalacji do cofania. Jeśli instalator nie obsługuje sprawdzonej migracji, użyj **instalatora zainstalowanej wersji** do jej cofnięcia przed nową instalacją. Rób to tylko po uzyskaniu wymaganej zgody. Nowsza paczka nie musi umieć odinstalować starszej, chyba że zgodność została potwierdzona.
-- Po przerwaniu nie kasuj `*.tmp` ani `*.bak` globem. Automatyczne sprzątanie obejmuje wyłącznie dokładnie znane nazwy zwykłych plików tmp, po poprawnym preflight całej paczki i sprawdzeniu tożsamości/rozmiaru/mtime ponownie tuż przed usunięciem. Symlink lub zmiana w trakcie → odmowa.
-- Usuwaj wpis tmp (unlink), nie obcinaj zawartości: tmp może być hardlinkiem pierwszego backupu. Nie usuwaj samego backupu. Następnie utwórz nowe tmp w trybie wyłącznego tworzenia. Te kontrole nie oznaczają odporności na dowolnego równoległego autora zmian.
-- Sprzątanie tmp nie naprawia uszkodzonych/brakujących źródeł/backupów i nie gwarantuje wznowienia dowolnej starej wersji. Ponowienie tej samej paczki zalecaj tylko dla stanów obsługiwanych i sprawdzonych; przy nieznanym stanie zatrzymaj się z instrukcją diagnostyki.
-
-## Postęp i wolne nośniki
-
-Pokazuj osobno sprawdzanie, przygotowanie plików, backupy, podmiany i końcowe utrwalanie: licznik plików, nazwę i czas. Przy długiej operacji dodaj heartbeat, np. co 5 s, bez fikcyjnego procentu/ETA i bez zagłuszania pytania interaktywnego.
-
-Ogranicz powtórne odczyty/hashes i zbędne zapisy przy ponowieniu. Nie usuwaj barier utrwalania tylko po to, by skrócić czas. Opcjonalna optymalizacja Bloomtown Linux: grupowanie `syncfs` dla każdego użytego systemu plików po przygotowaniu danych, publikacji backupów i podmianach, z obsługą błędów. `syncfs` może czekać na zapisy innych programów; nie gwarantuje czasu ani pełnej transakcji. Nie przenoś tego mechanicznie do Windows lub innych ABI. Deklarację przyspieszenia SD opieraj na pomiarze SD, nie lokalnego SSD.
+Atomowa podmiana pliku nie jest transakcją całego wydania. Test cofnięcia błędu
+nie potwierdza odporności na kill/utratę zasilania ani dowolne obce równoległe
+zapisy. Test Linux nie potwierdza Windows czy działania spolszczenia w grze.

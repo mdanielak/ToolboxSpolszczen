@@ -5,20 +5,22 @@ description: Przejrzyj gotowe tłumaczenie EN↔PL partiami, zapisz propozycje (
 
 # review-text
 
-Używaj po ukończonym tłumaczeniu i integracji, zanim wydasz kolejną paczkę. Celem jest poprawność, naturalność i spójność istniejącego PL, nie ponowny przekład. Pracuj sam, sekwencyjnie, obecnym modelem; nie deleguj czytania ani poprawek. Respektuj zgody sesji; review nie jest zgodą na instalację w grze, commit ani push.
+Używaj po ukończonym tłumaczeniu i integracji, zanim wydasz kolejną paczkę. Celem jest poprawność, naturalność i spójność istniejącego PL, nie ponowny przekład. Wspólne zasady pracy, zgód i wznowienia określa localizer.
 
 Szablony są względem katalogu skilla: `templates/review_tools.py` (partie, nakładanie, tabele) i `templates/REVIEW.md` (układ dokumentu).
 
 ## 1. Przygotowanie
 
-- Przeczytaj `ANALIZA.md`, `translation/glossary.md`, `docs/POSTEP.md`, istniejący `docs/REVIEW.md` i `git status`/`git diff`. Istniejące partie i decyzje użytkownika z REVIEW.md obowiązują; kontynuuj od pierwszej nieprzejrzanej partii.
-- Skopiuj `templates/review_tools.py` do `<projekt>/tools/` (jeśli go nie ma) i dopasuj wyłącznie sekcję ADAPTER: `load()` zwraca wiersze `[klucz, EN, PL]` z natywnych plików projektu, `save()` zapisuje PL w tym samym formacie, `TOKENS` obejmuje placeholdery i tagi gry. Klucz może wystąpić w kilku miejscach (np. tabela UI i cutscenki) — poprawka obejmuje wszystkie wystąpienia.
-- Sprawdź adapter: `table` na pustym REVIEW i jeden `check` na przykładowej propozycji, bez zmiany tłumaczenia. Bez frameworka testów.
+- Sprawdź dokumentację i stan projektu według localizer oraz istniejący `docs/REVIEW.md`. Kontynuuj od pierwszej nieprzejrzanej partii; po ukończonym przeglądzie przejdź do rundy użytkownika. Pytania o kontekst wymagają tylko odpowiedzi z dowodem, nie nakładania zmian.
+- Skopiuj `templates/review_tools.py` do `<projekt>/tools/` (jeśli go nie ma) i dopasuj sekcję ADAPTER: `load()` zwraca wiersze `[klucz, EN, PL]`, a `render()` mapę `{ścieżka: bajty}` wszystkich wynikowych plików PL w natywnym formacie, **bez zapisu na dysk**. Wspólny zapis wykonuje narzędzie. Przy aktualizacji istniejącego adaptera zastąp dawne `save()` takim `render()`, zachowując obsługę formatu; nie nadpisuj adaptera przykładem JSON. Cele muszą już istnieć w projekcie, bez dowiązań. Klucz może się powtarzać — poprawka obejmuje wszystkie wystąpienia, każde sprawdzane względem swojego EN.
+- Dopasuj `TOKENS`, `PRINTF`, `TAG_START`, `TAG` i `VOID_TAGS` do składni gry. Domyślnie obsługiwane są m.in. `{name}`, `{0}`, printf, tagi `<b>`/`<color=…>`, samodomykające oraz `br`/`sprite`/`quad`/`img`/`hr`. To nie uniwersalny parser silników; nietypowe tagi lub celowe różnice EN/PL wymagają jawnej reguły adaptera, nie wyłączenia walidacji całości.
+- Sprawdź adapter: `table` na pustym REVIEW i jeden `check` na przykładowej propozycji, bez zmiany tłumaczenia. Bez zewnętrznego frameworka testów.
 - Utwórz `docs/REVIEW.md` z szablonu. Pliki poza głównym formatem (nazwy obiektów, domyślne napisy UI, EULA, grafiki) przeglądaj na końcu w osobnej partii z ręczną tabelą `Plik / klucz | Oryginał | Jest aktualnie | Nowa propozycja`.
 
 ## 2. Czytanie partiami
 
 - `review_tools.py batches 100`, potem `show NR` — czytaj po ok. 100 wierszy (tylko PL różne od EN), EN i PL obok siebie. Kolejność: UI/opisy, potem dialogi w kolejności pliku, na końcu pliki dodatkowe.
+- Osobno uruchom `review_tools.py completeness`: wypisuje brakujące, puste lub zawierające tylko białe znaki PL oraz identyczne EN/PL jako **kandydatów do ręcznej oceny**. To uzupełnienie partii `batches`, które pomijają puste PL i PL == EN. Nie uznawaj automatycznie nazw własnych za błędy i nie tłumacz ich automatycznie; zweryfikuj kontekst i świadome wyjątki.
 - Szukaj: błędów sensu i fałszywych przyjaciół; kalk składni i frazeologii („zgaduję”, „pozwól mi”, „mam na myśli”, „brzmi jak”, „Witam” zamiast „Dzień dobry”, „na darmo” zamiast „na próżno”); nieodmienionych imion; niespójnych form zwracania się postaci do siebie (pan/pani, ty, tytuły) i rodzaju gramatycznego mówiącego; terminów niezgodnych z glosariuszem; komunikacji radiowej i innych utartych formuł; literówek, interpunkcji, cudzysłowów „…”.
 - Po wykryciu powtarzalnej kalki przeszukaj cały korpus (grep po PL), a nie tylko bieżącą partię. Nową decyzję terminologiczną dopisz do glosariusza.
 - Kontekst sprawdzaj w danych, nie zgaduj: sąsiednie klucze, identyfikator sceny, kod/IL, hierarchia obiektu UI. Napis widoczny tylko w nieużywanym prefabie zmieniaj ostrożnie i sprawdź, czy nie zdubluje innego napisu na tym samym ekranie.
@@ -30,20 +32,22 @@ Szablony są względem katalogu skilla: `templates/review_tools.py` (partie, nak
 - Ocena:
   - `zalecana` — oczywisty błąd: zły sens, gramatyka/odmiana, literówka, niezgodność z glosariuszem lub wcześniejszą decyzją, zepsuty placeholder, kalka zmieniająca sens.
   - `do decyzji` — styl, ton, rejestr, wybór synonimu, dłuższa przeróbka, niepewny kontekst albo zmiana wcześniej świadomie przyjętej formy. W razie wątpliwości wybierz `do decyzji`.
-- `review_tools.py check docs/review-fixNN.json` sprawdza fragmenty i placeholdery bez zapisu. Potem `review_tools.py table` — tabele `Oryginał | Jest aktualnie | Propozycja | Ocena` między `<!-- tabela: docs/review-fixNN.json -->` i `<!-- /tabela -->`. Nie przepisuj tabel ręcznie.
+- `review_tools.py check docs/review-fixNN.json` sprawdza fragmenty oraz końcowy wynik całej partii względem **EN**, nie starego PL: liczebności placeholderów, kolejność argumentów bez nazw/numerów oraz domknięcie, zagnieżdżenie i atrybuty tagów. Pozwala naprawić już uszkodzony placeholder/tag. Nie zapisuje plików. Potem `review_tools.py table` — tabele `Oryginał | Jest aktualnie | Propozycja | Ocena` między `<!-- tabela: docs/review-fixNN.json -->` i `<!-- /tabela -->`. Nie przepisuj tabel ręcznie.
 - Propozycje kolejnych partii liczone są względem bieżącego PL. Nie proponuj dwóch zmian tego samego fragmentu w różnych partiach; połącz je w jednym wpisie.
-- W REVIEW.md dla każdej partii dopisz 2–5 punktów „Uwagi” i wiersz podsumowania (liczba zalecanych i do decyzji, stan „propozycje”). Bez dziennika sesji i osobnych raportów. W `docs/POSTEP.md` zapisuj tylko punkt wznowienia: ostatnia partia, następny numer, otwarte pytania.
+- W REVIEW.md dla każdej partii dopisz 2–5 punktów „Uwagi” i wiersz podsumowania (liczba zalecanych i do decyzji, stan „propozycje”). Przy zapisie punktu wznowienia według localizer uwzględnij ostatnią partię, następny numer i otwarte pytania.
+- W końcowej partii dodatkowej sprawdź pozostały EN także w DLL/EXE, zasobach osadzonych i metadanych wskazanych w ANALIZA.md oraz docs/EKSTRAKCJA.md. Powtórz właściwy odczyt statyczny na zintegrowanych kopiach; nie uruchamiaj bibliotek. Zapisz w REVIEW.md plik, metodę/zasób, tekst i kwalifikację (tekst gracza / świadomy wyjątek / techniczny / do sprawdzenia), również zakres niesprawdzony i powód. `completeness` sprawdza tylko dane adaptera; nie zastępuje tej kontroli. Same trafienia `strings` nie dowodzą widoczności napisu w grze, a brak trafień nie potwierdza kompletności. Nowo odkryty tekst zgłoś jako brak zakresu i propozycję uzupełnienia przez extract-text/translate po akceptacji, bez automatycznego patchowania DLL.
 - Po ostatniej partii uzupełnij „Podsumowanie”: łączne liczby, lista partii z pozycjami do decyzji i prośba o uwagi. Wtedy zatrzymaj się i poproś użytkownika o ocenę. Tłumaczenie i paczka pozostają bez zmian.
 
 ## 4. Runda użytkownika i nakładanie
 
 - Użytkownik ocenia propozycje (np. „przyjmij zalecane, z do decyzji tylko X i Y”, „odrzuć Z”, „zamiast tego: …”). Na pytania o kontekst odpowiadaj konkretnie i z dowodem: gdzie napis jest widoczny (ekran, mechanika, postać, scena), co znaczy oryginał, obecna wersja i 1–3 alternatywy z rekomendacją.
 - Decyzje wpisz w plikach fix, zmieniając ocenę: `do decyzji` → `przyjęta`/`odrzucona`; własna wersja użytkownika → `zmieniona` z nowym fragmentem. Zalecane, których użytkownik nie odrzucił, zostają `zalecana`. Gdy użytkownik nie rozstrzygnął pozycji „do decyzji”, dopytaj zbiorczo raz, zamiast nakładać.
-- Nałóż każdą partię: `review_tools.py apply docs/review-fixNN.json` nakłada `zalecana`/`przyjęta`/`zmieniona`, pomija resztę i oznacza tabelę jako nałożoną. Następnie `table`, aktualizacja podsumowania (stan „nałożone”), kontrola formatu i placeholderów, `git diff` tłumaczenia, commit tylko plików projektu (jeśli jest zgoda).
+- Nałóż każdą w pełni rozstrzygniętą partię: `review_tools.py apply docs/review-fixNN.json` odmawia zapisu PL i REVIEW, jeśli choć jeden wpis ma ocenę `do decyzji`. Nakłada `zalecana`/`przyjęta`/`zmieniona`, pomija `odrzucona` i oznacza tabelę jako nałożoną. Następnie `table`, aktualizacja podsumowania (stan „nałożone”), kontrola formatu i placeholderów oraz `git diff` tłumaczenia.
+- `apply` przygotowuje wszystkie pliki PL i znacznik REVIEW przed podmianą; tworzy obok celów trwałe kopie `.<nazwa>.review-*.bak` i wypisuje ich ścieżki. Błąd zapisu lub Ctrl+C uruchamia cofnięcie. Jeśli cofnięcie się nie uda, zachowaj kopie i odzyskaj spójny zestaw PL/REVIEW przed ponowieniem. To nie transakcja odporna na utratę zasilania/SIGKILL — po takim przerwaniu sprawdź komplet plików ręcznie. `table` również zapisuje REVIEW przez plik tymczasowy z backupem.
 - Późniejsze uwagi do nałożonych partii: nowa partia „uwagi użytkownika” z wpisami `zmieniona`. W starszej tabeli nie edytuj nałożonego pliku. W uwagach nowej partii wypisz, co celowo zostaje bez zmian. Wersja użytkownika ma pierwszeństwo przed dosłownością oryginału; uczciwie zaznacz tylko istotną różnicę sensu.
 
 ## 5. Nowa wersja
 
 - Po nałożeniu decyzji przebuduj integrację na kopiach i paczkę zgodnie z `package` jako nowy numer RC; nie nadpisuj istniejącego wydania bez polecenia. Porównaj patche z poprzednią wersją: zmienić się powinny wyłącznie pliki zawierające poprawiony tekst (i ich katalogi/sumy).
 - Potwierdź obecność nowych tekstów w zasobach odtworzonych z patchy paczki (i brak starych), a nie tylko w plikach źródłowych PL. Powtórz jeden install/uninstall na kopii z prawidłowymi identyfikatorami gry (AppID/build z rzeczywistego manifestu).
-- Zaktualizuj `docs/POSTEP.md` (wersja, ścieżka, zakres zmian, faktyczne testy, ograniczenia, następny krok) i opis paczki. Nie deklaruj testu w grze, jeśli go nie wykonano.
+- Po wydaniu poprawionej paczki zakończ rundę review punktem w `docs/POSTEP.md` według localizer; uwzględnij zakres przyjętych zmian i zaktualizuj opis paczki.

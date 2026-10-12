@@ -25,6 +25,10 @@ Przed pakowaniem `game-header-pl` przygotowuje w `package/` header oryginalny i 
 
 Przegląd gotowego tłumaczenia: `/spolszcz-review`. Najpierw zapisuje w `docs/REVIEW.md` tabele propozycji z oceną **zalecana** / **do decyzji**, niczego nie zmieniając. Po lekturze podaj decyzje, np. `/spolszcz-review przyjmij zalecane; z do decyzji tylko partia 3; odrzuć Scout → Skaut`. Wtedy nakłada przyjęte poprawki i buduje nową paczkę RC.
 
+Proste paczki używają gotowego [szablonu instalatora](.opencode/skills/package/templates/copy-installer/README.md): automatyczne nadpisanie bez blokady wersji/hashów gry, backupy, komunikaty „Instaluję / Zainstalowano” dla plików i log. Kontrole integralności paczki i backupów pozostają; nie gwarantuje to zgodności zasobów Steam/GOG ani różnych buildów. Python jest potrzebny tylko autorowi do budowy ZIP, która ma własny log; gracz używa PowerShella (Windows) lub Basha (Linux/Deck). Delty są osobną ścieżką. Commit i push wyłącznie na polecenie.
+
+Rekonesans, ekstrakcja i końcowy review obejmują również kontrolę tekstów w DLL/kodzie gry. Wyniki trafiają do istniejących dokumentów; nie ma automatycznej podmiany wszystkich stringów. CodeGraph/Graphify pozostają opcjonalną pomocą autora — toolbox nie wymaga ich ani nie uruchamia automatycznie.
+
 ## 2. Aktualizacja toolboxa w projekcie
 
 Po uaktualnieniu plików źródłowego toolboxa uruchom w terminalu:
@@ -59,6 +63,24 @@ Komenda analizuje projekt bez tłumaczenia i zmieniania gry. Zapisuje lekcje w `
 ```
 
 Gdy centralny zapis jest niemożliwy, zostawia lokalne `docs/ENGINE-CASE.md` i informuje o tym — to nie oznacza dodania lekcji do toolboxa.
+
+## 4. Wysyłanie paczki na Steam Deck
+
+Pomocnik autora (Bash + SSH/scp), nie instalator toolboxa ani część ZIP-a gracza:
+
+```sh
+bash ./WYSLIJ-NA-DECK.sh "/ścieżka/do/folderu-wydania" --host deck@ADRES_DECKA --install
+```
+
+Folder musi zawierać `instaluj.sh`; ZIP najpierw rozpakuj. Bez `--install` następuje
+wyłącznie transfer. Opcjonalne `--game "/ścieżka/gry/na/Decku"` wskazuje grę zamiast
+autodetekcji. Każdy transfer ma osobny katalog na Decku i lokalny log; błąd scp
+blokuje instalację. Nie ma automatycznego usuwania starych wydań.
+
+Domyślny host to alias SSH `steamdeck` (lub `DECK_HOST`). Własny adres, konfigurację
+aliasu i opcjonalne logowanie kluczem opisuje [deck.txt](deck.txt). Helper niczego
+nie konfiguruje sam i nie wymaga Pythona. Testy offline nie potwierdzają działania
+na rzeczywistym Decku.
 
 ## Windows
 

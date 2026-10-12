@@ -2,6 +2,8 @@
 
 Propozycje poprawek tekstu PL, pogrupowane w partie. Każda partia ma plik `docs/review-fixNN.json`. Tabele generuje `tools/review_tools.py table`. **Pogrubienie** oznacza zmieniany fragment.
 
+`tools/review_tools.py completeness` wypisuje puste PL i identyczne EN/PL do ręcznej oceny (np. nazwy własne mogą pozostać bez zmian). `apply` nie zapisze PL ani REVIEW, dopóki w partii jest wpis `do decyzji`.
+
 Ocena propozycji:
 - **zalecana** — oczywisty błąd (sens, gramatyka, literówka, glosariusz, placeholder). Nałożona, jeśli użytkownik jej nie odrzuci.
 - **do decyzji** — styl, ton, wybór słowa albo niepewny kontekst. Nałożona dopiero po akceptacji.
