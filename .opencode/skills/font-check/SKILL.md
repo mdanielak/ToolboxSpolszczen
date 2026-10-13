@@ -9,7 +9,7 @@ Sprawdź ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ w używanych fontach oraz atlasac
 
 ## Zanim poprawisz font
 
-Przeczytaj powiązane lekcje z centralnego toolboxa wskazanego przez .opencode/PROJEKTSPOLSZCZENAI.txt, zgodnie z game-recon; gdy źródło jest niedostępne, użyj lokalnych notesów. Ustal rzeczywisty komponent renderujący tekst i konkretny zasób używany w grze; nie zgaduj na podstawie samego TTF ani nazwy kroju. Uwzględnij niezależne kopie fontu w scenach i bundle.
+Przeczytaj powiązane lekcje z centralnego toolboxa wskazanego przez `.opencode/TOOLBOXSPOLSZCZEN.txt` (historyczny `PROJEKTSPOLSZCZENAI.txt` tylko przy braku nowego), zgodnie z regułą najbliższego katalogu w game-recon; gdy źródło jest niedostępne, zgłoś to i użyj lokalnych notesów. Ustal rzeczywisty komponent renderujący tekst i konkretny zasób używany w grze; nie zgaduj na podstawie samego TTF ani nazwy kroju. Uwzględnij niezależne kopie fontu w scenach i bundle.
 
 Rozróżnij trzy warstwy: font źródłowy, atlas/character table/glyph table i wczytanie zasobu w runtime. Dodanie glifów do TTF nie dowodzi, że statyczny atlas albo gra z nich korzysta. W bitmapowych fontach uwzględnij metryki i kerning. W TMP uwzględnij mapowanie character→glyph, atlas, material i fallback. Przy fontach dynamicznych potwierdź zakres znaków i faktycznie dostępny fallback. Oddziel brak glifu od wadliwej grubości, proporcji lub położenia akcentu. Poprawka bitmapy nie jest uniwersalną recepturą dla SDF.
 

@@ -149,26 +149,32 @@ try {
   }
  }
 
- $pointer = Join-Path $dst 'PROJEKTSPOLSZCZENAI.txt'
- $pointerEntry = Get-ExistingEntry $pointer
- $replacePointer = $false
- if ($null -ne $pointerEntry) {
+ $newPointer = Join-Path $dst 'TOOLBOXSPOLSZCZEN.txt'
+ $oldPointer = Join-Path $dst 'PROJEKTSPOLSZCZENAI.txt'
+ $pointers = @($newPointer, $oldPointer)
+ $conflicts = @()
+ foreach ($pointer in $pointers) {
+  $pointerEntry = Get-ExistingEntry $pointer
+  if ($null -eq $pointerEntry) { continue }
   Assert-NoLink $pointerEntry
   if ($pointerEntry -isnot [System.IO.FileInfo]) { throw "Wskazanie toolboxa nie jest plikiem: $pointer" }
   $lines = [System.IO.File]::ReadAllLines($pointer)
   if ($lines.Count -eq 0 -or $lines[0] -cne $src) {
-   if (-not $update) { throw 'Projekt wskazuje inny toolbox. Uzyj --aktualizuj, aby zatwierdzic zmiane.' }
    $previous = if ($lines.Count -gt 0) { $lines[0] } else { '' }
-   Write-Host "Projekt wskazuje inny toolbox: $previous"
-   Write-Host "Nowy toolbox: $src"
-   Write-Host 'Zmiana dotyczy wskaznika zrodla; nie przenosi wiedzy ze starego toolboxa.'
-   # Kod znaku zachowuje ASCII skryptu dla PS 5.1, ale wyswietla "Nadpisac" z c-kreska.
-   Write-Host ("Nadpisa{0}? [t/N] " -f [char]0x0107) -NoNewline
-   $answer = [Console]::ReadLine()
-   if ($answer -cne 't' -and $answer -cne 'T') {
-    throw 'Anulowano aktualizacje; nic nie zmieniono.'
-   }
-   $replacePointer = $true
+   if (-not $update) { throw "Projekt wskazuje inny toolbox ($pointer): $previous. Uzyj --aktualizuj, aby zatwierdzic zmiane." }
+   $conflicts += "${pointer}: $previous"
+  }
+ }
+ if ($conflicts.Count -gt 0) {
+  Write-Host 'Projekt wskazuje inny toolbox:'
+  foreach ($conflict in $conflicts) { Write-Host $conflict }
+  Write-Host "Nowy toolbox: $src"
+  Write-Host 'Zmiana dotyczy wskaznika zrodla; nie przenosi wiedzy ze starego toolboxa.'
+  # Kod znaku zachowuje ASCII skryptu dla PS 5.1, ale wyswietla "Nadpisac" z c-kreska.
+  Write-Host ("Nadpisa{0}? [t/N] " -f [char]0x0107) -NoNewline
+  $answer = [Console]::ReadLine()
+  if ($answer -cne 't' -and $answer -cne 'T') {
+   throw 'Anulowano aktualizacje; nic nie zmieniono.'
   }
  }
 
@@ -194,24 +200,29 @@ try {
    }
   }
  }
- if ($null -eq $pointerEntry -or $replacePointer) {
-  $encoding = New-Object System.Text.UTF8Encoding($false)
-  $bytes = $encoding.GetBytes($src + "`n")
-  if ($replacePointer) {
+ $encoding = New-Object System.Text.UTF8Encoding($false)
+ $bytes = $encoding.GetBytes($src + "`n")
+ foreach ($pointer in $pointers) {
+  $pointerEntry = Get-ExistingEntry $pointer
+  if ($null -eq $pointerEntry -and $pointer -cne $newPointer) { continue }
+  if ($null -ne $pointerEntry) {
+   $lines = [System.IO.File]::ReadAllLines($pointer)
+   if ($lines.Count -gt 0 -and $lines[0] -ceq $src) { continue }
    Ensure-Backup
-   [System.IO.File]::Copy($pointer, (Join-Path $backup 'PROJEKTSPOLSZCZENAI.txt'), $false)
-   $temporary = $pointer + '.toolbox-' + [guid]::NewGuid().ToString('N')
-   try {
-    $stream = [System.IO.File]::Open($temporary, [System.IO.FileMode]::CreateNew)
-    try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+   [System.IO.File]::Copy($pointer, (Join-Path $backup $pointerEntry.Name), $false)
+  }
+  $temporary = $pointer + '.toolbox-' + [guid]::NewGuid().ToString('N')
+  try {
+   $stream = [System.IO.File]::Open($temporary, [System.IO.FileMode]::CreateNew)
+   try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+   if ($null -ne $pointerEntry) {
     [System.IO.File]::Replace($temporary, $pointer, $null)
     $script:changed++
-   } finally {
-    if ([System.IO.File]::Exists($temporary)) { [System.IO.File]::Delete($temporary) }
+   } else {
+    [System.IO.File]::Move($temporary, $pointer)
    }
-  } else {
-   $stream = [System.IO.File]::Open($pointer, [System.IO.FileMode]::CreateNew)
-   try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+  } finally {
+   if ([System.IO.File]::Exists($temporary)) { [System.IO.File]::Delete($temporary) }
   }
  }
  Write-Host "Gotowe. Toolbox projektu: $dst"

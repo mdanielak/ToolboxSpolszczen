@@ -40,7 +40,15 @@ sh ./INSTALUJ-TOOLBOX.sh --projekt "/sciezka/do/gry" --aktualizuj
 
 Zastępowane instrukcje mają backup w `<gra>/.opencode/toolbox-backup-*`; własne notesy silników i przypadki gier pozostają. To aktualizacja narzędzi, **nie spolszczenia w grze**. Następnie uruchom OpenCode z katalogu gry jak wyżej.
 
-**Po zmianie nazwy/przeniesieniu toolboxa:** uruchom instalator z nowego katalogu z `--aktualizuj`. Pokaże starą i nową ścieżkę oraz zapyta `Nadpisać? [t/N]`. Wpisz `t`, aby zmienić wskaźnik `<gra>/.opencode/PROJEKTSPOLSZCZENAI.txt` i kontynuować aktualizację; poprzedni wskaźnik trafi do backupu. Enter, `n` lub brak odpowiedzi przerywa bez zmian. Nie przenosi to wiedzy ze starego toolboxa. Historyczna nazwa pliku pozostaje dla zgodności.
+**Po zmianie nazwy/przeniesieniu toolboxa:** uruchom instalator z nowego katalogu z `--aktualizuj`. Pokaże zastane i nową ścieżkę oraz zapyta `Nadpisać? [t/N]`, jeśli wymagają podmiany. Wpisz `t`, aby zmienić wskaźnik `<gra>/.opencode/TOOLBOXSPOLSZCZEN.txt` i kontynuować aktualizację; każdy podmieniany wskaźnik trafi do backupu. Enter, `n` lub brak odpowiedzi przerywa bez zmian. Nie przenosi to wiedzy ze starego toolboxa.
+
+**Migracja nazwy wskaźnika:** nowe instalacje tworzą `TOOLBOXSPOLSZCZEN.txt`.
+Aktualizacja starszej instalacji dodaje nowy plik i zachowuje istniejący
+`PROJEKTSPOLSZCZENAI.txt` dla dawnych instrukcji; w razie zmiany źródła ujednolica
+oba po potwierdzeniu. Agent szuka najbliższego katalogu `.opencode` z jedną z tych
+nazw. W tym katalogu preferuje nową, a starej używa tylko przy braku nowej — nie
+jako obejścia błędnej nowej ścieżki. Rozbieżne ścieżki napraw instalatorem,
+nie usuwaj wskaźników w ciemno.
 
 ## 3. Learn — zebranie lekcji
 
@@ -56,7 +64,7 @@ Lub wskaż konkretny projekt spolszczenia:
 /spolszcz-lekcje "/sciezka/do/gry/Nazwa_PolishTranslation"
 ```
 
-Komenda analizuje projekt bez tłumaczenia i zmieniania gry. Zapisuje lekcje w `<toolbox>/.opencode/skills/game-recon/references/engines/cases/` i w notesie silnika. Źródło zna z `<gra>/.opencode/PROJEKTSPOLSZCZENAI.txt`; po aktualizacji instrukcji możesz też wskazać je jawnie:
+Komenda analizuje projekt bez tłumaczenia i zmieniania gry. Zapisuje lekcje w `<toolbox>/.opencode/skills/game-recon/references/engines/cases/` i w notesie silnika. Źródło zna z `<gra>/.opencode/TOOLBOXSPOLSZCZEN.txt` (stara nazwa jako fallback według sekcji 2); możesz też wskazać je jawnie:
 
 ```text
 /spolszcz-lekcje --toolbox "/sciezka/do/ToolboxSpolszczen"
@@ -81,6 +89,65 @@ Domyślny host to alias SSH `steamdeck` (lub `DECK_HOST`). Własny adres, konfig
 aliasu i opcjonalne logowanie kluczem opisuje [deck.txt](deck.txt). Helper niczego
 nie konfiguruje sam i nie wymaga Pythona. Testy offline nie potwierdzają działania
 na rzeczywistym Decku.
+
+## 5. Wspólne narzędzia autora (opcjonalne)
+
+Jeden `<toolbox>/.venv` może obsługiwać wiele projektów: **Pillow** do obróbki
+obrazów, **fontTools** do odczytu/kontroli fontów i **UnityPy** do zasobów Unity.
+Dokładne wersje, także zależności UnityPy, zapisuje
+[`requirements-tools.txt`](requirements-tools.txt). Lista preferuje gotowe wheels;
+wyjątek `tpk-ar` pozwala zbudować jego pakiet źródłowy (lub użyć lokalnego cache).
+Nie obejmuje Unity Editora, narzędzi systemowych ani generowania tła AI. Venv
+korzysta z zainstalowanego Pythona, nie dostarcza przenośnej instalacji interpretera.
+Narzędzia korzystające tylko z biblioteki standardowej nie wymagają venv.
+
+Utworzenie na Linux/Steam Deck (sprawdzone z Pythonem 3.12), z katalogu toolboxa,
+**jeśli `.venv` jeszcze nie istnieje**:
+
+```sh
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements-tools.txt
+./.venv/bin/python -m pip check
+```
+
+Windows — odpowiednik w PowerShell (wymagany zainstalowany Python 3.12):
+
+```powershell
+py -3.12 -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -r requirements-tools.txt
+& .\.venv\Scripts\python.exe -m pip check
+```
+
+Nie trzeba aktywować venv. Przykład uruchomienia narzędzia **z katalogu projektu
+spolszczenia**, bez zmiany jego ścieżek roboczych:
+
+```sh
+"/sciezka/do/ToolboxSpolszczen/.venv/bin/python" tools/moje_narzedzie.py
+```
+
+Agent odnajduje toolbox przez `.opencode/TOOLBOXSPOLSZCZEN.txt`, ze starą nazwą
+jako fallback według sekcji 2. Ten sam wskaźnik służy lekcjom i narzędziom — venv
+nie potrzebuje osobnego pliku ze ścieżką. Istniejące projekty otrzymują nową nazwę
+oraz instrukcje przez `sh INSTALUJ-TOOLBOX.sh --projekt "..." --aktualizuj`
+(Windows: odpowiednik PS1). Instalator kopiuje instrukcje, nie venv, i nie
+instaluje zależności.
+
+- UnityPy można współdzielić; zachowaj jednak sprawdzone środowiska istniejących
+  projektów. Osobny venv jest potrzebny przy konfliktujących wersjach lub innych
+  zależnościach. Nie przepinaj automatycznie skryptów i nie mieszaj środowisk przez
+  `PYTHONPATH`. Zapis UnityPy sprawdzaj na kopiach przez ponowne otwarcie wyniku.
+- Instalacja/aktualizacja wspólnych pakietów wymaga zgody; projekty nie powinny
+  samodzielnie zmieniać środowiska używanego przez inne gry. Nie aktualizuj go
+  podczas korzystania z niego w innych sesjach. Zmiany wersji zapisz w wymaganiach
+  i sprawdź przed wznowieniem pracy projektów.
+- Brak venv nie blokuje całego workflow: użyj zgodnego środowiska projektu lub
+  zgłoś brak zależności. Nie instaluj niczego automatycznie ani w systemowym Pythonie.
+- `.venv` jest ignorowany przez Git, nie trafia do paczek toolboxa ani spolszczeń.
+  Gracz nadal nie potrzebuje Pythona. Przy ręcznym tworzeniu ZIP-a toolboxa wyklucz
+  `.venv`, zamiast archiwizować cały katalog bez filtrów.
+- Po przeniesieniu toolboxa lub zmianie systemu/interpretera odtwórz venv z listy
+  wymagań w nowej lokalizacji (istniejącego nie nadpisuj bez sprawdzenia).
+  Wskaźniki projektów po przeniesieniu popraw instalatorem zgodnie z sekcją 2.
 
 ## Windows
 

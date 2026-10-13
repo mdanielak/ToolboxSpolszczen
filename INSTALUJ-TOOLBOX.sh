@@ -52,19 +52,25 @@ for section in agents commands skills; do
  [ -d "$src/.opencode/$section" ] || fail "Brak sekcji w paczce: $section"
 done
 
-pointer=$dst/PROJEKTSPOLSZCZENAI.txt
+new_pointer=$dst/TOOLBOXSPOLSZCZEN.txt
+old_pointer=$dst/PROJEKTSPOLSZCZENAI.txt
 replace_pointer=0
-[ ! -L "$pointer" ] || fail "Wskazanie toolboxa jest dowiązaniem: $pointer"
-if [ -e "$pointer" ]; then
- [ -f "$pointer" ] || fail "Wskazanie toolboxa nie jest plikiem: $pointer"
- previous=''
- IFS= read -r previous < "$pointer" || :
- previous=${previous%"$cr"}
- if [ "$previous" != "$src" ]; then
-  [ "$update" -eq 1 ] || fail "Projekt wskazuje inny toolbox: $previous. Użyj --aktualizuj, aby zatwierdzić zmianę."
-  replace_pointer=1
+conflicts=''
+for pointer in "$new_pointer" "$old_pointer"; do
+ [ ! -L "$pointer" ] || fail "Wskazanie toolboxa jest dowiązaniem: $pointer"
+ if [ -e "$pointer" ]; then
+  [ -f "$pointer" ] || fail "Wskazanie toolboxa nie jest plikiem: $pointer"
+  previous=''
+  IFS= read -r previous < "$pointer" || :
+  previous=${previous%"$cr"}
+  if [ "$previous" != "$src" ]; then
+   [ "$update" -eq 1 ] || fail "Projekt wskazuje inny toolbox ($pointer): $previous. Użyj --aktualizuj, aby zatwierdzić zmianę."
+   replace_pointer=1
+   conflicts="${conflicts}${pointer}: ${previous}
+"
+  fi
  fi
-fi
+done
 
 # Preflight przed pierwszym zapisem: także pliki ukryte i głębokie konflikty typów.
 check_tree() {
@@ -99,7 +105,7 @@ done
 
 # Pytaj dopiero po preflight, nadal przed jakimkolwiek zapisem.
 if [ "$replace_pointer" -eq 1 ]; then
- printf 'Projekt wskazuje inny toolbox: %s\nNowy toolbox: %s\n' "$previous" "$src"
+ printf 'Projekt wskazuje inny toolbox:\n%sNowy toolbox: %s\n' "$conflicts" "$src"
  printf '%s\n' 'Zmiana dotyczy wskaźnika źródła; nie przenosi wiedzy ze starego toolboxa.'
  printf 'Nadpisać? [t/N] '
  answer=''
@@ -171,17 +177,23 @@ for section in agents commands skills; do
   fi
  done
 done
-if [ "$replace_pointer" -eq 1 ]; then
- ensure_backup
- cp -p "$pointer" "$backup/PROJEKTSPOLSZCZENAI.txt"
- pending=$(mktemp "$pointer.toolbox-XXXXXX")
- printf '%s\n' "$src" > "$pending"
- mv -f "$pending" "$pointer"
- pending=''
- changed=$((changed + 1))
-elif [ ! -e "$pointer" ]; then
- (set -C; printf '%s\n' "$src" > "$pointer")
-fi
+for pointer in "$new_pointer" "$old_pointer"; do
+ if [ -e "$pointer" ]; then
+  previous=''
+  IFS= read -r previous < "$pointer" || :
+  previous=${previous%"$cr"}
+  [ "$previous" != "$src" ] || continue
+  ensure_backup
+  cp -p "$pointer" "$backup/$(basename "$pointer")"
+  pending=$(mktemp "$pointer.toolbox-XXXXXX")
+  printf '%s\n' "$src" > "$pending"
+  mv -f "$pending" "$pointer"
+  pending=''
+  changed=$((changed + 1))
+ elif [ "$pointer" = "$new_pointer" ]; then
+  (set -C; printf '%s\n' "$src" > "$pointer")
+ fi
+done
 printf 'Gotowe. Toolbox projektu: %s\n' "$dst"
 printf 'Źródło centralnej wiedzy: %s\n' "$src"
 if [ "$update" -eq 1 ]; then

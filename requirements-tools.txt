@@ -1,0 +1,23 @@
+# Opcjonalne wspólne narzędzia autora; nie zależności instalatora gracza.
+# Sprawdzone na Pythonie 3.12 / Linux. Zmiany wersji wymagają świadomej aktualizacji.
+# Preferuj gotowe wheels; tpk-ar nie publikuje wheel w używanym indeksie.
+--only-binary=:all:
+--no-binary=tpk-ar
+
+# Narzędzia bezpośrednie
+Pillow==12.3.0
+fonttools==4.66.1
+UnityPy==1.25.4
+
+# Zależności UnityPy — przypięte dla odtwarzalności środowiska
+archspec==0.2.6
+astc-encoder-py==0.1.12
+attrs==26.1.0
+brotli==1.2.0
+etcpak==0.9.15
+fmod_toolkit==0.1.3
+fsspec==2026.9.0
+lz4==4.4.5
+pyfmodex==0.7.2
+texture2ddecoder==1.0.6
+tpk-ar==0.2.4

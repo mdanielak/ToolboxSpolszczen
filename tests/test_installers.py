@@ -49,8 +49,9 @@ class InstallerTests:
     def test_install_relative_path_with_spaces_and_brackets(self):
         self.run_installer("--projekt", self.project.name)
         installed = files(self.project / ".opencode")
-        pointer = installed.pop("PROJEKTSPOLSZCZENAI.txt")
+        pointer = installed.pop("TOOLBOXSPOLSZCZEN.txt")
         self.assertEqual(pointer.decode("utf-8").strip(), str(ROOT.resolve()))
+        self.assertNotIn("PROJEKTSPOLSZCZENAI.txt", installed)
         self.assertEqual(installed, files(ROOT / ".opencode"))
 
     def test_repeat_preserves_custom_files_and_whole_skill(self):
@@ -192,16 +193,130 @@ class InstallerTests:
     def test_update_can_install_fresh_project(self):
         self.run_installer("--projekt", self.project, "--aktualizuj")
         installed = files(self.project / ".opencode")
-        installed.pop("PROJEKTSPOLSZCZENAI.txt")
+        installed.pop("TOOLBOXSPOLSZCZEN.txt")
         self.assertEqual(installed, files(ROOT / ".opencode"))
         self.assertEqual(list((self.project / ".opencode").glob("toolbox-backup-*")), [])
 
     def test_old_install_without_pointer_can_be_updated(self):
         self.run_installer("--projekt", self.project)
-        pointer = self.project / ".opencode/PROJEKTSPOLSZCZENAI.txt"
+        pointer = self.project / ".opencode/TOOLBOXSPOLSZCZEN.txt"
         pointer.unlink()
         self.run_installer("--projekt", self.project, "--aktualizuj")
         self.assertEqual(pointer.read_text(encoding="utf-8").strip(), str(ROOT.resolve()))
+
+    def test_legacy_migration_preserves_exact_bytes_and_adds_new_pointer(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        (dest / "TOOLBOXSPOLSZCZEN.txt").unlink()
+        legacy = dest / "PROJEKTSPOLSZCZENAI.txt"
+        content = str(ROOT.resolve()).encode() + b"\r\nlocal note\r\n"
+        legacy.write_bytes(content)
+        self.run_installer("--projekt", self.project, "--aktualizuj")
+        self.assertEqual(legacy.read_bytes(), content)
+        self.assertEqual((dest / "TOOLBOXSPOLSZCZEN.txt").read_bytes(),
+                         str(ROOT.resolve()).encode() + b"\n")
+        self.assertEqual(list(dest.glob("toolbox-backup-*")), [])
+
+    def test_two_conflicting_pointers_require_one_confirmation_and_two_backups(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        new = dest / "TOOLBOXSPOLSZCZEN.txt"
+        old = dest / "PROJEKTSPOLSZCZENAI.txt"
+        new_before = b"/foreign/new\n"
+        old_before = b"/foreign/old\r\nnotes\r\n"
+        new.write_bytes(new_before)
+        old.write_bytes(old_before)
+        before = files(self.project)
+        for args, answer in (((), "t\n"), (("--aktualizuj",), ""),
+                             (("--aktualizuj",), "n\n")):
+            result = self.run_installer("--projekt", self.project, *args,
+                                        input_text=answer, ok=False)
+            self.assertEqual(files(self.project), before)
+            self.assertEqual(result.stdout.count("[t/N]"), int(bool(args)))
+        result = self.run_installer("--projekt", self.project, "--aktualizuj", input_text="t\n")
+        self.assertEqual(result.stdout.count("[t/N]"), 1)
+        self.assertIn(str(new), result.stdout)
+        self.assertIn(str(old), result.stdout)
+        expected = str(ROOT.resolve()).encode() + b"\n"
+        self.assertEqual(new.read_bytes(), expected)
+        self.assertEqual(old.read_bytes(), expected)
+        backups = list(dest.glob("toolbox-backup-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(files(backups[0]), {new.name: new_before, old.name: old_before})
+
+    def test_new_pointer_conflict_with_matching_legacy_requires_confirmation(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        legacy = dest / "PROJEKTSPOLSZCZENAI.txt"
+        original = str(ROOT.resolve()).encode() + b"\r\nnotes\r\n"
+        legacy.write_bytes(original)
+        new = dest / "TOOLBOXSPOLSZCZEN.txt"
+        new.write_bytes(b"/foreign\n")
+        self.run_installer("--projekt", self.project, "--aktualizuj", input_text="t\n")
+        self.assertEqual(legacy.read_bytes(), original)
+        backup = next(dest.glob("toolbox-backup-*"))
+        self.assertEqual(files(backup), {new.name: b"/foreign\n"})
+
+    def test_legacy_foreign_pointer_migration_requires_confirmation(self):
+        self.run_installer("--projekt", self.project)
+        dest = self.project / ".opencode"
+        (dest / "TOOLBOXSPOLSZCZEN.txt").unlink()
+        old = dest / "PROJEKTSPOLSZCZENAI.txt"
+        old.write_bytes(b"/foreign\n")
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, ok=False)
+        self.run_installer("--projekt", self.project, "--aktualizuj", ok=False)
+        self.assertEqual(files(self.project), before)
+        self.run_installer("--projekt", self.project, "--aktualizuj", input_text="t\n")
+        self.assertEqual((dest / "TOOLBOXSPOLSZCZEN.txt").read_bytes(),
+                         str(ROOT.resolve()).encode() + b"\n")
+        self.assertEqual(files(next(dest.glob("toolbox-backup-*"))), {old.name: b"/foreign\n"})
+
+    def test_pointer_preflight_checks_both_names_before_writes(self):
+        for name in ("TOOLBOXSPOLSZCZEN.txt", "PROJEKTSPOLSZCZENAI.txt"):
+            for kind in ("file-link", "dangling-link", "directory"):
+                for extra in ((), ("--aktualizuj",)):
+                    with self.subTest(name=name, kind=kind, extra=extra):
+                        dest = self.project / ".opencode"
+                        dest.mkdir(exist_ok=True)
+                        pointer = dest / name
+                        if kind == "directory":
+                            pointer.mkdir()
+                        else:
+                            target = (self.global_config / "sentinel.txt" if kind == "file-link"
+                                      else self.global_config / "missing.txt")
+                            self.make_link(pointer, target)
+                        self.run_installer("--projekt", self.project, *extra, ok=False)
+                        self.assertFalse((dest / "agents").exists())
+                        if name != "TOOLBOXSPOLSZCZEN.txt":
+                            self.assertFalse((dest / "TOOLBOXSPOLSZCZEN.txt").exists())
+                        if kind == "directory":
+                            pointer.rmdir()
+                        else:
+                            pointer.unlink()
+
+    def test_moved_source_updates_both_pointers_with_separate_backups(self):
+        source = self.bundle()
+        self.run_installer("--projekt", self.project, source=source)
+        dest = self.project / ".opencode"
+        new = dest / "TOOLBOXSPOLSZCZEN.txt"
+        old = dest / "PROJEKTSPOLSZCZENAI.txt"
+        old_bytes = str(source.resolve()).encode() + b"\r\nlegacy\r\n"
+        old.write_bytes(old_bytes)
+        new_bytes = new.read_bytes()
+        moved = self.base / "Przeniesiony toolbox"
+        source.rename(moved)
+        before = files(self.project)
+        self.run_installer("--projekt", self.project, "--aktualizuj", source=moved, ok=False)
+        self.assertEqual(files(self.project), before)
+        result = self.run_installer("--projekt", self.project, "--aktualizuj",
+                                    source=moved, input_text="t\n")
+        self.assertEqual(result.stdout.count("[t/N]"), 1)
+        expected = str(moved.resolve()).encode() + b"\n"
+        self.assertEqual(new.read_bytes(), expected)
+        self.assertEqual(old.read_bytes(), expected)
+        self.assertEqual(files(next(dest.glob("toolbox-backup-*"))),
+                         {new.name: new_bytes, old.name: old_bytes})
 
     def test_second_update_uses_distinct_backup(self):
         self.run_installer("--projekt", self.project)
@@ -305,7 +420,6 @@ class InstallerTests:
         external = self.base / "external-pointer.txt"
         old_pointer = (str(self.base / "stary toolbox") + "\n").encode("utf-8")
         external.write_bytes(old_pointer)
-        pointer.unlink()
         try:
             os.link(external, pointer)
         except OSError as error:

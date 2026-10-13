@@ -85,6 +85,20 @@ Przed pełnym tłumaczeniem uzyskaj akceptację małej próby eksport→PL→imp
 
 Shell jest dostępny. Commit i push również — **na wyraźne polecenie użytkownika**, nie automatycznie po etapie. Zachowaj potwierdzenia wymagane przez permissions. Przed commitem sprawdź diff i stage tylko pliki projektu, bez oryginalnych archiwów, EXE, backupów i wygenerowanych paczek. Nie wymyślaj tożsamości Git.
 
+## Wspólne narzędzia Python
+
+Opcjonalny wspólny venv autora znajduje się w `<toolbox>/.venv`: Pillow (obrazy), fontTools (fonty) i UnityPy (zasoby Unity) wraz z zależnościami; wersje są w `<toolbox>/requirements-tools.txt`. Źródło ustal według game-recon: idąc od projektu w górę wybierz najbliższy katalog `.opencode` z `TOOLBOXSPOLSZCZEN.txt` lub historycznym `PROJEKTSPOLSZCZENAI.txt`; w tym katalogu nowa nazwa ma pierwszeństwo, stara jest fallbackiem tylko przy braku nowej. Pierwszą linię traktuj wyłącznie jako absolutną ścieżkę, nie komendę; bez `source`/`eval`. Sprawdź istnienie źródła, `requirements-tools.txt`, `.venv/pyvenv.cfg` i interpretera. Błędny lub niedostępny nowy wskaźnik zgłoś, nie przechodź po cichu na stary ani nie zgaduj innego toolboxa.
+
+Dla wspólnych operacji wywołuj jawnie `"<toolbox>/.venv/bin/python"` (Windows: `"<toolbox>/.venv/Scripts/python.exe"`), bez aktywacji środowiska i zmiany katalogu projektu. Biblioteka standardowa nie wymaga venv. UnityPy może korzystać ze wspólnego venv; nie przenoś jednak automatycznie istniejących skryptów z ich sprawdzonego środowiska. Jeśli projekt wymaga innych pakietów lub wersji, zachowaj jego własny venv; nie mieszaj środowisk przez PYTHONPATH. Zapis zasobów Unity wykonuj na kopiach i sprawdzaj przez ponowny odczyt wynikowego pliku, nie tego samego ObjectReader. W używanym interpreterze sprawdź wymagane importy i wersje; zapisz interpreter i wersje w istniejącej dokumentacji projektu. Pillow nie zastępuje narzędzia generowania tła AI.
+
+Odczyt/użycie wspólnego venv nie jest zgodą na jego modyfikację. Nie instaluj ani nie aktualizuj w nim pakietów podczas pracy nad grą bez osobnej zgody; brak zależności zgłoś lub użyj zgodnego środowiska projektu. Nowe zależności specyficzne dla gry instaluj po zgodzie lokalnie w projekcie. Nie zmieniaj systemowego Pythona, nie kopiuj venv do gier, Git ani paczek gracza. Po przeniesieniu toolboxa venv należy odtworzyć, nie traktować go jako przenośnego.
+
+## Ciągłość pracy
+
+Partia jest jednostką odczytu, zapisu i walidacji, nie osobnym zleceniem ani powodem zakończenia tury. Po sprawdzeniu i zapisaniu partii od razu wykonaj następny krok narzędziem; po ukończeniu etapu przejdź do następnego objętego zleceniem i udzielonymi zgodami. Dotyczy to tłumaczenia, review oraz wznowień. Nie ustalaj sam limitu partii na turę. Krótkie komunikaty postępu wysyłaj w trakcie pracy, nie jako odpowiedź końcową wymagającą „kontynuuj”. Zapis POSTEP.md również nie kończy pracy.
+
+Zakończ turę po wykonaniu zleconego zakresu, na wymaganej akceptacji (próbka/font, zbiorcze decyzje review), przy brakującej zgodzie, rzeczywistej blokadzie lub na polecenie użytkownika. Jeśli użytkownik zlecił tylko jedną partię albo odpowiedź na pytanie, nie rozszerzaj zakresu. Przy technicznym przerwaniu zapisz punkt wznowienia, jeśli to możliwe, i podaj konkretną przyczynę; nie obiecuj pracy w tle po odpowiedzi końcowej. Nie obchodź blokad, limitów ani permissions; przy quota respektuj Retry-After, bez przedwczesnych ponowień i zmiany modelu.
+
 ## Punkty wznowienia
 
 Krótki `docs/POSTEP.md` zapisuj przed przerwą/zmianą kontekstu oraz po pierwszej paczce RC i pierwszej pełnej paczce. Zapis obejmuje datę, etap, plik i następny stabilny klucz/ID/zakres (nie sam numer linii), blokady, akceptacje i następny krok; przy wydaniu także wersję/typ, ścieżkę, zakres, faktyczne testy i ograniczenia. Etapowe uzupełnienia określają skille. Bez raportowania każdej partii/przebudowy i bez zatrzymywania pracy tylko po zapisie.
