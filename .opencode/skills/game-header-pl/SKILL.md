@@ -16,8 +16,8 @@ Używaj po integracji, przed `package`, albo samodzielnie przez `/spolszcz-heade
 
 ## 2. Wersja PL — proporcje 1:1
 
-- Przygotuj kwadrat na podstawie oryginału. Zachowaj styl, pełny tytuł i główne elementy. Nie rozciągaj obrazu, nie przerysowuj liter logo. Najpierw wybierz bezpieczny kadr; jeśli ucina tytuł lub ważne elementy, zachowaj całą grafikę i dopełnij kwadrat pasującym tłem (np. rozmytą kopią tła). Nie wymaga to generowania obrazu AI.
-- Dodaj obok tytułu małą prostokątną polską flagę: proporcje 8:5, dwa równe poziome pasy, biały na górze i czerwony na dole. Orientacyjnie 8–12% szerokości kwadratu; subtelny obrys jest dopuszczalny dla czytelności. Nie zasłaniaj liter ani istotnych elementów ilustracji.
+- Przygotuj kwadrat na podstawie oryginału. Zachowaj styl, pełny tytuł i główne elementy. Nie rozciągaj obrazu, nie przerysowuj liter logo. Najpierw wybierz bezpieczny kadr; jeśli ucina tytuł lub ważne elementy, zachowaj całą grafikę i dopełnij kwadrat pasującym tłem - dogeneruj tło.
+- Dodaj obok tytułu małą prostokątną polską flagę: proporcje 8:5, dwa równe poziome pasy, biały na górze i czerwony na dole. Orientacyjnie 8–12% szerokości kwadratu; subtelny obrys jest dopuszczalny dla czytelności. Nie zasłaniaj tytułu gry. Wkomponuj to ładnie w stylistykę grafiki.
 - Zapisz jako `package/TytulGry_header_PL.jpeg` (RGB, wysoka jakość). Otwórz wynik i sprawdź wzrokowo tytuł, flagę, kadr i brak zniekształceń; potwierdź faktyczne wymiary i kwadrat. Sam zapis pliku nie jest oceną wyglądu.
 
 Korzystaj z dostępnych narzędzi graficznych; respektuj wymagane zgody na shell/pobieranie/instalację narzędzi. Nie pytaj o akceptację pomiędzy etapami. Jeśli nie ma sensownej grafiki z tytułem, zapytaj raz o własny materiał; jeśli brakuje narzędzi, zgłoś konkretną blokadę i nie deklaruj gotowego obrazka. Brak grafiki nie blokuje budowy samej paczki spolszczenia.
