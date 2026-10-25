@@ -2,12 +2,12 @@
 $ErrorActionPreference = 'Stop'
 try {
     $installer = Join-Path $PSScriptRoot 'tools/install_toolbox.py'
-    if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3 $installer @args
-    } elseif (Get-Command python -ErrorAction SilentlyContinue) {
+    if (Get-Command python -ErrorAction SilentlyContinue) {
         & python $installer @args
+    } elseif (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 $installer @args
     } else {
-        throw 'Wymagany Python 3.11+ (py -3 lub python).'
+        throw 'Wymagany Python 3.11+ (python lub py -3).'
     }
     exit $LASTEXITCODE
 } catch {

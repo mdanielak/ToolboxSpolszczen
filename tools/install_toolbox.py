@@ -51,19 +51,29 @@ def write_atomic(path, data):
 
 def source_files(source):
     files = {}
-    for folder in ('.agents/skills', '.codex/agents'):
-        base = source / folder
-        check_path(base)
-        if not base.is_dir():
-            raise ValueError(f'Brak sekcji: {base}')
-        for path in sorted(base.rglob('*')):
-            check_path(path)
-            if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
-                files[path.relative_to(source)] = path.read_bytes()
-    for name in ('.codex/config.toml', '.codex/workflow.md'):
-        path = source / name
+    skills_base = source / '.agents/skills'
+    check_path(skills_base)
+    if not skills_base.is_dir():
+        raise ValueError(f'Brak sekcji: {skills_base}')
+    for path in sorted(skills_base.rglob('*')):
         check_path(path)
-        files[Path(name)] = path.read_bytes()
+        if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
+            files[path.relative_to(source)] = path.read_bytes()
+    provider_codex = source / 'providers/codex'
+    use_provider = (provider_codex / 'agents').is_dir() and not (source / '.codex/agents').is_dir()
+    agents_base = provider_codex / 'agents' if use_provider else source / '.codex/agents'
+    check_path(agents_base)
+    if not agents_base.is_dir():
+        raise ValueError(f'Brak sekcji: {agents_base}')
+    for path in sorted(agents_base.rglob('*')):
+        check_path(path)
+        if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
+            rel = Path('.codex/agents') / path.relative_to(agents_base)
+            files[rel] = path.read_bytes()
+    for short in ('config.toml', 'workflow.md'):
+        candidate = (source / '.codex' / short) if (source / '.codex' / short).is_file() else (provider_codex / short)
+        check_path(candidate)
+        files[Path('.codex') / short] = candidate.read_bytes()
     tomllib.loads(files[Path('.codex/config.toml')].decode('utf-8'))
     for relative, data in files.items():
         if relative.parent == Path('.codex/agents') and relative.suffix == '.toml':
@@ -110,8 +120,11 @@ def install(project, *, source=ROOT, update=False, change_source=False):
     agents = project / 'AGENTS.md'
     if agents.exists() and not agents.is_file():
         raise ValueError(f'Konflikt plik/katalog: {agents}')
-    check_path(source / 'AGENTS.md')
-    instruction = (source / 'AGENTS.md').read_text(encoding='utf-8')
+    agents_src = source / 'providers/codex/AGENTS.md'
+    if not agents_src.is_file():
+        agents_src = source / 'AGENTS.md'
+    check_path(agents_src)
+    instruction = agents_src.read_text(encoding='utf-8')
     existing_agents = agents.read_text(encoding='utf-8') if agents.exists() else ''
     payload[Path('AGENTS.md')] = agent_document(existing_agents, instruction).encode('utf-8')
     payload[POINTER] = (str(source) + '\n').encode('utf-8')

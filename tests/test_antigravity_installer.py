@@ -188,6 +188,30 @@ class AntigravityConfigurationTests(unittest.TestCase):
                        'Progressive Disclosure', '.agents/TOOLBOXSPOLSZCZEN.txt'):
             self.assertIn(marker, workflow)
 
+    def test_providers_directory_layout_is_complete_and_in_sync(self):
+        self.assertEqual(
+            (ROOT / 'providers/antigravity/subagents.json').read_text(encoding='utf-8'),
+            (ROOT / '.agents/subagents.json').read_text(encoding='utf-8'),
+        )
+        self.assertEqual(
+            (ROOT / 'providers/antigravity/workflow.md').read_text(encoding='utf-8'),
+            (ROOT / '.agents/workflow.md').read_text(encoding='utf-8'),
+        )
+        self.assertEqual(
+            (ROOT / 'providers/codex/config.toml').read_text(encoding='utf-8'),
+            (ROOT / '.codex/config.toml').read_text(encoding='utf-8'),
+        )
+        self.assertEqual(
+            (ROOT / 'providers/codex/workflow.md').read_text(encoding='utf-8'),
+            (ROOT / '.codex/workflow.md').read_text(encoding='utf-8'),
+        )
+        for role in ('translator', 'fonts', 'reviewer', 'helper'):
+            self.assertEqual(
+                (ROOT / f'providers/codex/agents/{role}.toml').read_text(encoding='utf-8'),
+                (ROOT / f'.codex/agents/{role}.toml').read_text(encoding='utf-8'),
+            )
+        self.assertTrue((ROOT / 'providers/opencode/README.md').is_file())
+
 
 if __name__ == '__main__':
     unittest.main()

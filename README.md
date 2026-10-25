@@ -1,6 +1,6 @@
 # ToolboxSpolszczen — Gemini Antigravity (`agy` CLI / IDE) & Codex CLI
 
-Branch `antigravity`: natywne skille `.agents/skills/` (progressive disclosure), subagenci `.agents/subagents.json`,
+Branch `master` łączy wszystkie środowiska z wydzieloną konfiguracją w katalogu `providers/` (`providers/antigravity/`, `providers/codex/`, `providers/opencode/`) oraz wspólną bazą wiedzy i skilli w `.agents/skills/`:
 proces `.agents/workflow.md`, sekwencyjne tłumaczenie w ciągłej sesji (`conversationId` + `send_message`),
 delegowanie ciężkiego rekonesansu do `research` oraz bramki decyzyjne przez `ask_question`.
 **[Instrukcja Gemini Antigravity →](README-ANTIGRAVITY.md)**

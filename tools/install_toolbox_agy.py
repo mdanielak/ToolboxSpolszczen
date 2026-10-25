@@ -79,8 +79,12 @@ def source_files(source):
         check_path(path)
         if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
             files[path.relative_to(source)] = path.read_bytes()
-    for rel in (SUBAGENTS, WORKFLOW):
-        path = source / rel
+    provider_dir = source / 'providers/antigravity'
+    mapping = {
+        SUBAGENTS: provider_dir / 'subagents.json' if (provider_dir / 'subagents.json').is_file() else source / SUBAGENTS,
+        WORKFLOW: provider_dir / 'workflow.md' if (provider_dir / 'workflow.md').is_file() else source / WORKFLOW,
+    }
+    for rel, path in mapping.items():
         check_path(path)
         if not path.is_file():
             raise ValueError(f'Brak pliku: {path}')
@@ -128,8 +132,11 @@ def install(project, *, source=ROOT, update=False, change_source=False):
     agents = project / 'AGENTS.md'
     if agents.exists() and not agents.is_file():
         raise ValueError(f'Konflikt plik/katalog: {agents}')
-    check_path(source / 'AGENTS.md')
-    instruction = (source / 'AGENTS.md').read_text(encoding='utf-8')
+    agents_src = source / 'providers/antigravity/AGENTS.md'
+    if not agents_src.is_file():
+        agents_src = source / 'AGENTS.md'
+    check_path(agents_src)
+    instruction = agents_src.read_text(encoding='utf-8')
     existing_agents = agents.read_text(encoding='utf-8') if agents.exists() else ''
     payload[Path('AGENTS.md')] = agent_document(existing_agents, instruction).encode('utf-8')
     payload[POINTER] = (str(source) + '\n').encode('utf-8')
