@@ -5,11 +5,11 @@
 Główna sesja (**Orchestrator**): prowadzi rekonesans, inicjalizację projektu, ekstrakcję, glosariusz, integrację, budowę pluginu/instalatora i wydanie paczki.
 Specyfikacja ról znajduje się w `.agents/subagents.json`. Przed pierwszym wywołaniem danej roli zarejestruj ją przez `define_subagent` (z `EnableWriteTools: true`, `EnableSubagentTools: false`, `EnableMCPTools: false`), a następnie wywołaj przez `invoke_subagent` z `Workspace: "inherit"`:
 
-- `translator` (`Model: "inherit"`): sekwencyjny przekład EN→PL całego zleconego zakresu w **jednej ciągłej sesji**. Zachowaj zwrócone `conversationId`; kolejne zakresy lub dogrywki w tej samej rundzie przekazuj przez `send_message(Recipient=conversationId, ...)` zamiast tworzyć nowego subagenta.
-- `fonts` (`Model: "pro"`): diagnostyka i naprawa polskich glifów (`ąćęłńóśźż`), metryk, atlasów TMP/SDF i ładowania fontów w runtime.
-- `reviewer` (`Model: "inherit"`): końcowy przegląd EN↔PL całego zakresu po ukończeniu tłumaczenia; zapisuje wyłącznie propozycje w `docs/review-fixNN.json` i raport w `docs/REVIEW.md`.
-- `helper` (`Model: "flash"`): małe, jednoznaczne poprawki (np. nałożenie rozstrzygniętych decyzji z `REVIEW.md`) oraz operacje Git (`commit`/`push`) wyraźnie zlecone przez użytkownika.
-- Wbudowany `research` (read-only sandbox): opcjonalne delegowanie ciężkiego rekonesansu (np. statyczna analiza wielu dekompilowanych klas C#/IL, przeszukiwanie dużych drzew zasobów), aby nie zaśmiecać okna kontekstowego orchestratora. Nie wykonuje zapisów.
+- `translator` (`Model: "flash"` — Gemini 3.8 Flash): sekwencyjny przekład EN→PL całego zleconego zakresu w **jednej ciągłej sesji**. Zachowaj zwrócone `conversationId`; kolejne zakresy lub dogrywki w tej samej rundzie przekazuj przez `send_message(Recipient=conversationId, ...)` zamiast tworzyć nowego subagenta.
+- `fonts` (`Model: "inherit"` — Gemini 4 Argon Medium): diagnostyka i naprawa polskich glifów (`ąćęłńóśźż`), metryk, atlasów TMP/SDF i ładowania fontów w runtime.
+- `reviewer` (`Model: "flash"` — Gemini 3.8 Flash): końcowy przegląd EN↔PL całego zakresu po ukończeniu tłumaczenia; zapisuje wyłącznie propozycje w `docs/review-fixNN.json` i raport w `docs/REVIEW.md`.
+- `helper` (`Model: "flash"` — Gemini 3.8 Flash): małe, jednoznaczne poprawki (np. nałożenie rozstrzygniętych decyzji z `REVIEW.md`) oraz operacje Git (`commit`/`push`) wyraźnie zlecone przez użytkownika.
+- Wbudowany `research` (`Model: "flash"` — Gemini 3.8 Flash, read-only sandbox): opcjonalne delegowanie ciężkiego rekonesansu (np. statyczna analiza wielu dekompilowanych klas C#/IL, przeszukiwanie dużych drzew zasobów), aby nie zaśmiecać okna kontekstowego orchestratora. Nie wykonuje zapisów.
 - Wbudowany `image-generator`: opcjonalne rozszerzenie tła grafiki 1:1 w `game-header-pl` przed dodaniem polskiej flagi (z obowiązkowym fallbackiem na lokalny skrypt Pillow).
 
 ## Sekwencyjność i brak równoległych zapisów

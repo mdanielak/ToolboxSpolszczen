@@ -5,7 +5,7 @@ description: Rozpocznij pełne spolszczenie EN→PL bieżącej gry w Gemini Anti
 
 Przeczytaj `.agents/workflow.md` (lub `.codex/workflow.md`) znaleziony w katalogu gry lub jego przodkach.
 Poprowadź cały zlecony proces od `game-recon`, ładując tylko skill bieżącego etapu (progressive disclosure).
-Zarejestruj i wywołuj role z `.agents/subagents.json`: tłumaczenie przekaż jednemu subagentowi `translator` (jedna ciągła sesja `conversationId`), fonty `fonts` (`pro`), końcowy przegląd `reviewer`, małe poprawki/Git `helper` (`flash`).
+Zarejestruj i wywołuj role z `.agents/subagents.json`: tłumaczenie przekaż jednemu subagentowi `translator` (`flash`, jedna ciągła sesja `conversationId`), fonty `fonts` (`inherit` — Argon Medium), końcowy przegląd `reviewer` (`flash`), małe poprawki/Git `helper` (`flash`).
 Do bramek decyzyjnych (akceptacja próbki/fontu oraz decyzje po `REVIEW.md`) używaj `ask_question`.
 Po każdej partii kontynuuj bez prośby o „kontynuuj”; zachowaj wymagane akceptacje i zakaz równoległych zapisów.
 Domyślny zakres: wszystkie teksty gracza, także dialogi i teksty poza locale.

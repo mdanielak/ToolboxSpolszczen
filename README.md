@@ -7,12 +7,12 @@ delegowanie ciężkiego rekonesansu do `research` oraz bramki decyzyjne przez `a
 
 | Rola | Konfiguracja Antigravity | Zapis | Przeznaczenie |
 |---|---|---|---|
-| Orchestrator | Sesja główna (np. Gemini Argon Medium / Pro) | Tak | Rekonesans, ekstrakcja, integracja, budowa paczki |
-| `translator` | `Model: "inherit"` (ciągłe `conversationId`) | Tak | Sekwencyjny przekład EN→PL całego zakresu |
-| `fonts` | `Model: "pro"` | Tak | Polskie znaki, metryki, atlasy TMP/SDF i runtime |
-| `reviewer` | `Model: "inherit"` | Tak | Końcowy przegląd EN↔PL (`docs/REVIEW.md`) |
-| `helper` | `Model: "flash"` | Tak | Małe poprawki z review oraz `commit`/`push` na polecenie |
-| `research` | Wbudowany sandbox read-only | Nie | Ciężki statyczny rekonesans dekompilatów i zasobów |
+| Orchestrator | Sesja główna (Gemini 4 Argon Medium) | Tak | Rekonesans, ekstrakcja, integracja, budowa paczki |
+| `fonts` | `Model: "inherit"` (Gemini 4 Argon Medium) | Tak | Polskie znaki, metryki, atlasy TMP/SDF i runtime |
+| `translator` | `Model: "flash"` (Gemini 3.8 Flash, ciągłe `conversationId`) | Tak | Sekwencyjny przekład EN→PL całego zakresu |
+| `reviewer` | `Model: "flash"` (Gemini 3.8 Flash) | Tak | Końcowy przegląd EN↔PL (`docs/REVIEW.md`) |
+| `helper` | `Model: "flash"` (Gemini 3.8 Flash) | Tak | Małe poprawki z review oraz `commit`/`push` na polecenie |
+| `research` | `Model: "flash"` (Gemini 3.8 Flash, read-only) | Nie | Ciężki statyczny rekonesans dekompilatów i zasobów |
 
 Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX-AGY.ps1 --projekt "C:\Gry\Nazwa Gry"`
 

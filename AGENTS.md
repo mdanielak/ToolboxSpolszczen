@@ -8,9 +8,10 @@ Zasady procesu i subagentów: `.agents/workflow.md` (lub `.codex/workflow.md`) �
 tylko przy pracy nad spolszczeniem, nie przy zwykłym utrzymaniu toolboxa.
 
 Role subagentów w Antigravity (`.agents/subagents.json`):
-- Orchestrator (główna sesja) i `translator` (`inherit`, jedna ciągła sesja `conversationId`),
-- `fonts` (`pro`), `reviewer` (`inherit`), `helper` (`flash` — małe poprawki i Git na polecenie),
-- wbudowany `research` (read-only sandbox do ciężkiego rekonesansu), `image-generator` (header PL).
+- Orchestrator (główna sesja: Gemini 4 Argon Medium) i `fonts` (`inherit` — Argon Medium),
+- `translator` (`flash` — Gemini 3.8 Flash, jedna ciągła sesja `conversationId`),
+- `reviewer` (`flash` — Gemini 3.8 Flash), `helper` (`flash` — małe poprawki i Git na polecenie),
+- wbudowany `research` (`flash` — read-only sandbox do ciężkiego rekonesansu), `image-generator` (header PL).
 Tłumaczenie sekwencyjne: jeden `translator`, maksymalnie jeden aktywny writer, brak równoległych zapisów.
 Stosuj progressive disclosure: ładuj tylko skill bieżącego etapu i właściwy notes silnika;
 nie wczytuj wszystkich przypadków gier, logów ani tabel tekstów. Bramki decyzyjne przez `ask_question`.

@@ -49,12 +49,12 @@ oraz wywołuje przez `invoke_subagent` z `Workspace: "inherit"`:
 
 | Rola | Model (`invoke_subagent`) | Zapis | Przeznaczenie |
 |---|---|---|---|
-| **Orchestrator** (główna sesja) | Model sesji (np. Gemini Argon Medium / Pro) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
-| **`translator`** | `inherit` | Tak | Sekwencyjny przekład EN→PL w **jednej ciągłej sesji (`conversationId` + `send_message`)** |
-| **`fonts`** | `pro` | Tak | Polskie glify (`ąćęłńóśźż`), metryki, atlasy TMP/SDF i ładowanie runtime |
-| **`reviewer`** | `inherit` | Tak | Końcowy przegląd EN↔PL całego zakresu; zapisuje wyłącznie `docs/REVIEW.md` i `docs/review-fixNN.json` |
-| **`helper`** | `flash` | Tak | Małe, jednoznaczne poprawki z zatwierdzonego `REVIEW.md` oraz `commit`/`push` na wyraźne polecenie |
-| **`research`** (wbudowany) | Read-only sandbox | Nie | Ciężki statyczny rekonesans wielu dekompilatów C#/IL i zasobów bez obciążania kontekstu orchestratora |
+| **Orchestrator** (główna sesja) | Gemini 4 Argon (Medium) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
+| **`fonts`** | `inherit` (Gemini 4 Argon Medium) | Tak | Polskie glify (`ąćęłńóśźż`), metryki, atlasy TMP/SDF i ładowanie runtime |
+| **`translator`** | `flash` (Gemini 3.8 Flash) | Tak | Sekwencyjny przekład EN→PL w **jednej ciągłej sesji (`conversationId` + `send_message`)** |
+| **`reviewer`** | `flash` (Gemini 3.8 Flash) | Tak | Końcowy przegląd EN↔PL całego zakresu; zapisuje wyłącznie `docs/REVIEW.md` i `docs/review-fixNN.json` |
+| **`helper`** | `flash` (Gemini 3.8 Flash) | Tak | Małe, jednoznaczne poprawki z zatwierdzonego `REVIEW.md` oraz `commit`/`push` na wyraźne polecenie |
+| **`research`** (wbudowany) | `flash` (Gemini 3.8 Flash, read-only) | Nie | Ciężki statyczny rekonesans wielu dekompilatów C#/IL i zasobów bez obciążania kontekstu orchestratora |
 | **`image-generator`** (wbudowany) | Natywny generator | Tak | Opcjonalne rozszerzenie tła 1:1 w `game-header-pl` przed dodaniem flagi PL (z fallbackiem Pillow) |
 
 W danej chwili może działać **maksymalnie jeden subagent zapisujący** (`max_concurrent_writers = 1`).

@@ -4,7 +4,8 @@
   "max_concurrent_writers": 1,
   "builtin_subagents": {
     "research": {
-      "Purpose": "Read-only sandbox do ciężkiego rekonesansu zasobów, dekompilatów C#/IL i przeszukiwania dużych drzew plików bez obciążania kontekstu orchestratora.",
+      "Model": "flash",
+      "Purpose": "Read-only sandbox (Gemini 3.8 Flash) do ciężkiego rekonesansu zasobów, dekompilatów C#/IL i przeszukiwania dużych drzew plików bez obciążania kontekstu orchestratora.",
       "AllowWrites": false
     },
     "image-generator": {
@@ -16,7 +17,7 @@
     "translator": {
       "Name": "translator",
       "Role": "Game Text Translator EN-PL",
-      "Model": "inherit",
+      "Model": "flash",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
@@ -27,7 +28,7 @@
     "fonts": {
       "Name": "fonts",
       "Role": "Font and Glyph Specialist",
-      "Model": "pro",
+      "Model": "inherit",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
@@ -38,7 +39,7 @@
     "reviewer": {
       "Name": "reviewer",
       "Role": "Translation Quality Reviewer",
-      "Model": "inherit",
+      "Model": "flash",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
