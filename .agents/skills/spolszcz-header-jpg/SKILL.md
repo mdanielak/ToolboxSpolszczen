@@ -4,5 +4,5 @@ description: Przygotuj oryginalny header gry i kwadratowy JPEG z polską flagą 
 ---
 
 Wykonaj `../game-header-pl/SKILL.md` dla wskazanego projektu. Wykorzystaj istniejące
-grafiki; przy braku generatora AI użyj lokalnego skryptu Pillow. Nie przedstawiaj
+grafiki; możesz użyć wbudowanego subagenta `image-generator` do rozszerzenia tła 1:1, a przy jego braku lub ograniczeniu użyj lokalnego skryptu Pillow (`scripts/create_header.py`). Nie przedstawiaj
 proceduralnego dopełnienia jako generowania AI. Zakończ po przygotowaniu grafik.

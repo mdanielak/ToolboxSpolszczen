@@ -5,12 +5,12 @@ description: Końcowy przegląd EN↔PL z propozycjami w REVIEW.md; nakładanie 
 
 # review-text
 
-Używaj po ukończonym tłumaczeniu i integracji, zanim wydasz kolejną paczkę. Celem jest poprawność, naturalność i spójność istniejącego PL, nie ponowny przekład. Wspólne zasady pracy, zgód i wznowienia określa `.codex/workflow.md`.
+Używaj po ukończonym tłumaczeniu i integracji, zanim wydasz kolejną paczkę. Celem jest poprawność, naturalność i spójność istniejącego PL, nie ponowny przekład. Wspólne zasady pracy, zgód i wznowienia określa `.agents/workflow.md` (lub `.codex/workflow.md`).
 
 Szablony są względem katalogu skilla: `templates/review_tools.py` (partie, nakładanie, tabele) i `templates/REVIEW.md` (układ dokumentu).
 
-Nowe review wykonuje reviewer (Sol low). Zapisuje tylko raport i propozycje.
-Etapy 4–5 po decyzji użytkownika wykonuje orchestrator, ewentualnie helper dla
+Nowe review wykonuje subagent `reviewer`. Zapisuje tylko raport i propozycje.
+Etapy 4–5 po decyzji użytkownika (zebranej przez `ask_question` lub wiadomość) wykonuje orchestrator, ewentualnie subagent `helper` (`flash`) dla
 jednoznacznych poprawek. Nie deleguj z reviewera kolejnych agentów.
 Przed czytaniem tekstu uruchom `tools/review_tools.py validate`: błędy techniczne
 sprawdza skrypt, a model koncentruje się na sensie i spójności. Niepewny kontekst
@@ -18,7 +18,7 @@ oznacz do decyzji i podaj ID do sprawdzenia; nie zastępuj low wyższym effort b
 
 ## 1. Przygotowanie
 
-- Sprawdź dokumentację i stan projektu według `.codex/workflow.md` oraz istniejący `docs/REVIEW.md`. Kontynuuj od pierwszej nieprzejrzanej partii; po ukończonym przeglądzie przejdź do rundy użytkownika. Pytania o kontekst wymagają tylko odpowiedzi z dowodem, nie nakładania zmian.
+- Sprawdź dokumentację i stan projektu według `.agents/workflow.md` (lub `.codex/workflow.md`) oraz istniejący `docs/REVIEW.md`. Kontynuuj od pierwszej nieprzejrzanej partii; po ukończonym przeglądzie przejdź do rundy użytkownika. Pytania o kontekst wymagają tylko odpowiedzi z dowodem, nie nakładania zmian.
 - Skopiuj `templates/review_tools.py` do `<projekt>/tools/` (jeśli go nie ma) i dopasuj sekcję ADAPTER: `load()` zwraca wiersze `[klucz, EN, PL]`, a `render()` mapę `{ścieżka: bajty}` wszystkich wynikowych plików PL w natywnym formacie, **bez zapisu na dysk**. Wspólny zapis wykonuje narzędzie. Przy aktualizacji istniejącego adaptera zastąp dawne `save()` takim `render()`, zachowując obsługę formatu; nie nadpisuj adaptera przykładem JSON. Cele muszą już istnieć w projekcie, bez dowiązań. Klucz może się powtarzać — poprawka obejmuje wszystkie wystąpienia, każde sprawdzane względem swojego EN.
 - Dopasuj `TOKENS`, `PRINTF`, `TAG_START`, `TAG` i `VOID_TAGS` do składni gry. Domyślnie obsługiwane są m.in. `{name}`, `{0}`, printf, tagi `<b>`/`<color=…>`, samodomykające oraz `br`/`sprite`/`quad`/`img`/`hr`. To nie uniwersalny parser silników; nietypowe tagi lub celowe różnice EN/PL wymagają jawnej reguły adaptera, nie wyłączenia walidacji całości.
 - Sprawdź adapter: `table` na pustym REVIEW i jeden `check` na przykładowej propozycji, bez zmiany tłumaczenia. Bez zewnętrznego frameworka testów.
@@ -26,7 +26,7 @@ oznacz do decyzji i podaj ID do sprawdzenia; nie zastępuj low wyższym effort b
 
 ## 2. Czytanie partiami
 
-- Wykonuj pętlę: odczyt partii → analiza EN/PL i kontekstu → zapis propozycji, jeśli są → `check` propozycji i `table` → oznaczenie przejrzanego zakresu → odczyt następnej partii. Partię bez propozycji też odnotuj jako przejrzaną i kontynuuj. Nie kończ tury po jednej lub kilku partiach, walidacji ani zapisie POSTEP.md; stosuj zasady ciągłości pracy z `.codex/workflow.md`. Po partiach głównych wykonaj pozostałe kontrole zakresu. Pozycje „do decyzji” zbieraj do rundy użytkownika, bez zatrzymywania każdej partii i bez nakładania zmian. Rzeczywistą blokadę lub brak wymaganej zgody zgłoś zgodnie z `.codex/workflow.md`.
+- Wykonuj pętlę: odczyt partii → analiza EN/PL i kontekstu → zapis propozycji, jeśli są → `check` propozycji i `table` → oznaczenie przejrzanego zakresu → odczyt następnej partii. Partię bez propozycji też odnotuj jako przejrzaną i kontynuuj. Nie kończ tury po jednej lub kilku partiach, walidacji ani zapisie POSTEP.md; stosuj zasady ciągłości pracy z `.agents/workflow.md` (lub `.codex/workflow.md`). Po partiach głównych wykonaj pozostałe kontrole zakresu. Pozycje „do decyzji” zbieraj do rundy użytkownika, bez zatrzymywania każdej partii i bez nakładania zmian. Rzeczywistą blokadę lub brak wymaganej zgody zgłoś zgodnie z workflow.
 - `review_tools.py batches 100`, potem `show NR` — czytaj po ok. 100 wierszy (tylko PL różne od EN), EN i PL obok siebie. Kolejność: UI/opisy, potem dialogi w kolejności pliku, na końcu pliki dodatkowe.
 - Osobno uruchom `review_tools.py completeness`: wypisuje brakujące, puste lub zawierające tylko białe znaki PL oraz identyczne EN/PL jako **kandydatów do ręcznej oceny**. To uzupełnienie partii `batches`, które pomijają puste PL i PL == EN. Nie uznawaj automatycznie nazw własnych za błędy i nie tłumacz ich automatycznie; zweryfikuj kontekst i świadome wyjątki.
 - Szukaj: błędów sensu i fałszywych przyjaciół; kalk składni i frazeologii („zgaduję”, „pozwól mi”, „mam na myśli”, „brzmi jak”, „Witam” zamiast „Dzień dobry”, „na darmo” zamiast „na próżno”); nieodmienionych imion; niespójnych form zwracania się postaci do siebie (pan/pani, ty, tytuły) i rodzaju gramatycznego mówiącego; terminów niezgodnych z glosariuszem; komunikacji radiowej i innych utartych formuł; literówek, interpunkcji, cudzysłowów „…”.
@@ -58,4 +58,4 @@ oznacz do decyzji i podaj ID do sprawdzenia; nie zastępuj low wyższym effort b
 
 - Po nałożeniu decyzji przebuduj integrację na kopiach i paczkę zgodnie z `package` jako nowy numer RC; nie nadpisuj istniejącego wydania bez polecenia. Porównaj patche z poprzednią wersją: zmienić się powinny wyłącznie pliki zawierające poprawiony tekst (i ich katalogi/sumy).
 - Potwierdź obecność nowych tekstów w zasobach odtworzonych z patchy paczki (i brak starych), a nie tylko w plikach źródłowych PL. Powtórz jeden install/uninstall na kopii z prawidłowymi identyfikatorami gry (AppID/build z rzeczywistego manifestu).
-- Po wydaniu poprawionej paczki zakończ rundę review punktem w `docs/POSTEP.md` według `.codex/workflow.md`; uwzględnij zakres przyjętych zmian i zaktualizuj opis paczki.
+- Po wydaniu poprawionej paczki zakończ rundę review punktem w `docs/POSTEP.md` według `.agents/workflow.md` (lub `.codex/workflow.md`); uwzględnij zakres przyjętych zmian i zaktualizuj opis paczki.

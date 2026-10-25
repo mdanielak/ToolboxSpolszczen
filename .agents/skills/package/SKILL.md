@@ -6,7 +6,7 @@ description: Unity preferuje portable BepInEx, inne silniki instalator delta; pl
 # package
 
 Wynik: wersjonowany folder i ZIP, źródła budowy oraz krótki zapis rzeczywistych
-sprawdzeń. Wspólne zasady zgód i pracy określa `.codex/workflow.md`.
+sprawdzeń. Wspólne zasady zgód i pracy określa `.agents/workflow.md` (lub `.codex/workflow.md`).
 Ścieżki poniżej są względem tego skilla.
 
 ## 1. Wejście
@@ -85,5 +85,5 @@ odinstalowanie (w portable: instrukcja przywrócenia stanu), backupy jeśli są 
 Crypt Custodian. W `docs/PAKOWANIE.md`: komenda, źródło payloadu, wersja narzędzi,
 ZIP/rozmiar, wykonane i niewykonane testy, ograniczenia oraz stan prawdziwej gry.
 
-`docs/POSTEP.md` zapisuj w punktach określonych przez `.codex/workflow.md`.
+`docs/POSTEP.md` zapisuj w punktach określonych przez `.agents/workflow.md` (lub `.codex/workflow.md`).
 Nie zapisuj nieudanej budowy jako wydania ani nie twórz fikcyjnego RC.

@@ -21,4 +21,4 @@ Obejmij kontrolą biblioteki wskazane w ANALIZA.md, nie tylko główną tabelę 
 - Wyklucz klucze lokalizacji, ścieżki, nazwy API, formaty zapisu, logi diagnostyczne i biblioteki zewnętrzne bez tekstu gracza. Nie podmieniaj automatycznie wszystkich angielskich stringów. Tylko potwierdzone teksty gracza włącz do EN/PL ze stabilnym kluczem i kontekstem.
 - Przed integracją ustal bezpieczny import dla danego formatu; pracuj na kopii i zweryfikuj ponowny odczyt. Nie nadpisuj binarek tekstowym find/replace. Nierozpoznane, zaszyfrowane lub niesprawdzone pliki oznacz jako ograniczenie, nie jako „brak tekstu”.
 
-Użyj dostępnych narzędzi właściwych dla silnika; bez obowiązkowego frameworka, CodeGraph/Graphify ani automatycznej instalacji zależności.
+Użyj dostępnych narzędzi właściwych dla silnika (przy wielu dekompilatach/plikach w Antigravity możesz zlecić statyczne przeszukanie wbudowanemu subagentowi `research`); bez obowiązkowego frameworka, CodeGraph/Graphify ani automatycznej instalacji zależności.

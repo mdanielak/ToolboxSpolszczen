@@ -5,7 +5,7 @@ description: Przepisz istniejące spolszczenie gry Unity z instalatora delta/pat
 
 # migrate-bepinex — gotowa lokalizacja delta → portable BepInEx
 
-**To jest praca implementacyjna agenta Codex CLI, nie lista zadań dla użytkownika.** Uruchamiaj na polecenie migracji (w tym `$spolszcz-migruj-bepinex`). Nie rozpoczynaj nowego tłumaczenia i nie proś o gotowy `.dll`, `.cs`, projekt, generator ani o ręczne odtwarzanie delt. Stare sprawdzone wydanie zachowaj bez zmian, także jego ZIP-y, kopie i historię Git. Nowe wydanie zapisuj pod inną nazwą/wersją. Pracuj na kopiach, bez automatycznych podmian gry ani dezinstalacji starego patcha.
+**To jest praca implementacyjna agenta (Gemini Antigravity / Codex CLI), nie lista zadań dla użytkownika.** Uruchamiaj na polecenie migracji (w tym `$spolszcz-migruj-bepinex`). Nie rozpoczynaj nowego tłumaczenia i nie proś o gotowy `.dll`, `.cs`, projekt, generator ani o ręczne odtwarzanie delt. Stare sprawdzone wydanie zachowaj bez zmian, także jego ZIP-y, kopie i historię Git. Nowe wydanie zapisuj pod inną nazwą/wersją. Pracuj na kopiach, bez automatycznych podmian gry ani dezinstalacji starego patcha.
 
 ## 1. Odnajdź źródła i stan migracji
 

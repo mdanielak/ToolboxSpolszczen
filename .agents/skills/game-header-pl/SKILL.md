@@ -14,9 +14,9 @@ Ustal tytuł gry, wyszukaj oficjalny header/key art z pełnym tytułem (strona g
 ## Kwadrat i flaga — wykonuj, nie odmawiaj
 
 1. Sprawdź wzrokowo, czy bezpieczny kwadratowy kadr **nie ucina tytułu, logo ani postaci**. Jeśli jest bezpieczny, można go wykorzystać. Gdy nie masz pewności, **zachowaj 100% oryginalnej grafiki i dopełnij płótno do kwadratu** — to wariant domyślny.
-2. Jeśli dostępne jest prawdziwe narzędzie edycji obrazów AI, spróbuj zachować obszar oryginału pikselowo i rozszerzyć wyłącznie tło. Nie traktuj zwykłego modelu tekstowego jako generatora. Nie wymagaj jednak AI do ukończenia zadania.
+2. Jeśli dostępne jest prawdziwe narzędzie edycji obrazów AI (np. wbudowany subagent `image-generator` w Antigravity), spróbuj zachować obszar oryginału pikselowo i rozszerzyć wyłącznie tło. Nie traktuj zwykłego modelu tekstowego jako generatora. Nie wymagaj jednak AI do ukończenia zadania.
 3. **Zawsze dostępny fallback:** uruchom dołączony `scripts/create_header.py` (Pillow) na pobranej grafice. Skrypt zachowuje cały oryginał w środku bez deformacji i komponuje proceduralne tło z palety obrazu (nie rozmywa/nie odbija oryginału). Dodaje prostokątną flagę Polski 8:5, biały pas nad czerwonym, szerokość około 10% gotowego kwadratu; umieszcza ją w dopełnionym marginesie, dzięki czemu nie zakrywa loga. To **lokalna kompozycja**, nie nazywaj jej „dogenerowaniem AI”.
-4. Użyj środowiska Python z Pillow, o którym mówi `.codex/workflow.md`, albo istniejącego środowiska projektu. Nie instaluj pakietów w systemie lub we wspólnym venv bez uprawnienia. Typowo:
+4. Użyj środowiska Python z Pillow, o którym mówi `.agents/workflow.md` (lub `.codex/workflow.md`), albo istniejącego środowiska projektu. Nie instaluj pakietów w systemie lub we wspólnym venv bez uprawnienia. Typowo:
 
 ```bash
 "<toolbox>/.venv/bin/python" "<toolbox>/.agents/skills/game-header-pl/scripts/create_header.py" --source "work/header/zrodlo.jpg" --title "Tytuł Gry" --output-dir "package"

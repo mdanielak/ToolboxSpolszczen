@@ -1,4 +1,26 @@
-# ToolboxSpolszczen — Codex CLI
+# ToolboxSpolszczen — Gemini Antigravity (`agy` CLI / IDE) & Codex CLI
+
+Branch `antigravity`: natywne skille `.agents/skills/` (progressive disclosure), subagenci `.agents/subagents.json`,
+proces `.agents/workflow.md`, sekwencyjne tłumaczenie w ciągłej sesji (`conversationId` + `send_message`),
+delegowanie ciężkiego rekonesansu do `research` oraz bramki decyzyjne przez `ask_question`.
+**[Instrukcja Gemini Antigravity →](README-ANTIGRAVITY.md)**
+
+| Rola | Konfiguracja Antigravity | Zapis | Przeznaczenie |
+|---|---|---|---|
+| Orchestrator | Sesja główna (np. Gemini Argon Medium / Pro) | Tak | Rekonesans, ekstrakcja, integracja, budowa paczki |
+| `translator` | `Model: "inherit"` (ciągłe `conversationId`) | Tak | Sekwencyjny przekład EN→PL całego zakresu |
+| `fonts` | `Model: "pro"` | Tak | Polskie znaki, metryki, atlasy TMP/SDF i runtime |
+| `reviewer` | `Model: "inherit"` | Tak | Końcowy przegląd EN↔PL (`docs/REVIEW.md`) |
+| `helper` | `Model: "flash"` | Tak | Małe poprawki z review oraz `commit`/`push` na polecenie |
+| `research` | Wbudowany sandbox read-only | Nie | Ciężki statyczny rekonesans dekompilatów i zasobów |
+
+Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX-AGY.ps1 --projekt "C:\Gry\Nazwa Gry"`
+
+Linux/Deck: `sh ./INSTALUJ-TOOLBOX-AGY.sh --projekt "/sciezka/do/gry"`
+
+Następnie uruchom `agy` (lub Antigravity IDE) w katalogu gry i wywołaj skill `spolszcz` (`$spolszcz`).
+
+## Wersja Codex CLI
 
 Branch `codex`: natywne skille `.agents/skills/`, role `.codex/agents/`,
 sekwencyjne tłumaczenie i końcowy review. **[Instrukcja Codex CLI →](README-CODEX.md)**

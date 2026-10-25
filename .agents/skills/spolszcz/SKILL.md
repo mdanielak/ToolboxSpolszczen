@@ -1,10 +1,11 @@
 ---
 name: spolszcz
-description: Rozpocznij pełne spolszczenie EN→PL bieżącej gry w Codex, z sekwencyjnym tłumaczeniem i końcowym review.
+description: Rozpocznij pełne spolszczenie EN→PL bieżącej gry w Gemini Antigravity lub Codex, z sekwencyjnym tłumaczeniem i końcowym review.
 ---
 
-Przeczytaj `.codex/workflow.md` znaleziony w katalogu gry lub jego przodkach.
-Poprowadź cały zlecony proces od game-recon, ładując tylko skill bieżącego etapu.
-Tłumaczenie przekaż jednemu translatorowi, fonty fonts, końcowy review reviewer.
-Po każdej partii kontynuuj bez prośby o „kontynuuj”; zachowaj wymagane akceptacje.
+Przeczytaj `.agents/workflow.md` (lub `.codex/workflow.md`) znaleziony w katalogu gry lub jego przodkach.
+Poprowadź cały zlecony proces od `game-recon`, ładując tylko skill bieżącego etapu (progressive disclosure).
+Zarejestruj i wywołuj role z `.agents/subagents.json`: tłumaczenie przekaż jednemu subagentowi `translator` (jedna ciągła sesja `conversationId`), fonty `fonts` (`pro`), końcowy przegląd `reviewer`, małe poprawki/Git `helper` (`flash`).
+Do bramek decyzyjnych (akceptacja próbki/fontu oraz decyzje po `REVIEW.md`) używaj `ask_question`.
+Po każdej partii kontynuuj bez prośby o „kontynuuj”; zachowaj wymagane akceptacje i zakaz równoległych zapisów.
 Domyślny zakres: wszystkie teksty gracza, także dialogi i teksty poza locale.

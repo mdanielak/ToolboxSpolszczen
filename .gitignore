@@ -7,4 +7,7 @@ __pycache__/
 /.codex/TOOLBOXSPOLSZCZEN.txt
 /.codex/toolbox-manifest.json
 /.codex/toolbox-backup-*/
+/.agents/TOOLBOXSPOLSZCZEN.txt
+/.agents/toolbox-manifest.json
+/.agents/toolbox-backup-*/
 /work/

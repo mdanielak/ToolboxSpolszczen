@@ -6,14 +6,14 @@ description: Przetłumacz tekst gry EN→PL sekwencyjnie jednym modelem.
 # translate
 
 Czytaj translation/glossary.md oraz zaakceptowaną próbkę. Tłumaczenie wykonuje
-jeden agent translator (Sol medium), zachowujący sesję dla całego zakresu.
+jeden subagent `translator`, zachowujący ciągłą sesję (`conversationId`) dla całego zakresu.
 Tłumacz naturalnie, z uwzględnieniem kontekstu i głosu postaci. Zachowaj klucze,
 ID, strukturę, placeholdery, tagi i escape sequences.
 
 Pracuj sekwencyjnie jednym modelem. Duże pliki obrabiaj partiami: zakończ,
 sprawdź parse/format i placeholdery oraz zapisz jedną partię, po czym od razu
 czytaj i tłumacz następną. Powtarzaj do końca zakresu bez kończenia tury między
-partiami. Zgody, wznowienie i zapis POSTEP.md określa `.codex/workflow.md`.
+partiami. Zgody, wznowienie i zapis POSTEP.md określa `.agents/workflow.md` (lub `.codex/workflow.md`).
 
 Nie powtarzaj całego EN/PL w odpowiedziach dla orchestratora. Czytaj jedną scenę
 lub rozsądną partię oraz potrzebny kontekst sąsiedni. Nie tłumacz ponownie gotowych

@@ -9,7 +9,7 @@ Sprawdź ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ w używanych fontach oraz atlasac
 
 ## Zanim poprawisz font
 
-Źródło i fallback ustal według `.codex/workflow.md`, sekcja „Środowisko”.
+Źródło i fallback ustal według `.agents/workflow.md` (lub `.codex/workflow.md`), sekcja „Środowisko”.
 Przeczytaj tylko powiązane lekcje renderera. Przy niedostępnym źródle zgłoś to
 i użyj lokalnych notesów. Ustal rzeczywisty komponent renderujący i zasób runtime;
 nie zgaduj z samego TTF ani nazwy kroju. Uwzględnij niezależne kopie fontu w scenach i bundle.
@@ -18,4 +18,4 @@ Rozróżnij trzy warstwy: font źródłowy, atlas/character table/glyph table i 
 
 Zbuduj mały zasób próbny na kopii. Tekst próbny: „Zażółć gęślą jaźń. ĄĆĘŁŃÓŚŹŻ ąćęłńóśźż”. Sprawdź również rzeczywiste menu i dialog; mogą używać różnych fontów. Zachowaj czytelność, styl i interlinię. Nie zamieniaj polskich znaków na ASCII. Ponownie odczytaj zapisany zasób, aby nie oceniać starego stanu z cache narzędzia. Nie deklaruj sukcesu na podstawie samego eksportu atlasu lub parsowania pliku.
 
-Przy nowej poprawce uzyskaj jednorazową akceptację **wyglądu** od użytkownika, najlepiej razem z próbką tłumaczenia. Przy migracji gotowego spolszczenia zachowaj uprzednio zaakceptowany font, o ile nie zmienia się jego wygląd lub metoda renderowania. Po zatwierdzeniu nie pytaj ponownie dla kolejnych partii ani po wznowieniu, o ile rozwiązanie się nie zmieniło. Jeśli nie ma dostępu do gry, dostarcz użytkownikowi konkretną próbkę i instrukcję sprawdzenia; oddziel akceptację próbki od potwierdzenia wyglądu w grze. Potwierdzone rozwiązanie zapisz na końcu przez learn-project, wraz z wersjami narzędzi. Fontów nie poprawiaj kolejnymi przypadkowymi próbami bez ustalenia, co faktycznie ładuje runtime.
+Przy nowej poprawce uzyskaj jednorazową akceptację **wyglądu** od użytkownika (w Antigravity użyj narzędzia `ask_question`, najlepiej razem z próbką tłumaczenia i podglądem w artefaktach). Przy migracji gotowego spolszczenia zachowaj uprzednio zaakceptowany font, o ile nie zmienia się jego wygląd lub metoda renderowania. Po zatwierdzeniu nie pytaj ponownie dla kolejnych partii ani po wznowieniu, o ile rozwiązanie się nie zmieniło. Jeśli nie ma dostępu do gry, dostarcz użytkownikowi konkretną próbkę i instrukcję sprawdzenia; oddziel akceptację próbki od potwierdzenia wyglądu w grze. Potwierdzone rozwiązanie zapisz na końcu przez learn-project, wraz z wersjami narzędzi. Fontów nie poprawiaj kolejnymi przypadkowymi próbami bez ustalenia, co faktycznie ładuje runtime.
