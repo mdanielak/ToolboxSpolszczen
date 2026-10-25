@@ -1,4 +1,28 @@
-# ToolboxSpolszczen — szybki start
+# ToolboxSpolszczen — Codex CLI
+
+Branch `codex`: natywne skille `.agents/skills/`, role `.codex/agents/`,
+sekwencyjne tłumaczenie i końcowy review. **[Instrukcja Codex CLI →](README-CODEX.md)**
+
+| Rola | Model | Reasoning |
+|---|---|---|
+| Orchestrator | gpt-6-sol | medium |
+| Tłumacz | gpt-6-sol | medium |
+| Fonty | gpt-6-sol | high |
+| Końcowy review | gpt-6-sol | low |
+| Małe poprawki / Git na polecenie | gpt-6-luna | medium |
+
+Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX-CODEX.ps1 --projekt "C:\Gry\Nazwa Gry"`
+
+Linux/Deck: `sh ./INSTALUJ-TOOLBOX-CODEX.sh --projekt "/sciezka/do/gry"`
+
+Następnie uruchom `codex` w katalogu gry i wpisz `$spolszcz`.
+Instalator wymaga Pythona 3.11+, nie instaluje zależności ani nie zmienia konfiguracji globalnej.
+Tylko jeden wykonawca w danej chwili; tłumacz zachowuje sesję między partiami.
+
+## Zachowana wersja OpenCode
+
+Poniższa dokumentacja i instalatory `INSTALUJ-TOOLBOX.ps1/.sh` dotyczą **OpenCode**.
+Nie uruchamiaj ich zamiast instalatora z przyrostkiem `-CODEX`.
 
 Wymagane: działający OpenCode z wybranym modelem. Projekt to **istniejący katalog gry**. Toolbox trzymaj w stałym miejscu; instalacja jest lokalna, do `<gra>/.opencode/`.
 
