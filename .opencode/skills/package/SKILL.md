@@ -1,6 +1,6 @@
 ---
 name: package
-description: Buduj proste paczki ZIP z gotowego szablonu kopiowania; automatyczne nadpisanie, backupy, log i instalacja Windows/Linux/Steam Deck. Delty tylko w razie potrzeby.
+description: Unity preferuje portable BepInEx, inne silniki instalator delta; plan awaryjny dla gier niezgodnych.
 ---
 
 # package
@@ -18,43 +18,35 @@ payload**, bez ponownego tłumaczenia/importu.
 
 Ustal tytuł, stały slug, wersję, platformy, AppID, znaczniki gry, procesy, pliki
 integracji, slot językowy i zakres. Windows pod Protonem nie jest natywnym Linux;
-nie mieszaj ich zasobów. Nie dołączaj całej gry, oryginałów, backupów, zapisów ani
-fontów bez prawa do dystrybucji. Format delta sam nie rozstrzyga kwestii prawnych.
+nie mieszaj ich zasobów. Nie dołączaj całej gry, backupów, zapisów ani niepotrzebnych oryginalnych assetów. Projekty pracują na podstawie uzyskanych zgód; nie zatrzymuj budowy na ponownej kontroli licencji i nie dołączaj odrębnego audytu. Przy dystrybucji zachowaj wymagane informacje o komponentach zewnętrznych i zakres udzielonych uprawnień (w szczególności dla binarnych fontów).
 
 Załaduj `game-header-pl`: istniejące grafiki zachowaj, brak grafiki nie blokuje
 ZIP. Headery zostają w projektowym `package/`, obok materiałów do publikacji,
 nie w payloadzie gry.
 
-## 2. Wybierz najprostszą ścieżkę
+## 2. Dobór formatu — reguła domyślna
 
-**Domyślnie kopiowanie:** gotowy `templates/copy-installer/`, nie nowy instalator
-pisany od zera. Przeczytaj jego `README.md` oraz krótki
-`references/installer-contract.md`. Skopiuj szablony do `package/installer/`,
-uzupełnij dane gry w `package/config.json` oraz krótkie CZYTAJ_MNIE z
-`templates/CZYTAJ_MNIE.txt`.
+**Unity → BepInEx portable, jeżeli technicznie wykonalne.** Przeczytaj `references/bepinex-portable.md`. Rozpoznaj Mono/IL2CPP, architekturę, platformę (Windows Steam/GOG; Linux native; Windows pod Protonem) i wersję loadera. Buduj **nakładkę ZIP do katalogu gry**: odpowiednie pliki startowe BepInEx, `BepInEx/plugins/` z pluginem/zasobami PL, potrzebna konfiguracja, instrukcja i wymagane NOTICE. Nie wymaga od gracza Pythona ani instalacji systemowej. Nie pakuj EXE ani bazowych plików gry. Nie udawaj, że sam BepInEx zamieni już podmienione assets w plugin: jeśli jest potrzebny hook runtime, przygotuj i sprawdź działający plugin. Agent jest wykonawcą także kodu: samodzielnie analizuje grę, pisze projekt źródłowy C# i hooki, dobiera referencje, kompiluje DLL i testuje zachowanie spolszczenia. Brak przygotowanego pluginu nie jest powodem, by prosić użytkownika o napisanie go. Pełny obowiązkowy przebieg opisuje `references/bepinex-plugin-development.md`; wczytaj go PRZED użyciem generatora ZIP. Jeśli wybrany build Unity nie obsługuje stabilnie BepInEx, mimo konkretnych prób nie da się uzyskać bezpiecznego hooka albo wymagana jest wymiana zasobu przed startem, udokumentuj ograniczenie i przejdź do delty lub sprawdzonego instalatora kopiującego.
+
+Gotowy skrypt `templates/bepinex-portable/build.py` wyłącznie składa ZIP z odpowiedniego wydania BepInEx i DLL **uprzednio napisanej i skompilowanej przez agenta**. Brak kompilacji w skrypcie nie jest zwolnieniem agenta z napisania pluginu. Skrypt nie zgaduje wersji ani niczego nie pobiera. Własny AssetBundle PL (np. TMP/font), tworzony i ładowany przez plugin, można dołączyć jawnie przez `--allow-pl-bundles`, ale tylko spod `<NazwaModa>/assets/` z DLL w `<NazwaModa>/`. Oryginalne zasoby gry nadal są zabronione. Sprawdzaj kolizje nazw Windows i ochronę istniejących `.zip.part`. Przygotuj oba wejścia lokalnie, a następnie użyj:
 
 ```sh
-python3 package/installer/build.py --config package/config.json \
-  --payload work/integrated --readme package/CZYTAJ_MNIE.txt \
-  --output package/dist/TytulGry_PL_WERSJA
+python3 package/installer/build.py --bepinex work/BepInEx-runtime \
+  --plugin work/BepInEx-plugin --title "Tytuł Gry" \
+  --platform win-x64-mono --output package/dist/TytulGry_PL_RC1.zip
 ```
 
-Generator (Python 3.11+, tylko u autora) zapisuje osobny log każdej próby budowy:
-etapy, pliki, kontrola ZIP i sukces albo błąd. Log `<wydanie>-build-*.log` zostaje
-obok folderu i ZIP, nie w paczce gracza; awaryjnie w katalogu tymczasowym.
-Generator podstawia listę i SHA-256 plików w oba instalatory. To kontrola
-integralności paczki, nie lista dozwolonych wersji/hashów gry. Gracz nie potrzebuje
-Pythona ani Go. Dostaje `GameFiles/`, `instaluj.bat/.ps1/.sh`,
-`odinstaluj.bat/.ps1/.sh`, CZYTAJ_MNIE oraz wymagane oznaczenia licencyjne.
-Wszystko w jednym folderze ZIP. Bez dodatkowego frameworka lub osobnego poradnika QA.
-Jeśli trzeba dołączyć pliki licencji, dodaj je do **jawnej listy generatora** przed
-budową — nie zmieniaj tylko gotowego ZIP.
+Najpierw skopiuj skrypt z `templates/bepinex-portable/build.py` do `package/installer/build.py` (nie nadpisuj istniejącego generatora bez potrzeby). Opcje platformy i testy są w `references/bepinex-portable.md`. Runtime pobierz z oficjalnego źródła adekwatnego do wersji Unity, jeżeli go potrzebujesz; nie mieszaj wariantów.
 
-**Tylko gdy kopiowanie nie wystarcza:** załaduj `references/deltas.md` i odpowiednie
-materiały Bloomtown/Eastward. Zachowaj działający generator delt; nie zastępuj go
-pełnymi archiwami bez sprawdzenia rozmiaru i praw dystrybucji.
+**Silnik inny niż Unity → instalator delta jako domyślna metoda.** Przeczytaj `references/deltas.md` i `references/installer-contract.md`. Zbuduj patche na **oryginalnych, potwierdzonych plikach**, ze sprawdzeniem kompletności i końcowych wyników. Dla plików identycznych w całości lub technicznie niedających się odtworzyć deltą wolno użyć fallbacku na pełne pliki, **po ocenie** i z opisem powodu. Nie wyciągaj wniosku „delta działa na każdym buildzie”: niezgodne źródła mają otrzymać konkretny błąd. Gracz nie instaluje Pythona/Go. Instalator ma logować kolejno pliki i wynik, tworzyć backupy, umożliwiać ponowną instalację i odinstalowanie.
+
+**Fallback kopiujący (nie domyślny):** `templates/copy-installer/` + `references/installer-contract.md`. Użyj gdy BepInEx/delta są technicznie nieadekwatne albo istniejący sprawdzony instalator jest bezpieczniejszy. Zapisz decyzję w `docs/PAKOWANIE.md`.
+
+**Gdy użytkownik chce przepisać gotowe spolszczenie Unity z instalatora delta na BepInEx**, wykonaj `../migrate-bepinex/SKILL.md` oraz `references/bepinex-plugin-development.md`. Nie wykorzystuj powyższej uwagi o zachowaniu starej metody jako pretekstu do odmowy podjęcia migracji. Zachowaj stare, działające wydanie jako bezpieczny fallback i buduj nowe obok; raportuj realną niewykonalność dopiero po analizie i próbach. Przy innych istniejących projektach zachowaj obecną, działającą metodę, jeśli migracja grozi regresją; nowe domyślne preferencje stosuj przy nowych projektach i świadomych przebudowach wydania. Nagłówki pozostają obok paczki, nie w payloadzie. Generator BepInEx i generator delta to różne workflow; nie uruchamiaj budowy copy-installer dla ZIP-a BepInEx.
 
 ## 3. Obsługa bez zbędnych pytań
+
+**Ta sekcja dotyczy instalatorów delta i kopiujących, a nie nakładki portable BepInEx.** Dla BepInEx przygotuj instrukcję rozpakowania i selektywnego cofnięcia; nie twierdź, że ZIP wykonuje backupy, nadpisuje automatycznie lub ma automatyczny uninstaller.
 
 Jedna wykryta gra → backup, nadpisanie, kontrola i wynik. Nie pytaj o zamknięcie
 gry ani o wersję spolszczenia. Wykryty proces blokuje zapis bez zabijania gry.
@@ -70,8 +62,8 @@ kopie do cofania. Odinstalowanie nie usuwa obcych późniejszych zmian ani zapis
 
 ## 4. Sprawdź wydawany ZIP
 
-Po uzyskaniu zgody testuj rozpakowany końcowy ZIP na sztucznym/tymczasowym drzewie,
-nie na właściwej grze. Wystarczy mały skrypt i log:
+Przed opublikowaniem testuj rozpakowany końcowy ZIP na sztucznym/tymczasowym drzewie,
+nie na właściwej grze. Dla BepInEx sprawdź manifest, strukturę nakładki i zgodność plików, a następnie osobno uruchom grę i skontroluj log loadera/pluginu. Dla instalatora delta lub kopiującego wystarczy mały skrypt i log:
 
 - składnia i uruchomienie na dostępnych platformach; kody błędu także przez wrappery;
 - instalacja → ponowienie → inna wersja/nieznany plik → odinstalowanie;
@@ -89,7 +81,7 @@ odporności na utratę zasilania na podstawie próby błędu zapisu.
 ## 5. Zakończenie
 
 CZYTAJ_MNIE: krótki opis i zakres, prawdziwy status, Windows, Linux/Deck,
-odinstalowanie, backupy i istotne ograniczenia. Zachowaj prostotę Beacon Pines /
+odinstalowanie (w portable: instrukcja przywrócenia stanu), backupy jeśli są stosowane i istotne ograniczenia. Zachowaj prostotę Beacon Pines /
 Crypt Custodian. W `docs/PAKOWANIE.md`: komenda, źródło payloadu, wersja narzędzi,
 ZIP/rozmiar, wykonane i niewykonane testy, ograniczenia oraz stan prawdziwej gry.
 

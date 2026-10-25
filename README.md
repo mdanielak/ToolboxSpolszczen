@@ -19,13 +19,15 @@ W OpenCode wpisz:
 /spolszcz
 ```
 
-Wznowienie istniejącego spolszczenia: `/spolszcz-kontynuuj`.
+Wznowienie istniejącego spolszczenia: `/spolszcz-kontynuuj`. **Migracja gotowego spolszczenia Unity z instalatora delta do BepInEx** (bez ponownego tłumaczenia): `/spolszcz-migruj-bepinex`. Możesz podać ścieżkę do projektu/paczki i dodatkowe wskazówki w argumentach komendy. Po instalacji lub aktualizacji skrypt wypisuje **listę komend rzeczywiście obecnych w `<gra>/.opencode/commands/`**, łącznie z migracją i komendami własnymi projektu.
 
-Przed pakowaniem `game-header-pl` przygotowuje w `package/` header oryginalny i kwadratowy `_header_PL.jpeg` z polską flagą. Same grafiki, bez budowy paczki: `/spolszcz-header-jpg` (opcjonalnie dopisz ścieżkę projektu lub wskazówki). Kolejne RC korzystają z gotowych grafik.
+Przed pakowaniem `game-header-pl` przygotowuje w `package/` header oryginalny i kwadratowy `_header_PL.jpeg` z polską flagą. Same grafiki, bez budowy paczki: `/spolszcz-header-jpg` (opcjonalnie dopisz ścieżkę projektu lub wskazówki). Kolejne RC korzystają z gotowych grafik. Gdy brak generatora AI, agent uruchamia lokalny skrypt Pillow (proceduralne dopełnienie tła) i **nadal tworzy** JPEG z flagą; nie zatrzymuje się na braku image-gen. Nie nazywa tego dogenerowaniem AI.
 
 Przegląd gotowego tłumaczenia: `/spolszcz-review`. Najpierw zapisuje w `docs/REVIEW.md` tabele propozycji z oceną **zalecana** / **do decyzji**, niczego nie zmieniając. Po lekturze podaj decyzje, np. `/spolszcz-review przyjmij zalecane; z do decyzji tylko partia 3; odrzuć Scout → Skaut`. Wtedy nakłada przyjęte poprawki i buduje nową paczkę RC.
 
-Proste paczki używają gotowego [szablonu instalatora](.opencode/skills/package/templates/copy-installer/README.md): automatyczne nadpisanie bez blokady wersji/hashów gry, backupy, komunikaty „Instaluję / Zainstalowano” dla plików i log. Kontrole integralności paczki i backupów pozostają; nie gwarantuje to zgodności zasobów Steam/GOG ani różnych buildów. Python jest potrzebny tylko autorowi do budowy ZIP, która ma własny log; gracz używa PowerShella (Windows) lub Basha (Linux/Deck). Delty są osobną ścieżką. Commit i push wyłącznie na polecenie.
+Preferowany format wydania: **Unity → portable ZIP BepInEx** (agent sam analizuje grę, programuje plugin C#, kompiluje DLL i dopiero pakuje ZIP); **inne silniki → instalator delta** (agent sam programuje generator i instalator dostosowany do zasobów gry). Przy technicznej niezgodności stosuj uzasadniony fallback na istniejący [instalator kopiujący](.opencode/skills/package/templates/copy-installer/README.md). Budowa odbywa się u autora, nie u gracza; wersje Steam/GOG i runtime trzeba faktycznie testować. Agent zakłada, że zgody na prace lokalizacyjne są już udzielone: nie żąda dokumentów ani nie robi kontroli licencji przed pobraniem, edycją i przebudową fontów. Akceptację **wyglądu** fontu odróżnia od pytania o prawo do jego użycia. Publiczny ZIP powinien nadal zawierać wymagane oznaczenia i niepotrzebnie nie dołączać oryginalnych plików fontu. Commit i push wyłącznie na polecenie.
+
+W trybie migracji agent odzyskuje dane PL ze sprawdzonego projektu lub patchy delta w odizolowanym katalogu, programuje hooki i fonty w runtime, testuje równoważność i wydaje **nowy** ZIP. Nie modyfikuje ani nie usuwa dotychczasowego instalatora delta. Samo przełożenie archiwum do BepInEx nie zastępuje kodowania pluginu, dlatego jest to przebudowa integracji specyficzna dla gry; wyjątki techniczne agent musi wykazać. Własne zasoby PL `.bundle` można pakować pod katalogiem pluginu (`<mod>/assets/`) po dodaniu `--allow-pl-bundles`; nie dotyczy to oryginalnych bundli gry. Generator odrzuca kolizje nazw ZIP, także bez rozróżniania wielkości liter, i nie nadpisuje istniejącego `.zip.part`.
 
 Rekonesans, ekstrakcja i końcowy review obejmują również kontrolę tekstów w DLL/kodzie gry. Wyniki trafiają do istniejących dokumentów; nie ma automatycznej podmiany wszystkich stringów. CodeGraph/Graphify pozostają opcjonalną pomocą autora — toolbox nie wymaga ich ani nie uruchamia automatycznie.
 
@@ -94,10 +96,9 @@ na rzeczywistym Decku.
 
 Jeden `<toolbox>/.venv` może obsługiwać wiele projektów: **Pillow** do obróbki
 obrazów, **fontTools** do odczytu/kontroli fontów i **UnityPy** do zasobów Unity.
-Dokładne wersje, także zależności UnityPy, zapisuje
-[`requirements-tools.txt`](requirements-tools.txt). Lista preferuje gotowe wheels;
-wyjątek `tpk-ar` pozwala zbudować jego pakiet źródłowy (lub użyć lokalnego cache).
-Nie obejmuje Unity Editora, narzędzi systemowych ani generowania tła AI. Venv
+Wymagane zakresy wersji zapisuje
+[`requirements-tools.txt`](requirements-tools.txt); dokładne wersje zapisuj w dokumentacji projektu po instalacji. Zależności UnityPy instaluje menedżer pakietów; jeśli nie ma zgodnego wheel, instalacja może wymagać dodatkowych narzędzi kompilacji.
+Nie obejmuje Unity Editora, narzędzi systemowych ani zewnętrznego generowania tła AI; lokalny fallback headera wykorzystuje Pillow. Venv
 korzysta z zainstalowanego Pythona, nie dostarcza przenośnej instalacji interpretera.
 Narzędzia korzystające tylko z biblioteki standardowej nie wymagają venv.
 
@@ -148,6 +149,18 @@ instaluje zależności.
 - Po przeniesieniu toolboxa lub zmianie systemu/interpretera odtwórz venv z listy
   wymagań w nowej lokalizacji (istniejącego nie nadpisuj bez sprawdzenia).
   Wskaźniki projektów po przeniesieniu popraw instalatorem zgodnie z sekcją 2.
+
+## Sprzątanie kopii testowych
+
+Centralny skrypt autora `SPRZATAJ-PROJEKTY.py` (Linux/Steam Deck, Python 3.10+ i Git)
+przygotowuje domyślnie **raport bez usuwania**. Czyszczenie rozpoznanych kopii testowych
+i cache wymaga osobno zatwierdzonego planu; diagnostyka trafia do sprawdzonych archiwów.
+Nie czyści paczek wydań, tłumaczeń ani backupów poza zatwierdzonymi kopiami testowymi.
+Nie jest instalowany do gier. Zakres, ograniczenia i przykłady: [SPRZATANIE.md](SPRZATANIE.md).
+
+```sh
+python3 -B SPRZATAJ-PROJEKTY.py --project "/sciezka/do/repozytorium_spolszczenia"
+```
 
 ## Windows
 

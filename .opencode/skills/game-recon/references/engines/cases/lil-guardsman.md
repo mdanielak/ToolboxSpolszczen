@@ -29,3 +29,35 @@ Przykład potwierdzonego sposobu wywołania z katalogu gry (interpreter `$PY` mu
 ```
 
 W tym projekcie `$PY` oznacza istniejący interpreter sąsiedniego projektu Beacon Pines; patrz `docs/EKSTRAKCJA.md` po rzeczywistą ścieżkę. Powyższa komenda nie była uruchamiana ponownie podczas zapisu lekcji.
+
+## Uzupełnienie 2026-10-14 — fonty specjalne i wydanie 0.2.0-rc1
+
+Powyższe ograniczenia i stan RC1 są historyczne. Build/platforma pozostają te same; poniżej rozdzielono dowody użytkownika, kontrole offline i instalację. Nie przeprowadzano dodatkowych testów podczas zapisu lekcji.
+
+### Diagnoza potwierdzona, nie przypuszczenie o całej grze
+
+- Screenshoty użytkownika po RC4 pokazały obcy krój „ó” w „Dekret królewski”, gładkie „Ś” na ekranie LCD oraz `Mrs. Abernathy`. To dowód tych ekranów, nie pełnego działania UI, fontów lub wszystkich scen.
+- PPtr `RoyalWritTitle` i jego `Dropshadow` z `hud_assets_royalwrithud.bundle` wskazują **Kingthings Calligraphica Light**, TMP 5743194587462873006. `HintText` w `resultsscreenmidturnhud` i `resultsscreensimplehud` wskazują **Elektra**, TMP 1412956627772008903. W obu przypadkach źródło jest we wspólnym bundle fontów, nie w dotychczas naprawionych ABeeZee/Boogaloo.
+- Audyt rzeczywistego payloadu RC4: źródła Light i Italic mają 0/18 PL, Regular 16/18 (brak ś/Ś), Elektra 4/18 (łóŁÓ). Zapisane character tables: odpowiednio 0, 0, tylko Ó, tylko ó; wszystkie cztery TMP Dynamic, MultiAtlas wyłączony, fallback Noto Sans. Brak znaku w samej tabeli dynamicznej nie dowodzi błędu; brak w źródle wymaga innego źródła/fallbacku.
+- Sprawdzono 256 dawnych mapowań TMP tych czterech krojów: istnieją indeksy w glyph table, a dla znaków w źródłowym cmap indeksy są zgodne. Badano też `„”’…–—!?.,:;()[]«»%0123456789`: Light nie ma „…–—«», Italic „–—«», Regular „; Elektra ma cały ten zestaw. Dostępne badane znaki mają niepuste kontury. Nie oceniano całych atlasów w rendererze.
+- Nie rozszerzono Kingthings: ogólny `kingthingsEULA.txt` Kevina Kinga (2009), znaleziony w archiwum Exeter, zawiera „Please do not change my original font files (.TTF).”; towarzysząca lista obejmuje Calligraphica/Light/Italic. Dla właściwej Elektry Samy Halima (`dafont.com/elektra-sh.font`, nie inna Elektra) etykieta „100% Free”, ZIP i metadane nie dostarczyły wyraźnej zgody na pochodną. Nie utożsamiać darmowego pobrania z prawem modyfikacji.
+
+### Rozwiązanie przygotowane i sprawdzone OFFLINE
+
+- Użytkownik wybrał zamienniki OFL; wygląd podglądu zaakceptował 2026-10-14. **Almendra Regular** zastępuje użycie Light; **LG LCD PL** to statyczna odmiana Doto z osiami ROND=0, wght=600. Źródła z Google Fonts, licencje i hashe w `translation/fonts/README.md`; Almendra osadzona bez zmiany TTF, pochodna Doto przemianowana, autorstwo/OFL zachowane.
+- `tools/special_font_patch.py` dodał dwa nowe osadzone obiekty Font i przepiął tylko dwa udowodnione TMP. Wszystkie stare obiekty Font, w tym Kingthings, Elektra oraz wcześniejsze poprawki głównych fontów, zachowano bajtowo. **Regular i Italic Kingthings nie zostały naprawione.** Nie udowodniono kompletności niezależnych kopii w całej grze.
+- Nie zachowano dawnych indeksów/atlasów dla nowego kroju: zmieniono metryki, wyczyszczono character/glyph tables, prostokąty zajętości, pary kerningowe i dwie tekstury Alpha8, ustawiono wolne prostokąty według statycznego IL `TMP_FontAsset.ClearFontAssetTables/ClearAtlasTextures` tego buildu; włączono MultiAtlas. Materiały, referencje tekstur i fallback zachowane.
+- Świeży odczyt pliku potwierdził 18/18 PL i badaną interpunkcję/cyfry w obu nowych źródłach oraz poprawne referencje. Porównano wszystkie 150 obiektów bundle fontów: 4 zmienione istniejące (2 TMP + 2 atlasy) i 2 nowe źródła; pozostałe niezmienione. Podgląd Pillow wygenerowano ze źródeł odczytanych z zapisanego bundle.
+- **Atlasy po resecie są puste, nie gotowe SDF. Dynamiczne wygenerowanie glifów w Unity, maski, autosizing, interlinia i wygląd w grze pozostają NIEPOTWIERDZONE.** To sprawdzony zapis próbki, nie uniwersalny lub runtime-potwierdzony przepis na wymianę TMP.
+
+### Nazwa spoza tabel i granice wdrożenia
+
+- Audyt 108 obiektów `DisplayName`: `Mrs. Abernathy` oraz techniczny `Mr. MSN Placeholder`; w tabelach PL brak Mr/Mrs/Ms. Domyślne `Ms. Abernathy` w prefabie wyników nie było właściwym źródłem: IL odczytuje `LilCharacter::DisplayName` i przekazuje do TMP. Nie tłumaczyć identyfikatorów ani placeholdera tylko na podstawie trafienia regexu.
+- Po osobnej zgodzie na skutek we wszystkich językach zmieniono wyłącznie `Abernathy_Character/DisplayName` (pathID -1011946842959443025) na `Pani Abernathy`. Świeży odczyt 396 obiektów bundle potwierdził jedną zmianę pola, pozostałe pola/obiekty identyczne. EN i `RawUntranslatedText` w tabelach pozostają nietknięte; wspólne pole wyświetlania jest od nich niezależne.
+- Integracja `tools/prepare_020_rc1.py` łączy zaakceptowaną próbkę z RC4 bez ponownego importowania tłumaczenia; `catalog_patch.py` sprawdza 112 bundle, 8916 rekordów i 22 699 wpisów. Komendy z katalogu repo: `"$PY" -B tools/special_font_patch.py`, następnie `"$PY" -B tools/prepare_020_rc1.py` (odmawiają nadpisania istniejących wyników).
+- Budowa: `python3 -B package/installer/build.py --config package/config.json --payload work/combined-0.2.0-rc1 --readme package/CZYTAJ_MNIE.txt --output package/dist/LilGuardsman_PL_0.2.0-rc1`. Generator jawnie dodaje trzy licencje OFL poza `GameFiles`, nie tylko ręcznie do gotowego ZIP. Zachowano skróconą instrukcję użytkownika i podpis; headery poza ZIP.
+- Na nowe polecenie użytkownika zainstalowano **0.2.0-rc1**: 3 podmiany (fonty, nazwa, katalog), 112 bez zmian. Niezależnie potwierdzono 115/115 plików gry/manifestu, 115 kopii stanu sprzed operacji, 114 zachowanych pierwszych backupów i nowy oryginał Abernathy. Testzip i porównanie 125 plików ZIP, hashe, AST Python, Bash syntax poprawne; testów Windows/Deck i nowego cyklu na sztucznym drzewie nie wykonano.
+- Zachowano BĄKI z RC4 (tylko czerwone litery tekstury, wspólne dla języków); innych grafik nie tłumaczono. Pokrycie 115 tabel i ukończone review nie oznaczają pełnego spolszczenia całej gry.
+- Środowisko autora: Python 3.12.3, UnityPy 1.25.4, fontTools 4.66.1, Pillow 12.3.0, dnfile 0.18.0, dncil 1.0.2, istniejący venv projektu Beacon Pines; bez instalowania pakietów i mieszania środowisk.
+- Dowody: `docs/POPRAWKI-FONT-NAZWY.md`, `docs/FONT.md`, `docs/PAKOWANIE.md`, `work/font-special-audit/font-coverage.tsv`, `work/font-special-audit/tmp-reset-il.txt`, `work/font-name-trial/trial-result.json`, `work/combined-0.2.0-rc1/postinstall-check.json`. Użytkownik zapowiedział test 0.2.0-rc1, ale **nie przekazał jeszcze wyniku**; asystent nie uruchamiał gry.
+

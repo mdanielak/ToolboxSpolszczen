@@ -203,4 +203,16 @@ else
 fi
 [ -z "$backup" ] || printf 'Backup zmienionych plików: %s\n' "$backup"
 printf 'Uruchom opencode w katalogu: %s\n' "$project"
-printf '%s\n' 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-review, /spolszcz-header-jpg, /spolszcz-lekcje. Konfiguracja globalna nie została zmieniona.'
+# Lista pochodzi z komend faktycznie dostepnych w projekcie (takze wlasnych).
+printf 'Komendy:'
+found=0
+for command_file in "$dst/commands/"*.md; do
+ [ -f "$command_file" ] || continue
+ command_name=${command_file##*/}
+ command_name=${command_name%.md}
+ if [ "$found" -eq 1 ]; then printf ','; fi
+ printf ' /%s' "$command_name"
+ found=1
+done
+[ "$found" -ne 0 ] || printf ' (brak)'
+printf '%s\n' '. Konfiguracja globalna nie została zmieniona.'

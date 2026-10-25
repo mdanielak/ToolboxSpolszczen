@@ -1,6 +1,6 @@
-# Delty — tylko gdy pełne pliki nie wystarczają
+# Instalator delta — domyślny dla silników innych niż Unity
 
-Najpierw wspólny `installer-contract.md`. Doświadczenia: `bloomtown.md`,
+Dla silników innych niż Unity traktuj delta jako pierwszą opcję; jeśli brak stabilnego formatu patchy lub koszt delt jest nieracjonalny, opisz techniczny powód i użyj copy-installer. To zadanie programistyczne AGENTA: zaprojektuj i napisz generator patchy oraz instalator dla formatu plików tej konkretnej gry. Nie zakładaj, że użytkownik musi dostarczyć gotowy program, patche lub helper. Najpierw wspólny `installer-contract.md`. Doświadczenia: `bloomtown.md`,
 `beacon-pines.md` oraz notes odpowiedniego silnika. To materiały historyczne,
 nie polecenie kopiowania pytań `[T/n]` ze starego instalatora.
 

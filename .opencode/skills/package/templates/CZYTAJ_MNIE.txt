@@ -1,4 +1,4 @@
-# {{TYTUŁ_GRY}} — Spolszczenie {{WERSJA}} ({{PLATFORMY}})
+# {{TYTUŁ_GRY}} — Spolszczenie v {{WERSJA}} ({{PLATFORMY}})
 
 {{KRÓTKI_OPIS_GRY_1_2_ZDANIA}}
 
@@ -6,13 +6,13 @@
 
 {{KRÓTKA_LISTA_POTWIERDZONEGO_ZAKRESU}}
 
-{{STATUS_WYDANIA_WERSJA_ORAZ_CO_POZOSTAŁO_EN_I_CZEGO_NIE_PRZETESTOWANO}}
 {{ZGODNY_BUILD_I_ISTOTNE_OGRANICZENIA}}
 
 ## INSTALACJA WINDOWS
 
 1. Zamknij grę. Rozpakuj CAŁĄ paczkę w dowolnym miejscu.
-2. Uruchom `instaluj.bat`. Jedna gra w Steam zostanie wybrana automatycznie. Przy braku lub kilku kopiach podaj katalog zawierający {{ZNACZNIKI_KATALOGU_GRY}}:
+2. Uruchom `instaluj.bat`. Jedna gra w Steam zostanie wybrana automatycznie. 
+   Przy braku lub kilku kopiach podaj katalog zawierający {{ZNACZNIKI_KATALOGU_GRY}}:
    `instaluj.bat -GamePath "D:\SteamLibrary\steamapps\common\{{KATALOG_GRY}}"`
 3. {{URUCHOMIENIE_GRY_I_WYBÓR_JĘZYKA}}
 
@@ -42,3 +42,7 @@ Nie usuwaj pierwszych backupów ani kopii operacji i nie uruchamiaj dwóch insta
 
 Instalator pokazuje postęp dla plików („Instaluję / Zainstalowano”, „Bez zmian”) i końcowy wynik. Log zapisuje przy paczce (awaryjnie w katalogu tymczasowym); jego ścieżka pojawi się w oknie. W razie błędu zachowaj log i wskazane kopie ratunkowe.
 {{INNE_KONIECZNE_OSTRZEŻENIA_LUB_WYMAGANE_OZNACZENIA_LICENCYJNE}}
+
+-----
+
+Autor: Brodacz. Spolszczenie powstało przt użyciu AI

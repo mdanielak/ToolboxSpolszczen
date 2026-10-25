@@ -1,6 +1,6 @@
 # Beacon Pines — Unity 2021.3.45f2 / Mono, Windows x64 (Steam)
 
-Stan wiedzy: 2026-10-12, projekt `Beacon Pines_PolishTranslation`, RC9. Źródła: `ANALIZA.md`, `docs/{ENGINE-CASE,FONT,EKSTRAKCJA,PAKOWANIE,POSTEP}.md`, kod `tools/`, `package/build.py`, `package/check_release.py`, instalator RC9 i podgląd Neuchy. Przejrzano źródła, nie uruchamiano teraz skryptów ani gry; historyczne wyniki testów pochodzą z dokumentacji projektu i kodu kontroli.
+Pierwotny stan wiedzy: 2026-10-12 (RC9); aktualizacja v0.9.1/BepInEx z 2026-10-14 poniżej. Projekt `Beacon Pines_PolishTranslation`, RC9. Źródła: `ANALIZA.md`, `docs/{ENGINE-CASE,FONT,EKSTRAKCJA,PAKOWANIE,POSTEP}.md`, kod `tools/`, `package/build.py`, `package/check_release.py`, instalator RC9 i podgląd Neuchy. Przejrzano źródła, nie uruchamiano teraz skryptów ani gry; historyczne wyniki testów pochodzą z dokumentacji projektu i kodu kontroli.
 
 ## Tekst i round-trip
 
@@ -29,3 +29,37 @@ Stan wiedzy: 2026-10-12, projekt `Beacon Pines_PolishTranslation`, RC9. Źródł
 - Instalator RC9 SH/PS1 kopiuje pełne pliki **bez sprawdzania SHA źródła/payloadu przy instalacji**, zachowuje pierwsze backupy i zapisuje log. Makieta Linux nie potwierdza Windows/pwsh, fizycznego Steam Decka ani bezpieczeństwa na dowolnym buildzie; brak transakcji całej paczki. RC9 nie zainstalowano w prawdziwej grze; według ostatniego odczytu projektowego gra miała RC5 i oryginalny DLL. Runtime RC9/nowego DLL **NIEPOTWIERDZONE**.
 - Stan historyczny RC1/RC5 i akceptacja poprzednich ekranów nie stanowią testu RC9. W szczególności samo 18/18 w TTF oraz akceptacja obrazu Pillow nie dowodzą, że dynamiczny TMP wygeneruje wszystkie glify; konieczny test w Unity na dymkach Rollo/Jetsona, Kronice i wcześniej zapisanych stronach.
 - Retusz 31 napisów na ośmiu Texture2D BC7 jest odrębny od fontów TMP; `tools/graphics.py` ogranicza podmianę do bloków 4×4, osobno dla wariantów dziennych/nocnych. Nie wszystkie grafiki są po polsku; akceptacja podglądu szyldu nie jest testem w grze.
+
+## Aktualizacja 2026-10-14 — v0.9.1 i BepInEx PROTOTYP2
+
+Zakres dowodów: ten sam znany Steam/Unity/Mono, nie potwierdzenie Epic/GOG. Przeczytano dokumentację `docs/{BEPINEX,FONT,PAKOWANIE,POSTEP}.md`, narzędzia fontów/importu/pluginu/instalatora oraz końcowe logi `package/dist/BeaconPines_PL_v0.9.1-check-2.log` i `BeaconPines_PL_BepInEx_Windows_PROTOTYP2-check.log`. Przy zapisie tej lekcji nie uruchamiano ponownie testów ani instalatorów.
+
+### Fonty — sprawdzone dane, nie obietnica runtime
+
+- Kontrola końcowego ZIP v0.9.1 ponownie potwierdziła źródło Neucha **18/18 PL**, zgodność z zaakceptowanym TTF i zachowanie 286 dawnych glifów. Akceptacja użytkownika nadal dotyczy obrazu Pillow; nie pojawił się dowód renderowania nowej Neuchy w Unity.
+- Oddzielny plugin przenosi ten sam `Neucha-PL.ttf`, z OFL/NOTICE, zamiast ponownie rysować lub wybierać inny krój. Generator porównuje bajty TTF z Font 31844 pinowanego wydania i plikiem autora; kontrola cmap obejmuje także „”’–—…. To sprawdzony sposób uniknięcia rozjazdu źródeł między dystrybucjami, nie test atlasu.
+- Kompilacja ujawniła ograniczenia **rzeczywistych DLL tego buildu**: brak m.in. GUI.Button i settera Canvas.renderMode, niedostępny publicznie setter sourceFontFile oraz internal FontEngine.GetGlyphIndex/TryAddGlyphsToTexture. Sama dokumentacja pełnego Unity API nie wystarcza do budowy pluginu.
+- Rozwiązanie problemu kompilacji: panel F8 na istniejącym canvasie, rozpoznane pole m_SourceFontFile i refleksja do statycznie potwierdzonych sygnatur FontEngine. Finalny plugin kompiluje się przeciw bibliotekom Mono gry; nie jest to dowód poprawności natywnych wywołań.
+- **Eksperyment, NIE sprawdzona naprawa runtime:** dla ośmiu TMP plugin ustawia źródło/Dynamic/MultiAtlas i TryAddCharacters; dla Neuchy próbuje wczytać TTF przez LoadFontFace oraz dopisać brakujące PL/interpunkcję do dodatkowego statycznego atlasu, bez kasowania starego atlasu/glifów/materiału. Działanie FontEngine, materiałów dodatkowego atlasu i renderowania pozostaje **NIEPOTWIERDZONE**.
+- W statycznej inspekcji TryAddCharacters badanego TMP po TryAddGlyphsToTexture nie było Apply. Prototyp nie nadpisuje wyniku FontEngine ponownym Apply; **nie traktować tego jako uniwersalnej recepty dla innych TMP ani potwierdzonej diagnozy błędu GPU**.
+- Panel F8 obejmuje menus, ink_font, PlayfairDisplayBlack i Neucha SDF, ale nie był oglądany w grze. Do rozstrzygnięcia wymagane screeny książki/menu/„wróć”/dymków i log loadera; cmap 18/18, udana kompilacja ani brak wyjątku nie zastępują tego testu.
+
+### Port danych i pułapki generatora
+
+- Dane pobrano z pinowanego ZIP v0.9.1, zweryfikowano rozpakowany payload; nie importowano ponownie na już zmodyfikowane assety. Pełny zakres obejmuje 481 TextAsset i 7631 pól (7586 niepustych PL), nie tylko próbkę dwóch skryptów.
+- 481 zasobów daje **476 unikatowych treści**, bo część skryptów jest identyczna; generator początkowo błędnie wymagał unikatowego SHA każdego obiektu. Dedup dopuszczono dopiero po sprawdzeniu identyczności wynikowego PL. Liczba obiektów, treści i przetłumaczonych pól to różne wielkości.
+- `choiceNameAlt` może być pusty: walidacja musi odtworzyć fallback eksportera do choiceName. Protobuf pomija puste `lines`; test zakładający zawsze obecne pole zgłaszał fałszywy błąd. Klucze Talizmanów są małymi literami (`shit`, nie etykieta `Shit`). Poprawiono testy/generator, nie dane fabuły.
+- `Path.with_suffix('.zip')` dla nazwy `...v0.9.1` obcina `.1`; źródłowy ZIP trzeba wyznaczyć przez dopisanie `.zip` do pełnej nazwy. Pierwszą próbę zatrzymał brak błędnie wyznaczonego pliku.
+- Dopasowanie pluginu po SHA treści JSON usuwa tylko whitespace **poza stringami**. Testy Python↔C# sprawdzają zachowanie spacji/escapowania. Inny porządek pól lub zapis escape może nadal nie pasować — to nie pełna normalizacja semantyczna JSON.
+- Rozdzielenie prezentacji od logiki potwierdza statyczny IL: Card.Initialize bierze nazwę CardInfo, a TextEvaluator.FillVariables obsługuje również warunki. Dlatego 32 nazwy mapowane są tylko na etykietach kart, 17 wartości tylko w 39 pełnych kontekstach PL; nie globalnie w save/warunkach.
+- `tools/bepinex/build_full.py` i `check_full.py` przeszły kompilację oraz **3386 asercji syntetycznych** na danych, bez uruchamiania DLL gry/Unity/Harmony. Osiem rekonstrukcji tekstur z 92 kafelków BC7 dało dokładne bajty v0.9.1; kopiowanie tych kafelków na GPU nadal **NIEPOTWIERDZONE**.
+
+### Dystrybucja i granice zgodności
+
+- Wersje Steam v0.9.1, Epic DRAFT1 i BepInEx PROTOTYP1/2 są oddzielne. W PROTOTYP2 usunięto globalną blokadę 14 SHA gry; pozostają Windows x64 Mono, zgodność API i kontrola treści pojedynczego skryptu. Niezgodny skrypt ma zostać pominięty z logiem, nie częściowo zmieniać logikę. **Brak blokady buildu nie dowodzi zgodności Steam/Epic/GOG.**
+- Nazwa bundla Epic ani podobieństwo katalogów nie potwierdzają zgodności DLL/zasobów. DRAFT1 podmienia parę katalog/bundle Steam, nie settings.json; nie uzyskano testu runtime ani pełnych oryginałów Epic/GOG. BepInEx nie podmienia katalogu/bundli, ale też nie został uruchomiony w grze.
+- PROTOTYP2: 60 plików ZIP, 32 pliki payloadu, 22 niezmienione pliki loadera BepInEx 5.4.23.5; sprawdzone CRC/SHA, zgodność folderu, źródła/licencje, BAT CRLF i PS1 BOM. W przeciwieństwie do starej paczki assetowej instalator BepInEx zawiera kontrolę hashy payloadu — nie hashy buildu gry.
+- `package/build_bepinex_full.py` używa osobnego szablonu: jawne -GamePath ma pierwszeństwo, potem wykrywanie; zero/wiele instalacji Steam pyta Read-Host o ścieżkę i Enter, pusty Enter anuluje. Kontrole PS1 były **tylko statyczne**, nie ma pwsh; nie deklarować przetestowanej instalacji/cofania Windows. Wcześniejsze makiety Linux dotyczyły innych instalatorów.
+- Środowisko autora: projektowy `.venv/bin/python` 3.12.3, UnityPy 1.25.4, dnfile 0.18.0, dncil 1.0.2, fontTools 4.66.1; SDK 8.0.426 lokalnie w work. Roslyn z referencjami Mono, bez NuGet; SDK/.NET 8 nie jest zależnością pluginu u gracza. Komendy z repo: `.venv/bin/python -B tools/bepinex/build_full.py`, następnie `package/build_bepinex_full.py` tym interpreterem; kontrola `tools/bepinex/check_full.py --package`.
+- Korekta historycznego stanu instalacji: późniejszy zapis projektu wskazuje zgodność plików gry z RC9/v0.9.0, nie RC5. Nie ustalono czasu/wykonawcy tej instalacji i nie uzyskano z niej testu fontów. Port BepInEx nie zmieniał gry/zapisów. Normalne uruchomienie gry może utrwalać polskie opisy w save, choć plugin sam nie zapisuje plików save.
+

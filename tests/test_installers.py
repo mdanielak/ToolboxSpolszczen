@@ -54,6 +54,20 @@ class InstallerTests:
         self.assertNotIn("PROJEKTSPOLSZCZENAI.txt", installed)
         self.assertEqual(installed, files(ROOT / ".opencode"))
 
+    def test_installer_lists_actual_project_commands(self):
+        first = self.run_installer("--projekt", self.project)
+        actual = sorted(p.stem for p in (self.project / ".opencode/commands").glob("*.md"))
+        for name in actual:
+            self.assertIn("/" + name, first.stdout)
+        self.assertIn("/spolszcz-migruj-bepinex", first.stdout)
+        self.assertIn("Komendy:", first.stdout)
+
+        custom = self.project / ".opencode/commands/moja-komenda.md"
+        custom.write_text("description: Moja komenda", encoding="utf-8")
+        second = self.run_installer("--projekt", self.project, "--aktualizuj")
+        self.assertIn("/moja-komenda", second.stdout)
+        self.assertIn("/spolszcz-migruj-bepinex", second.stdout)
+
     def test_repeat_preserves_custom_files_and_whole_skill(self):
         self.run_installer("--projekt", self.project)
         dest = self.project / ".opencode"

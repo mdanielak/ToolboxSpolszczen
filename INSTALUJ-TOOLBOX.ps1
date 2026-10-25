@@ -234,7 +234,11 @@ try {
  }
  if ($backup) { Write-Host "Backup zmienionych plikow: $backup" }
  Write-Host "Uruchom opencode w katalogu: $($project.FullName)"
- Write-Host 'Komendy: /spolszcz, /spolszcz-kontynuuj, /spolszcz-review, /spolszcz-header-jpg, /spolszcz-lekcje. Konfiguracja globalna bez zmian.'
+ # Pokaz komendy faktycznie znajdujace sie w katalogu projektu.
+  $commandFiles = @(Get-ChildItem -LiteralPath (Join-Path $dst 'commands') -File -Filter '*.md' | Sort-Object Name)
+  $commandNames = @($commandFiles | ForEach-Object { '/' + $_.BaseName })
+  $list = if ($commandNames.Count -gt 0) { $commandNames -join ', ' } else { '(brak)' }
+  Write-Host "Komendy: $list. Konfiguracja globalna bez zmian."
 } catch {
  [Console]::Error.WriteLine("Blad: $($_.Exception.Message)")
  exit 1
