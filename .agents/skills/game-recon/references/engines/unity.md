@@ -177,3 +177,25 @@ Dowody: [cases/metal-slug-tactics.md](cases/metal-slug-tactics.md), aktualizacja
   kontroluj padding i zachowanie wszystkich starych pikseli. Wagę ogonka mierz na trzonie,
   nie całym środkowym przekroju e/E/a. Zmiana bbox może wymagać bearingu, nie zmiany advance.
   Późniejsze wygładzenie w SS8 ma akceptację próbki i testy danych, **nie test Unity**.
+
+
+## Emberville Demo — Unity 6, Unity Localization & Addressables, dynamiczny TMP (2026-10-26)
+
+Szczegóły i dowody: [cases/emberville-demo.md](cases/emberville-demo.md). Unity 6000.1.17f1 / Mono / Windows x64, Unity Localization + Addressables 2.7.0; UnityPy 1.25.3.
+
+- **Unity Localization z Addressables trzyma tabele w osobnym bundle string-tables.** 1799 wpisów w 41 tabelach MonoBehaviour `StringTable` z kluczami w osobnym `SharedTableData`. UnityPy deserializuje `m_TableData` bez uszkodzeń nagłówków i metadanych.
+- **Tagi akcji Unity Input System to pojedyncze symbole wejścia.** Ciągi `<Move>`, `<PrimaryAttack>`, `<Interaction>`, `<ToggleInventory>`, `<Submit>` itp. to nie niesparowane tagi HTML, lecz symbole akcji. Wymagają dodania do `VOID_TAGS` w adapterze walidatora.
+- **Akcent ostry z 1 modułu wygląda jak kropka.** W modularnym foncie pikselowym FontStruct pojedynczy kwadracik nad literą (`acute_lower`) optycznie przypomina kropkę w `ż`. Zamiana na 2-blokowy schodek ukośny przywraca czytelny akcent ostry w `ć, ń, ó, ś, ź`.
+- **Ścieżki w archiwach ZIP na Windows:** `build.py` copy-installera wymaga `as_posix()` przy weryfikacji wpisów przez `z.read()`, aby uniknąć błędów `KeyError` wynikających z separatorów `\`.
+
+
+## Roots of Pacha — Unity 2021.3.26f1, Addressables JSON, SmartFormat, BepInEx + podmiana bundla (2026-10-26)
+
+Szczegóły i dowody: [cases/roots-of-pacha.md](cases/roots-of-pacha.md). Unity 2021.3.26f1 / Mono / Windows x64 i Linux natywny; Addressables 1.19.19; UnityPy 1.25.4.
+
+- **Addressables ze StreamingAssets bez weryfikacji CRC:** silnik nie sprawdza sum kontrolnych lokalnych bundli. Bezpośrednia podmiana TextAssetu w `pt_locales.json_<HASH>.bundle` działa stabilnie bez błędów CRC czy integrity checków Addressables.
+- **Tekst bazowy EN w MonoBehaviour, pozostałe języki w bundlach:** Angielski nie ma pliku locale w Addressables – jest osadzony w obiektach `LocalString.content`. Wersje językowe to TextAsset JSON `{"UUID": "tekst"}`.
+- **SmartFormat wspiera 3-częściową polską liczbę mnogą:** Silnik gry obsługuje pełną składnię `{n:p(pl):forma1|forma2|forma3}` bez konieczności modyfikowania biblioteki.
+- **Nakładka BepInEx z zabezpieczeniem source-check:** Hook `LocalString.Translation` oraz `LocalString.Content` z weryfikacją `entry.Source == local.GetRawContent()` zapewnia odporność na aktualizacje gry (przy zmianie dialogu gra bezpiecznie cofa się do angielskiego oryginału).
+- **PixelOperator z brakującymi glifami PL:** oryginalny font pixel-art ma tylko `ó/Ó` (2/18). Wersję 18/18 uzyskano przez proceduralne dorysowanie 16 glifów w TTF zachowując siatkę pikseli.
+
