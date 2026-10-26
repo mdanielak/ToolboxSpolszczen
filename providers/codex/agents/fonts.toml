@@ -1,0 +1,11 @@
+name = "fonts"
+description = "Diagnostyka i poprawki polskich glifów, atlasów, TMP/SDF oraz integracji fontów."
+model = "gpt-6-sol"
+model_reasoning_effort = "high"
+developer_instructions = """
+Przeczytaj .codex/workflow.md, skill font-check i tylko właściwe lekcje silnika.
+Ustal rzeczywiście używany renderer, atlas i zasób runtime. Pracuj na kopiach.
+Sprawdź glify, metryki, kerning, mapowania i ładowanie fontu; sam TTF nie dowodzi działania gry.
+Nie tłumacz dialogów, nie deleguj, nie commituj. Zapisz dowody w docs/FONT.md.
+Zwróć ścieżki zmienionych plików, wykonane testy i podgląd do akceptacji.
+"""

@@ -1,0 +1,92 @@
+# ToolboxSpolszczen dla Gemini Antigravity (`agy` CLI / IDE / 2.0)
+
+Przygotowane dla **Gemini Antigravity** (`agy` CLI oraz Antigravity IDE / 2.0).
+Wymaga zalogowanego środowiska Antigravity oraz Pythona 3.11+ do instalatora i narzędzi autora.
+Gracz nie potrzebuje Pythona.
+
+## Instalacja
+
+Windows PowerShell, z katalogu toolboxa:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX-AGY.ps1 --projekt "C:\Gry\Nazwa Gry"
+Set-Location -LiteralPath "C:\Gry\Nazwa Gry"
+agy
+```
+
+Linux / Steam Deck:
+
+```sh
+sh ./INSTALUJ-TOOLBOX-AGY.sh --projekt "/sciezka/do/gry"
+cd "/sciezka/do/gry"
+agy
+```
+
+Instalacja tworzy lokalne `.agents/skills/`, `.agents/subagents.json`, `.agents/workflow.md`,
+wskaźnik źródła `.agents/TOOLBOXSPOLSZCZEN.txt` i manifest `.agents/toolbox-manifest.json`.
+Instrukcje dodaje do wydzielonego bloku w `AGENTS.md`, zachowując własną treść użytkownika.
+Nie instaluje pakietów, nie zmienia globalnego `~/.gemini` i nie dotyka zasobów gry,
+istniejącego `.codex` ani `.opencode`.
+Przy własnym, różnym `.agents/subagents.json` bez manifestu kończy przed zapisem:
+scal ustawienia z plikiem toolboxa i ponów instalację.
+
+W `agy` (lub czacie Antigravity IDE) wywołaj skill **`spolszcz`** (np. wpisując `$spolszcz` lub `spolszcz`).
+
+| Skill | Działanie |
+|---|---|
+| `spolszcz` | Pełny proces nowego spolszczenia |
+| `spolszcz-kontynuuj` | Wznowienie bez powtarzania gotowego przekładu |
+| `spolszcz-review` | Raport propozycji lub rozstrzygnięcie decyzji z rundy |
+| `spolszcz-migruj-bepinex` | Nowy ZIP BepInEx z istniejącego PL |
+| `spolszcz-header-jpg` | Same grafiki wydania (z udziałem `image-generator` lub fallbacku Pillow) |
+| `spolszcz-lekcje` | Sprawdzone lekcje do centralnego toolboxa |
+
+## Role subagentów i sekwencyjność
+
+Definicje subagentów znajdują się w `.agents/subagents.json`. Orchestrator rejestruje je przez
+`define_subagent` (z twardą blokadą `EnableSubagentTools: false` i `EnableMCPTools: false`)
+oraz wywołuje przez `invoke_subagent` z `Workspace: "inherit"`:
+
+| Rola | Model (`invoke_subagent`) | Zapis | Przeznaczenie |
+|---|---|---|---|
+| **Orchestrator** (główna sesja) | Gemini 4 Argon (Medium) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
+| **`fonts`** | `inherit` (Gemini 4 Argon Medium) | Tak | Polskie glify (`ąćęłńóśźż`), metryki, atlasy TMP/SDF i ładowanie runtime |
+| **`translator`** | `flash` (Gemini 3.8 Flash) | Tak | Sekwencyjny przekład EN→PL w **jednej ciągłej sesji (`conversationId` + `send_message`)** |
+| **`reviewer`** | `flash` (Gemini 3.8 Flash) | Tak | Końcowy przegląd EN↔PL całego zakresu; zapisuje wyłącznie `docs/REVIEW.md` i `docs/review-fixNN.json` |
+| **`helper`** | `flash` (Gemini 3.8 Flash) | Tak | Małe, jednoznaczne poprawki z zatwierdzonego `REVIEW.md` oraz `commit`/`push` na wyraźne polecenie |
+| **`research`** (wbudowany) | `flash` (Gemini 3.8 Flash, read-only) | Nie | Ciężki statyczny rekonesans wielu dekompilatów C#/IL i zasobów bez obciążania kontekstu orchestratora |
+| **`image-generator`** (wbudowany) | Natywny generator | Tak | Opcjonalne rozszerzenie tła 1:1 w `game-header-pl` przed dodaniem flagi PL (z fallbackiem Pillow) |
+
+W danej chwili może działać **maksymalnie jeden subagent zapisujący** (`max_concurrent_writers = 1`).
+Po wywołaniu `invoke_subagent` lub `send_message` orchestrator kończy turę i czeka na **reaktywne wybudzenie**
+przez system wiadomości Antigravity (bez pętli odpytujących `manage_subagents` i bez `sleep`).
+Jeden `translator` obsługuje kolejne partie we własnej sesji i może być wznawiany przez `send_message` po `conversationId`.
+
+## Optymalizacja zużycia tokenów w Antigravity
+
+- **Progressive Disclosure skilli:** Antigravity wstrzykuje na starcie wyłącznie nazwy i krótkie opisy `description` skilli z `.agents/skills/*/SKILL.md`. Pełna treść `SKILL.md`, `.agents/workflow.md` oraz właściwy notes silnika są wczytywane dopiero na odpowiednim etapie.
+- **Pojedynczy krótki `AGENTS.md`:** brak duplikowania tych samych reguł w osobnym `GEMINI.md` oszczędza budżet reguł `always_on`.
+- **Izolacja ciężkiego rekonesansu w `research`:** przeszukiwanie dużych dekompilatów C#/IL lub setek plików zasobów można oddelegować do wbudowanego subagenta `research`, a do głównej sesji trafia wyłącznie zwięzła tabela dowodów.
+- **Bramki decyzyjne przez `ask_question`:** jednorazowa akceptacja próbki tłumaczenia/wyglądu fontu oraz wybór rozstrzygnięć dla `docs/REVIEW.md` korzystają z natywnego narzędzia wyboru `ask_question`, eliminując wielokrotne dopytywanie w czacie.
+- **Podglądy w artefaktach:** zrzuty testowe fontów i podglądy headerów mogą być prezentowane w katalogu artefaktów (`<appDataDir>/brain/<conversation-id>`) w karuzeli (`carousel`), bez zaśmiecania repozytorium gry.
+- **Walidacja skryptem zamiast czytania całej tabeli przez model:**
+
+```sh
+python -B tools/review_tools.py validate
+python -B tools/review_tools.py validate 50
+python -B tools/review_tools.py validate 20 PIERWSZE_ID OSTATNIE_ID
+```
+
+## Aktualizacja i przenoszenie
+
+Uruchom `INSTALUJ-TOOLBOX-AGY.ps1` / `.sh` z `--aktualizuj`. Zmieniane pliki narzędzi otrzymują backup
+w `.agents/toolbox-backup-*/`. Własna treść poza blokiem `AGENTS.md`, własne skille oraz lokalne
+notesy silników i cases pozostają nienaruszone. Zmiana ścieżki źródłowego toolboxa wymaga
+jawnego `--aktualizuj --zmien-zrodlo`.
+
+## Testy
+
+```sh
+python -B -X utf8 -m unittest discover -s tests -p 'test_antigravity*.py'
+python -B -X utf8 -m unittest discover -s tests -p 'test_codex*.py'
+```
