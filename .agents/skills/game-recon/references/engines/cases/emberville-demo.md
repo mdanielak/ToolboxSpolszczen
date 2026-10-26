@@ -24,3 +24,11 @@ Unity 6 (`6000.1.17f1`) / Mono (`MonoBleedingEdge`, `mono-2.0-bdwgc.dll`), Windo
 ## 4. Pakowanie
 - Standardowy copy-installer (`build.py` z automatycznym wykrywaniem katalogu gry w bibliotece Steam, tworzeniem backupu `.bak`, weryfikacją SHA-256 oraz instalatorem Windows PowerShell i Linux Bash).
 - **Uwaga Windows dla build.py copy-installera:** w `zipfile` odczyty ścieżek `z.read(...)` wymagają normalizacji separatorów `p.relative_to(...).as_posix()`, inaczej `str(p)` na Windows rzuca `KeyError` ze względu na ukośniki odwrotne.
+
+## 5. Addressables 2.7.0 i weryfikacja CRC (czarny ekran)
+- Sama podmiana bundli w `StreamingAssets/aa/StandaloneWindows64/` wywołuje w Unity Addressables błąd:
+  `CRC Mismatch. Provided ... calculated ... from data. Will not load AssetBundle`
+  co skutkuje brakiem załadowania tabel/fontów, wyjątkiem `NullReferenceException` w `OptionsPanel.SyncSetup()` / `MainMenuManager.Start()` i czarnym ekranem na starcie gry.
+- `Emberville_Data/StreamingAssets/aa/catalog.bin` zawiera strukturę `AssetBundleRequestOptions` dla każdego bundla z polami `m_Crc` (uint32) oraz `m_BundleSize` (uint32).
+- Wyzerowanie pola `m_Crc` (`0x00000000`) w `catalog.bin` wyłącza weryfikację CRC dla danego bundla w `AssetBundleProvider` Unity.
+- Dołączenie spatchowanego `catalog.bin` do listy plików instalatora (`files` w `config.json`) całkowicie eliminuje problem i pozwala na bezbłędny start gry (potwierdzone w `Player.log`: 0 błędów, załadowano komplet 62593 obiektów).
