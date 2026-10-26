@@ -177,3 +177,21 @@ Dowody: [cases/metal-slug-tactics.md](cases/metal-slug-tactics.md), aktualizacja
   kontroluj padding i zachowanie wszystkich starych pikseli. Wagę ogonka mierz na trzonie,
   nie całym środkowym przekroju e/E/a. Zmiana bbox może wymagać bearingu, nie zmiany advance.
   Późniejsze wygładzenie w SS8 ma akceptację próbki i testy danych, **nie test Unity**.
+
+## Metal Slug Tactics — SpriteFont poza TMP (2026-10-26)
+
+Unity 2022.3.62f2 / Mono / Windows x64 Proton, UnityPy 1.25.4.
+Dowody: [cases/metal-slug-tactics.md](cases/metal-slug-tactics.md).
+Wygląd próbki zaakceptowany; nowe animacje/fonty w grze **NIEPOTWIERDZONE**.
+
+- Brak PL w animacji może pochodzić z **osobnego SpriteFont**, nawet gdy TMP
+  ma komplet glifów. Śledź lokalizator, pooler i prefab litery. GetSprite może
+  normalizować ToUpper; 9 wielkich obrazków wtedy wystarcza na 18 polskich liter.
+- Większa komórka bitmapy wymaga kompensacji rect **i pivotu animacji**,
+  nie samego położenia w spoczynku. Zachowaj rozmiar i piksele bazowych liter,
+  odstępy oraz overlay. Odizoluj nowy font, jeśli inni użytkownicy mają stare recty.
+- Sprawdź wszystkie stare obiekty po zapisie, nie tylko nowy atlas. Zachowaj
+  oryginalne źródło w projekcie przed instalacją: aktywny bundle po podmianie
+  nie jest już bazą porównania ani źródłem kolejnego rozszerzenia.
+- Składnia SmartFormat to nie wszystko: sprawdź SmartFormatTag wpisu i dostawcę
+  selektorów. Test formattera z DLL na .NET poza Unity nie potwierdza scen w grze.

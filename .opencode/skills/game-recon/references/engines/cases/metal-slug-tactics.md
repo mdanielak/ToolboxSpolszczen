@@ -1,4 +1,4 @@
-# Metal Slug Tactics — Unity 2022.3.62f2 / Mono, Windows x64 Steam (Proton) (2026-10-21; aktualizacja 2026-10-24)
+# Metal Slug Tactics — Unity 2022.3.62f2 / Mono, Windows x64 Steam (Proton) (2026-10-21; aktualizacja 2026-10-26)
 
 Build: AppID 1590760, Unity 2022.3.62f2, Mono (MonoBleedingEdge + Managed/), Windows x64,
 uruchamiany przez Proton. build-guid c3a151c4bc92432197c8d360cae3905f. UnityPy 1.25.4.
@@ -136,3 +136,50 @@ potwierdzoną naprawę kresek od nowej zaakceptowanej próbki, jeszcze bez testu
   netstandard2.1, .NET 8.0.426, 0 błędów/ostrzeżeń). ZIP tylko dołącza gotową DLL.
   UnityPy 1.25.4 / Pillow 13.0.0 / numpy 2.5.4 / scipy 1.18.1 w venv projektu;
   wspólny venv nie był modyfikowany. Szczegóły i hashe: projektowe FONT/PAKOWANIE.
+
+## Aktualizacja 2026-10-26 — osobny SpriteFont, review i RC3
+
+Warunki: Unity 2022.3.62f2 Mono / Windows Steam build 20366170 przez Proton.
+Wygląd SpriteFont v2 zaakceptowany przez użytkownika („Akceptuję”); nowe
+fonty/animacja/teksty w grze nadal **NIEPOTWIERDZONE**. Instalacja plików nie jest
+testem renderera. Szczegóły: projektowe FONT-SPRITE.md, REVIEW.md, PAKOWANIE.md.
+
+- Brak Ś/Ć/Ż w ROZMIEŚĆ JEDNOSTKI / PORAŻKA nie dotyczy TMP. PPtr lokalizator →
+  SpriteTextTransition → SpriteText/pooler → SpriteChar prowadzi do
+  Leikir.Tools.GUI.SpriteFont w ui_assets_all.bundle. TURA GRACZA używa tego samego
+  toru. Font ma 37 obrazków (!, cyfry, A–Z), brak 18 PL.
+- IL GetSprite wykonuje Char.ToUpper: 9 wielkich mapowań pokrywa małe i wielkie.
+  SpriteChar podaje wspólny Sprite do renderera i overlay; zachowanie tego toru
+  chroni animację bez przepisywania komunikatów na TMP.
+- Generator build_sprite_font_pl.py tworzy 25×35 zamiast 25×25 (+6 px góra,
+  +4 dół), bez zmniejszania 37 baz. Anchors renderera −4/25 i 1+6/25 oraz
+  pivot 16.5/35 zachowują bazę także przy animowanym skalowaniu. Pivot .5
+  z samym przesunięciem kompensuje spoczynek, ale nie wszystkie skale.
+- Dwa inne SpriteChar korzystają z oryginalnego fontu: nowy font izolowano dla
+  prefabu przejść 4957869686981609023. ID nowego fontu 7700261000000000100;
+  48 nowych obiektów, tylko 2 z 29314 starych zmienione (prefab i rect).
+  Po świeżym odczycie bundla wszystkie obrazy i stare obiekty sprawdzone.
+- Kolejność tur łamało się przed ć w wąskim przycisku (ChakraPetch Bold 20,
+  wrapping on, auto-size off). Zaakceptowano krótszą Kolejkę tur; to osobny problem
+  składu, nie brak glifu. Lokalny wołacz Majorze: natywny choose po Major,
+  fallback pozostałych Leader.Title bez zmiany globalnych nazw stopni.
+- SmartFormat z Unity.Localization uruchomiono poza Unity na .NET 8: 10 kombinacji
+  stopni × F/M, zagnieżdżony fallback działa. Sprawdzono SmartFormatTag nowych
+  formatterów. Nie dowodzi to obecności dostawcy Leader we wszystkich scenach.
+- Review: 91 zalecanych + 28 zaakceptowanych wariantów F/M + etykieta/wołacz;
+  121 operacji / 120 kluczy. 30 pozostałych propozycji odłożone, nie odrzucone.
+  DialogStoryArc ma błędne przypisania sensu już w źródłowych zasobach; pięć
+  przykładów to nie pełna rekonstrukcja. Nie „naprawiać” tego samymi końcówkami.
+- JSON ma mieszane formatowanie: zmieniaj literały pól PL, nie cały układ.
+  Replay zaakceptowanych zmian przypnij do stałego commita sprzed review,
+  nie HEAD. Po instalacji UI porównuj z zachowaną kopią źródłową w projekcie,
+  nie nowym aktywnym bundem. pl.json buduj z tych samych PL co en-US,
+  z prawdziwymi nazwami kolekcji (spacja w TacticMap Character).
+- RC3 zachowuje en-US/BepInEx i TMP v2b. 34 pliki: dodany ui bundle oraz zmienione
+  text bundle/pl.json; 31 pozostałych identyczne z RC2. ZIP 46 176 600 B.
+  16 grup instalatora oraz odczyt wszystkich 5273 tekstów i sprite'ów z ZIP OK.
+  BAT/PS1 Windows i rzeczywisty Deck/Flatpak NIE testowane. Oryginalne UI zachowaj
+  przed lokalną instalacją; instaluj z backupami, nie kopiuj samego GameFiles.
+- Narzędzia: UnityPy 1.25.4/Pillow 13.0.0 w lokalnym work/py-sdf/bin/python;
+  .NET SDK 8.0.426, kontrolny build pluginu offline 0 błędów/ostrzeżeń.
+  Generator ZIP tylko dołącza sprawdzoną DLL, nie kompiluje jej.
