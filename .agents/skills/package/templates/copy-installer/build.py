@@ -136,13 +136,13 @@ def build(config, payload, readme, output, log=print):
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
             for p in sorted(root.rglob('*')):
                 if p.is_file():
-                    z.write(p, p.relative_to(root.parent))
+                    z.write(p, p.relative_to(root.parent).as_posix())
         log('Sprawdzam ZIP i zgodność z folderem wydania...')
         with zipfile.ZipFile(zip_path) as z:
             if z.testzip():
                 raise ValueError('Błędny ZIP')
             for p in root.rglob('*'):
-                if p.is_file() and z.read(str(p.relative_to(root.parent))) != p.read_bytes():
+                if p.is_file() and z.read(p.relative_to(root.parent).as_posix()) != p.read_bytes():
                     raise ValueError('ZIP różni się od folderu wydania')
         root.rename(output)
         zip_path.rename(archive)
