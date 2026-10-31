@@ -199,3 +199,13 @@ Szczegóły i dowody: [cases/roots-of-pacha.md](cases/roots-of-pacha.md). Unity 
 - **Nakładka BepInEx z zabezpieczeniem source-check:** Hook `LocalString.Translation` oraz `LocalString.Content` z weryfikacją `entry.Source == local.GetRawContent()` zapewnia odporność na aktualizacje gry (przy zmianie dialogu gra bezpiecznie cofa się do angielskiego oryginału).
 - **PixelOperator z brakującymi glifami PL:** oryginalny font pixel-art ma tylko `ó/Ó` (2/18). Wersję 18/18 uzyskano przez proceduralne dorysowanie 16 glifów w TTF zachowując siatkę pikseli.
 
+
+### Roots of Pacha — kolejność dynamicznych fallbacków (2026-10-27)
+
+Windows/Unity 2021.3.26f1: własny FontsFallbackChains.Load dopisuje fonty
+w kolejności ukończenia równoległych ładowań. Po zmianie fontu należy sprawdzić
+faktyczne źródła glifów i kolejność fallbacków; samo czyszczenie cache TMP
+nie naprawia Noto poprzedzającego PixelOperator. Potwierdzony test trzech rund
+Pixel→Noto→Pixel i osobny bundle czterech źródeł PL opisano w
+[cases/roots-of-pacha.md](cases/roots-of-pacha.md). Nie uogólniać tej kolejności
+na natywne TMP ani inne gry bez sprawdzenia ich loadera.
