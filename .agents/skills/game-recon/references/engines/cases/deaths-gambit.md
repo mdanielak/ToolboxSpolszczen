@@ -94,3 +94,24 @@ Narzędzia: Python 3.12.3 (stdlib; Pillow 12.3.0 tylko do headera), gcc static.
 - git: wyklucz z repo odtwarzalne artefakty (skompilowany helper, .dgpatch, ZIP),
   ale ZACHOWAJ finalne źródło tłumaczenia (translation/*.tsv) — `*.tsv` w .gitignore
   wymaga wyjątku `!translation/*.tsv`.
+
+## Aktualizacja RC2 — Windows (2026-10-31)
+
++- Obecny korpus ma 4770 wierszy, w tym etykietę języka poza blokiem IT.
++- Przegląd ręczny objął 300 wierszy; walidacja całego TSV wykryła trzy
++  brakujące sekwencje końca wiersza. Nałożono 11 poprawek; pozostały korpus
++  nie ma pełnego przeglądu językowego ani pewnych par EN dla całego tekstu.
++- Z oryginalnego PE32 Steam (SHA-256 5ef15512...cc37) zbudowano RC2:
++  2528 napisów in-place i 2242 relokowane do .plpl; verify OK=4770/0.
++- Delta jest wybierana po pełnym SHA-256 źródła; identyczny EXE z dowolnego
++  sklepu przejdzie, nieznany build jest odrzucany. Inny build wymaga osobnej
++  integracji i testów; sama nazwa sklepu ani numer wersji nie dowodzą zgodności.
++- Windows PowerShell 5.1 wymaga BOM w skrypcie UTF-8 z polskimi komunikatami;
++  bez BOM wystąpiły błędy parsera. File.Replace ze ścieżką kopii podmiany
++  przeszedł test, wariant z $null zawiódł w użytym środowisku.
++- Rozpakowany ZIP RC2 przetestowano na pełnej kopii EXE pod Windows PowerShell
++  5.1, również w ścieżce ze spacją i ą: install, repeat i uninstall z poprawnymi
++  hashami. Na małym przykładzie nieznany EXE i uszkodzona delta zostały odrzucone.
++- Na prośbę użytkownika RC2 zainstalowano w rzeczywistym katalogu; hash wyniku
++  zgodny z integracją, kopia źródła zachowana. Uruchomienia gry i renderu
++  polskich znaków nadal NIE POTWIERDZONO. Linux RC2 nie został zbudowany.

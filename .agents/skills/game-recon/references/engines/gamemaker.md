@@ -15,3 +15,12 @@ słownictwa (krótkie IT/FR/ES mylą się). Import: in-place gdy nie dłuższy; 
 nowa sekcja PE + aktualizacja wskaźników. Font łaciński bywa pełny (Coldstyle miał
 komplet PL) — potwierdzaj dokładnym parserem glyph table (count@desc+44, tablica
 @desc+48), bo heurystyka zaniża liczbę glifów. Pełny przypadek: `cases/deaths-gambit.md`.
+
+## Wydania YYC i aktualizacje
+
+W przypadku Death's Gambit Windows EXE zawiera tekst i wskaźniki zależne od
+buildu. Delta dobrana po pełnym SHA-256 działa dla potwierdzonego źródła;
+odmienny EXE wymaga osobnej integracji i testu. Nie zakładaj zgodności po nazwie
+sklepu ani odporności na przyszłe aktualizacje. PowerShell 5.1 wymaga BOM dla
+skryptu UTF-8 z polskimi komunikatami. Test instalatora na kopii i poprawny hash
+wyniku nie potwierdzają działania ani renderu w uruchomionej grze.
