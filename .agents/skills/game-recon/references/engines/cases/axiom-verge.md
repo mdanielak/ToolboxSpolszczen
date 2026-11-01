@@ -125,3 +125,11 @@ prawa wydawcy) - uzytkownik moze zmienic na public. Commit/push tylko na wyrazne
 - RC4 install/uninstall i upgrade sprawdzono na kopii Windows, potem rzeczywista instalacja.
 - Review 871 segmentów znalazło jeszcze siedem błędów; PL==EN wymaga ręcznej oceny.
 - Źródła: tools/font_spritefont_probe.py, font_pl_slot_patch.cs, av_replace_resource.cs.
+
+
+## RC6 — belka `Ź` znikała w runtime, 2026-11-01
+
+- Użytkownik zauważył brak dolnej belki w `Ź` („WYJDŹ Z GRY”), mimo że atlas XNB zawierał piksel, a `Z` renderowało się poprawnie.
+- Samo poprawienie kąta akcentu nie zmieniło objawu. Minimalna poprawka, którą użytkownik potwierdził w prawdziwej grze, wydłuża rect glifu `Ź` w `Polish8XNA.xnb` z 10 do 11 px. Dodatkowy wiersz atlasu jest przezroczysty; tekstura, crop i kerning pozostają bez zmian.
+- Mechanizm zaniku piksela w rendererze nie został ustalony. Traktuj padding jako sprawdzoną poprawkę empiryczną dla tego runtime, nie jako ogólną regułę FNA/XNA.
+- Generator i dowód: `tools/font8_z_lastrow.py`, `docs/FONT.md`; użytkownik zaakceptował wynik po teście runtime. Wydanie: RC6.
