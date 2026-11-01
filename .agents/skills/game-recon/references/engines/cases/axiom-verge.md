@@ -100,3 +100,28 @@ prawa wydawcy) - uzytkownik moze zmienic na public. Commit/push tylko na wyrazne
 - THFont/bitmap font przez code-page (CP437) - polskie znaki wymagaja zmiany encodingu
   (CP1250, jesli jest w I18N.West.dll) + glifow w atlasie, nie tylko tekstu.
 - Repack zasobu .NET: trzymaj payload <= slot i dopelnij, by nie przeliczac naglowkow PE.
+
+## Aktualizacja RC4–RC5, Windows, 2026-11-01
+
+- THFont ma stałe komórki 8×8/6×6; pełny korpus i oddzielony akcent nie mieszczą się w komórce.
+- Ściśnięcie korpusu wielkich liter zostało odrzucone przez użytkownika.
+- Sam redirect do LucidaConsole daje nierówne odstępy (advance ASCII 4–11 px w 8).
+- Przygotowano SpriteFont XNB z bitmapami ASCII gry, pełnymi PL i stałym advance 8/6.
+- Akcenty wychodzą ponad korpus przez ujemny crop Y; trzeba sprawdzić interlinię w runtime.
+- Własne pola fontów i gałęzie slotu Italian=PL dodano przez dnlib 4.5 / .NET 10.
+- Gettery z argumentem sprawdzają argument i aktualny język; lista języków nadal używa CJK.
+- Zapisane XNB ponownie odczytano; mapy, metryki i nietknięte glify porównano.
+- Podglądy 8×8 i 6×6 v3 zaakceptowano; RC4 zainstalowano przez PowerShell.
+- Screen gracza potwierdził działanie mapy; pełne przejście i clipping dialogów NIEPOTWIERDZONE.
+- Oryginalne i/l w Font6x6 są identyczne i bez kropki. RC4 zachowało ich piksele.
+- RC5 dodaje przerwę pod kropką i: zmiana jednego piksela alfy, metryki bez zmian.
+- e/ę muszą mieć identyczny korpus na tej samej linii; ogonek wychodzi poniżej.
+- ZIP lokalizacji może przekroczyć dotychczasowy rozmiar zasobu nawet o 19 B.
+- Wówczas zastąp EmbeddedResource przez dnlib; nie rozszerzaj go bez przeliczenia PE/CLR.
+- Przebudowa zmienia offsety IL: stare patche o stałych offsetach przestają pasować.
+- Porównaj po zapisie dziewięć XML z ZIP oraz pozostałe zasoby i ścieżki non-PL.
+- Instalator kopiujący zachowany; sześć jawnych plików, backup i uninstall.
+- Windows ZIP validation wymaga Path.as_posix(), bo wpisy ZIP używają /.
+- RC4 install/uninstall i upgrade sprawdzono na kopii Windows, potem rzeczywista instalacja.
+- Review 871 segmentów znalazło jeszcze siedem błędów; PL==EN wymaga ręcznej oceny.
+- Źródła: tools/font_spritefont_probe.py, font_pl_slot_patch.cs, av_replace_resource.cs.
