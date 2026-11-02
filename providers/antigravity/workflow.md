@@ -2,11 +2,12 @@
 
 ## Orchestrator, subagenci i modele
 
-Główna sesja (**Orchestrator**): prowadzi rekonesans, inicjalizację projektu, ekstrakcję, glosariusz, integrację, budowę pluginu/instalatora i wydanie paczki.
+Główna sesja (**Orchestrator**, **Gemini 3.8 Flash**): prowadzi rekonesans, inicjalizację projektu, ekstrakcję, glosariusz, integrację, budowę pluginu/instalatora i wydanie paczki. Gemini 4 Argon (`Model: "pro"`) pracuje tylko jako `fonts` oraz na żądanie jako `expert` — nie jest modelem głównej sesji.
 Specyfikacja ról znajduje się w `.agents/subagents.json`. Przed pierwszym wywołaniem danej roli zarejestruj ją przez `define_subagent` (z `EnableWriteTools: true`, `EnableSubagentTools: false`, `EnableMCPTools: false`), a następnie wywołaj przez `invoke_subagent` z `Workspace: "inherit"`:
 
 - `translator` (`Model: "flash"` — Gemini 3.8 Flash): sekwencyjny przekład EN→PL całego zleconego zakresu w **jednej ciągłej sesji**. Zachowaj zwrócone `conversationId`; kolejne zakresy lub dogrywki w tej samej rundzie przekazuj przez `send_message(Recipient=conversationId, ...)` zamiast tworzyć nowego subagenta.
-- `fonts` (`Model: "inherit"` — Gemini 4 Argon Medium): diagnostyka i naprawa polskich glifów (`ąćęłńóśźż`), metryk, atlasów TMP/SDF i ładowania fontów w runtime.
+- `fonts` (`Model: "pro"` — Gemini 4 Argon): diagnostyka i naprawa polskich glifów (`ąćęłńóśźż`), metryk, atlasów TMP/SDF i ładowania fontów w runtime.
+- `expert` (`Model: "pro"` — Gemini 4 Argon, **tylko na żądanie**): wezwij, gdy na Flashu utkniesz — nieznany format binarny lub archiwum, crash gry po integracji, plugin C#/Harmony/BepInEx, który nie działa po dwóch próbach, sprzeczne dowody. Przekaż jasny opis blokady, dowody i dozwolone pliki; po wyniku wróć do pracy na Flashu i zamknij subagenta. Rutynowych etapów (ekstrakcja, glosariusz, pakowanie) nie przekazuj.
 - `reviewer` (`Model: "flash"` — Gemini 3.8 Flash): końcowy przegląd EN↔PL całego zakresu po ukończeniu tłumaczenia; zapisuje wyłącznie propozycje w `docs/review-fixNN.json` i raport w `docs/REVIEW.md`.
 - `helper` (`Model: "flash"` — Gemini 3.8 Flash): małe, jednoznaczne poprawki (np. nałożenie rozstrzygniętych decyzji z `REVIEW.md`) oraz operacje Git (`commit`/`push`) wyraźnie zlecone przez użytkownika.
 - Wbudowany `research` (`Model: "flash"` — Gemini 3.8 Flash, read-only sandbox): opcjonalne delegowanie ciężkiego rekonesansu (np. statyczna analiza wielu dekompilowanych klas C#/IL, przeszukiwanie dużych drzew zasobów), aby nie zaśmiecać okna kontekstowego orchestratora. Nie wykonuje zapisów.
@@ -14,9 +15,9 @@ Specyfikacja ról znajduje się w `.agents/subagents.json`. Przed pierwszym wywo
 
 ## Sekwencyjność i brak równoległych zapisów
 
-W danej chwili może działać **maksymalnie jeden subagent zapisujący** (`translator`, `fonts`, `reviewer` lub `helper`), a orchestrator nie modyfikuje plików równolegle z aktywnym subagentem.
+W danej chwili może działać **maksymalnie jeden subagent zapisujący** (`translator`, `fonts`, `expert`, `reviewer` lub `helper`), a orchestrator nie modyfikuje plików równolegle z aktywnym subagentem.
 Po wywołaniu `invoke_subagent` lub `send_message` **zakończ turę (nie wywołuj kolejnych narzędzi)** — system Antigravity obudzi Cię reaktywnie, gdy subagent odeśle wynik. Nigdy nie używaj pętli odpytujących (`manage_subagents(Action="list")` w pętli ani `sleep`).
-Po zakończeniu etapu `fonts`, `reviewer` lub `helper` zamknij subagenta przez `manage_subagents(Action="kill", ConversationIds=[...])`. Sesję `translator` zamknij dopiero po zakończeniu całego etapu tłumaczenia.
+Po zakończeniu etapu `fonts`, `expert`, `reviewer` lub `helper` zamknij subagenta przez `manage_subagents(Action="kill", ConversationIds=[...])`. Sesję `translator` zamknij dopiero po zakończeniu całego etapu tłumaczenia.
 
 Przekazuj subagentowi wyłącznie: ścieżkę repozytorium, cel zadania, dozwolone pliki, zakres ID, ścieżki dokumentów (`ANALIZA.md`, `translation/glossary.md`), udzielone zgody i kryterium ukończenia. Nie wklejaj pełnej historii rozmowy ani całych plików tekstowych. Po utracie sesji odtwórz kontekst z dokumentów i sprawdzonych ID, nie tłumacz ponownie gotowych fragmentów.
 

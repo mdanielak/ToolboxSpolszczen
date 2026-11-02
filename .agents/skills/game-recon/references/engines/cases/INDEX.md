@@ -28,7 +28,7 @@ Ta sama seria lub autor → zacznij od glosariusza (`../../../../glossary/refere
 | `lil-guardsman.md` | Lil' Guardsman | Hilltop Studios | Unity 2021.3, Mono, Addressables | Yarn `_stringTable` | TMP | — | — |
 | `metal-slug-tactics.md` | Metal Slug Tactics | Leikir Studio / Dotemu / seria Metal Slug | Unity 2022.3, Mono, Addressables | JSON/Ink | TMP SDF | — | gra ✔ |
 | `monster-sanctuary.md` | Monster Sanctuary | Moi Rai Games / Team17 | Unity 2018.4, Mono | MonoBehaviour `WorldData.LocaData` | 2D Toolkit (tk2d) bitmapa | `monster-sanctuary.md` | w toku |
-| `monster-train.md` | Monster Train | Shiny Shoe / seria Monster Train (cz. 1) | Unity 2019.4, Mono, Addressables | I2 Localization + Ink | TMP SDF statyczny | `monster-train.md` | w toku |
+| `monster-train.md` | Monster Train | Shiny Shoe / seria Monster Train (cz. 1) | Unity 2019.4, Mono, Addressables | I2 Localization + Ink | MT Rail Display PL + Caveat TMP | `monster-train.md` | 0.1.0-rc2 |
 | `monster-train-2.md` | Monster Train 2 | Shiny Shoe / seria Monster Train (cz. 2) | Unity 2022.3, Mono, Addressables | I2 Localization + Ink | TMP SDF dynamiczny (atlasy inline) | `monster-train-2.md` | RC2, start gry ✔ |
 | `party-hard.md` | Party Hard | Pinokl Games / tinyBuild / seria Party Hard | Unity 5.4, Mono (Linux) | XML/TextAsset | BMFont + TMP | — | RC4 |
 | `pokemon-bd-udpre.md` | Pokémon Brilliant Diamond (uDPRE) | ILCA / The Pokémon Company; port uDPR | Unity 2019.4, IL2CPP (z narzędziami projektu) | MSBT przez CLI `uDPRE.exe json` | TMP SDF + dynamiczny fallback z OTF (CFF) | `pokemon-bd-udpre.md` | 0.9.3-rc3, znaki PL w grze ✔ |
@@ -44,4 +44,5 @@ Ta sama seria lub autor → zacznij od glosariusza (`../../../../glossary/refere
 | `gra-flash-1.md` | Gra Flash (SWF) #1 | — | Flash AS2 (AVM1), SWF | rekordy AS2 + DefineEditText (FFDec) | fonty osadzone w SWF | — | RC1 |
 | `gra-renpy-1.md` | Gra Ren'Py #1 | — | Ren'Py 8.3.7 | `tl/*.rpyc` w RPA (dopisanie do archiwum) | TTF (pełne PL) | — | ukończone |
 | `gra-renpy-2.md` | Gra Ren'Py #2 | — | Ren'Py 8.3.7 | luźne `tl/*.rpy` nad RPA, korekta MT | TTF | — | 1.0-rc1 |
+| `gra-renpy-3.md` | Gra Ren'Py #3 | — | Ren'Py 8.3.7 | przekład od zera z AST + filtr UI + mod startowy | Rajdhani (pełne PL) | — | 0.1.0-rc1 |
 | `gra-unity-webgl-1.md` | Gra Unity WebGL #1 | — | Unity 2020.2 WebGL, IL2CPP | UnityWebData1.0, MonoBehaviour bez typetree | TMP SDF + legacy dynamiczne | — | zintegrowane |

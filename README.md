@@ -132,8 +132,9 @@ Toolbox uczy się z każdej ukończonej gry (`$spolszcz-lekcje` lub automatyczni
 
 | Rola | Konfiguracja Antigravity | Zapis | Przeznaczenie |
 |---|---|---|---|
-| **Orchestrator** | Sesja główna (**Gemini 4 Argon Medium**) | Tak | Rekonesans, ekstrakcja, integracja, kompilacja C#/BepInEx, budowa paczki |
-| **`fonts`** | `Model: "inherit"` (**Gemini 4 Argon Medium**) | Tak | Polskie znaki, metryki, atlasy TMP/SDF i ładowanie w runtime |
+| **Orchestrator** | Sesja główna (**Gemini 3.8 Flash**) | Tak | Rekonesans, ekstrakcja, integracja, kompilacja C#/BepInEx, budowa paczki |
+| **`fonts`** | `Model: "pro"` (**Gemini 4 Argon**) | Tak | Polskie znaki, metryki, atlasy TMP/SDF i ładowanie w runtime |
+| **`expert`** | `Model: "pro"` (**Gemini 4 Argon**, tylko na żądanie) | Tak | Trudne przypadki, w których orchestrator utknął: format, crash, plugin |
 | **`translator`** | `Model: "flash"` (**Gemini 3.8 Flash**, ciągłe `conversationId`) | Tak | Sekwencyjny przekład EN→PL całego zakresu w jednej sesji |
 | **`reviewer`** | `Model: "flash"` (**Gemini 3.8 Flash**) | Tak | Końcowy przegląd EN↔PL (`docs/REVIEW.md`) |
 | **`helper`** | `Model: "flash"` (**Gemini 3.8 Flash**) | Tak | Małe poprawki z zatwierdzonego review oraz `commit`/`push` na polecenie |
@@ -158,7 +159,7 @@ Toolbox uczy się z każdej ukończonej gry (`$spolszcz-lekcje` lub automatyczni
   - **Unity → portable ZIP BepInEx** (agent sam analizuje grę, programuje plugin C#, kompiluje DLL i dopiero pakuje ZIP).
   - **Inne silniki → prosty instalator kopiujący** ([szablon](.agents/skills/package/templates/copy-installer/README.md)): sam znajduje grę (Steam, GOG, Epic), robi kopię oryginałów, pokazuje postęp i log; przy innej wersji gry pyta [T/n] i ostrzega. Delta tylko wyjątkowo, przy bardzo dużych plikach.
 - **CZYTAJ_MNIE dla gracza:** dwa krótkie szablony bez żargonu — `templates/CZYTAJ_MNIE.txt` (instalator) i `templates/CZYTAJ_MNIE-bepinex.txt` (nakładka BepInEx) w skillu `package`.
-- **Nagłówki PL (`game-header-pl`):** przed pakowaniem przygotowuje w `package/` header oryginalny i kwadratowy `_header_PL.jpeg` z polską flagą (w Antigravity może użyć `image-generator` lub lokalnego skryptu Pillow `create_header.py`).
+- **Nagłówki PL (`game-header-pl`):** kwadratowy `_header_PL.jpeg` jak oficjalny key art — scena rozszerzona do 1:1 w stylu gry narzędziem obrazów AI (w Antigravity `image-generator`), a mała flaga Polski (biały u góry) nakładana skryptem `create_header.py` tuż obok tytułu. Bez AI: wersja z rozmytym tłem z tej samej grafiki.
 - **Przegląd tłumaczenia (`spolszcz-review`):** najpierw zapisuje w `docs/REVIEW.md` tabele propozycji z oceną **zalecana** / **do decyzji**, niczego nie zmieniając. Po Twojej decyzji nakłada przyjęte poprawki i buduje nową paczkę RC.
 - **Migracja do BepInEx (`spolszcz-migruj-bepinex`):** odzyskuje dane PL ze sprawdzonego projektu lub patchy delta w odizolowanym katalogu, programuje hooki i fonty w runtime, testuje równoważność i wydaje nowy ZIP obok dotychczasowego instalatora delta.
 

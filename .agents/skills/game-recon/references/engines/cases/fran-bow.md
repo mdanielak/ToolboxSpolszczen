@@ -72,3 +72,14 @@ Stan: próbka zaakceptowana w grze (zrzuty), font działa w runtime; pełny prze
   (dynamiczny z assetów gry).
 - Test przyjęcia: świeża instalacja z ZIP → `loaded entries: 9375`,
   `PL fallback registered in 5 list(s)`, patch zamienia postawione linie EN na PL.
+
+
+## Podmiana tekstur UI i grafiki narracyjnej (TextureSupport)
+- **Problem:** Niektóre elementy tekstowe (przyciski menu, nagłówki rozdziałów, listy fabularne jak spr_gracelettext_eng) są rastrowymi sprajtami 2D, nie komponentami Text/TMP.
+- **Rozwiązanie runtime BepInEx:** Hook w SpriteRenderer / Image z ładowaniem binarnych tekstur PNG/DDS z 	extures.bin w locie (rozpoznawanie po nazwie oryginalnego Sprite'a i podmiana .sprite / .overrideSprite).
+- **Efekt:** Pełne spolszczenie bez dotykania archiwów assetów Unity (.assets / bundles).
+
+## Weryfikacja kontekstowa i twin-lines w Adventure Creator
+- **Pułapka AC:** Ten sam dialog może występować w bazie SpeechManager pod 2–3 różnymi ID dla odmiennych warunków sceny (tzw. twin-lines). Modyfikacja pojedynczego ID powoduje niespójności w grze.
+- **Rozwiązanie:** Skanowanie i patchowanie z uwzględnieniem metadanych mówcy (owner) i sceny z 
+esources.assets, a także automatyczne łączenie i audyt wszystkich linii-bliźniaków.

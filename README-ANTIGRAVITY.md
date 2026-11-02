@@ -49,8 +49,9 @@ oraz wywołuje przez `invoke_subagent` z `Workspace: "inherit"`:
 
 | Rola | Model (`invoke_subagent`) | Zapis | Przeznaczenie |
 |---|---|---|---|
-| **Orchestrator** (główna sesja) | Gemini 4 Argon (Medium) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
-| **`fonts`** | `inherit` (Gemini 4 Argon Medium) | Tak | Polskie glify (`ąćęłńóśźż`), metryki, atlasy TMP/SDF i ładowanie runtime |
+| **Orchestrator** (główna sesja) | **Gemini 3.8 Flash** (wybierz przy starcie `agy`) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
+| **`fonts`** | `pro` (Gemini 4 Argon) | Tak | Polskie glify (`ąćęłńóśźż`), metryki, atlasy TMP/SDF i ładowanie runtime |
+| **`expert`** | `pro` (Gemini 4 Argon), **tylko na żądanie** | Tak | Trudne blokady: nieznany format/archiwum, crash gry, plugin C#/BepInEx po nieudanych próbach |
 | **`translator`** | `flash` (Gemini 3.8 Flash) | Tak | Sekwencyjny przekład EN→PL w **jednej ciągłej sesji (`conversationId` + `send_message`)** |
 | **`reviewer`** | `flash` (Gemini 3.8 Flash) | Tak | Końcowy przegląd EN↔PL całego zakresu; zapisuje wyłącznie `docs/REVIEW.md` i `docs/review-fixNN.json` |
 | **`helper`** | `flash` (Gemini 3.8 Flash) | Tak | Małe, jednoznaczne poprawki z zatwierdzonego `REVIEW.md` oraz `commit`/`push` na wyraźne polecenie |

@@ -8,7 +8,8 @@ Zasady procesu i subagentów: `.agents/workflow.md` — czytaj
 tylko przy pracy nad spolszczeniem, nie przy zwykłym utrzymaniu toolboxa.
 
 Role subagentów w Antigravity (`.agents/subagents.json`):
-- Orchestrator (główna sesja: Gemini 4 Argon Medium) i `fonts` (`inherit` — Argon Medium),
+- Orchestrator (główna sesja: **Gemini 3.8 Flash**); Gemini 4 Argon (`pro`) tylko jako `fonts`
+  i na żądanie jako `expert` (trudne przypadki: format, crash, plugin),
 - `translator` (`flash` — Gemini 3.8 Flash, jedna ciągła sesja `conversationId`),
 - `reviewer` (`flash` — Gemini 3.8 Flash), `helper` (`flash` — małe poprawki i Git na polecenie),
 - wbudowany `research` (`flash` — read-only sandbox do ciężkiego rekonesansu), `image-generator` (header PL).

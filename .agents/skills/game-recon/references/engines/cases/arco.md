@@ -40,7 +40,11 @@ Sprawdzone pułapki:
   (`%APPDATA%\arco\save\global.sav`, `locale_id`) i ze Steama, więc świeży start bez
   zapisu jest potrzebny do sprawdzenia `DEFAULT_LOCALE`.
 - „Nowa gra” nadpisuje `alpha_save/1-auto.sav` — testy tylko na kopii zapisu.
+- Pułapki audytu kontekstu i płci (LLM):
+  - Postacie drugoplanowe bez wykładników płci w EN (np. *„like I said”*, *„I won!”*, *„I'd rather not”*) modele domyślnie tłumaczą w rodzaju męskim, ignorując płeć mówcy z kodu (np. Chio, Aabroo, Tozi, Tuxán Citizen 2, Łowczyni).
+  - W scenach dialogowych rodzeństwa/towarzyszy (np. Afur i Chio) pytania w 2. osobie (*„Didn't you sleep?”*, *„Have you gone mad?!”*) wymagają formy właściwej dla adresata (*„Nie spałaś?”*, *„Oszalałaś?!”*).
+  - Błędne metadane silnika: w `dialogue_config.lua` Kaax miał omyłkowo `gender = "She"`, lecz w narracji i dialogach jest jednoznacznie siostrzeńcem (*nephew* / *Lord Two Skies* / *He*). Zawsze weryfikuj faktyczny kontekst sceny przed zmianą rodzaju.
 
-Runtime POTWIERDZONE (2026-11-01): tytuł PL, Opcje PL z „Język → Polski (Polish)”,
+Runtime POTWIERDZONE (2026-11-02): tytuł PL, Opcje PL z „Język → Polski (Polish)”,
 karta lokacji „Obozowisko / Karawana pielgrzymia Iyo”, dymki PL („Dawno temu żył sobie
-chłopiec.”). Stan: 9 893/9 893 jednostek, 358 285 znaków, 4 pliki `.pl.srt`.
+chłopiec.”). Stan: 9 893/9 893 jednostek, 358 285 znaków, 4 pliki `.pl.srt`, 251 nałożonych poprawek (Runda 1 + Runda 2). Wydanie: wersja 1.1 (`Arco_PL_1.1.zip`).

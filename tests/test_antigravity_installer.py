@@ -167,7 +167,8 @@ class AntigravityConfigurationTests(unittest.TestCase):
         self.assertIn('image-generator', cfg['builtin_subagents'])
         expected_models = {
             'translator': 'flash',
-            'fonts': 'inherit',
+            'fonts': 'pro',
+            'expert': 'pro',
             'reviewer': 'flash',
             'helper': 'flash',
         }

@@ -22,37 +22,62 @@ bepinex = load('bepinex_builder', ROOT / '.agents/skills/package/templates/bepin
 
 
 class PolishHeaderTests(unittest.TestCase):
-    def test_landscape_preserves_title_and_flag_and_square(self):
+    @staticmethod
+    def assert_flag(test, out, box):
+        x0, y0, x1, y1 = box
+        cx = (x0 + x1) // 2
+        top = out.getpixel((cx, y0 + (y1 - y0) // 4))
+        bottom = out.getpixel((cx, y1 - (y1 - y0) // 4))
+        test.assertTrue(all(c > 220 for c in top), top)  # biały u góry
+        test.assertGreater(bottom[0], 180)  # czerwony na dole
+        test.assertLess(bottom[1], 80)
+
+    def test_fallback_blur_keeps_original_and_flag_after_title(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             img = Image.new('RGB', (800, 400), (45, 105, 155))
-            draw = ImageDraw.Draw(img)
-            draw.rectangle((240, 140, 570, 250), fill='yellow')
+            ImageDraw.Draw(img).rectangle((100, 250, 400, 330), fill='yellow')  # „tytuł”
             img.save(root / 'original.png')
-            src, pl, source_size, pl_size = header.create(root / 'original.png', 'Żółw Łąka', root / 'package')
+            # Oryginał trafia na środek kwadratu 800×800 (przesunięcie y = 200).
+            src, pl, source_size, pl_size, box = header.create(
+                root / 'original.png', 'Żółw Łąka', root / 'package', flag_after_title='100,450,400,530')
             self.assertEqual(src.name, 'ZolwLaka_header.jpeg')
             self.assertEqual(source_size, (800, 400))
             self.assertEqual(pl_size, (800, 800))
             with Image.open(pl) as out:
-                self.assertEqual(out.size, (800, 800))
                 self.assertEqual(out.format, 'JPEG')
-                self.assertEqual(out.getpixel((400, 400)), (255, 255, 0))  # original logo
-                self.assertGreater(out.getpixel((720, 85))[0], 220)  # white stripe
-                self.assertGreater(out.getpixel((720, 115))[0], 160)  # red stripe
-                self.assertLess(out.getpixel((720, 115))[1], 90)
+                self.assertEqual(out.getpixel((250, 490)), (255, 255, 0))  # tytuł nienaruszony
+                self.assertGreater(box[0], 400)  # flaga za tytułem
+                self.assertLess(abs((box[1] + box[3]) / 2 - 490), 3)  # na środku wysokości tytułu
+                self.assert_flag(self, out, box)
+            with Image.open(src) as orig:
+                self.assertEqual(orig.size, (800, 400))
             with self.assertRaises(ValueError):
                 header.create(root / 'original.png', 'Żółw Łąka', root / 'package')
 
-    def test_almost_square_not_covered_by_flag(self):
+    def test_square_ai_source_gets_flag_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            img = Image.new('RGB', (600, 585), (210, 30, 40))
-            img.save(root / 'original.png')
-            _src, pl, _w, (side, _) = header.create(root / 'original.png', 'Almost Square', root)
+            Image.new('RGB', (900, 900), (30, 160, 90)).save(root / 'ai.png')
+            Image.new('RGB', (616, 353), (10, 10, 10)).save(root / 'orig.png')
+            src, pl, source_size, pl_size, box = header.create(
+                root / 'ai.png', 'Gra', root, square=True, original=root / 'orig.png', flag_at='600,300,60')
+            self.assertEqual(source_size, (616, 353))
+            self.assertEqual(pl_size, (900, 900))
+            self.assertEqual(box, (600, 300, 696, 360))
             with Image.open(pl) as out:
-                self.assertEqual(out.size, (side, side))
-                self.assertGreater(side, 600)
-                self.assertLessEqual(max(abs(a-b) for a,b in zip(out.getpixel((side//2, side//2)), (210, 30, 40))), 3)
+                self.assertLessEqual(max(abs(a - b) for a, b in zip(out.getpixel((100, 800)), (30, 160, 90))), 3)
+                self.assert_flag(self, out, box)
+
+    def test_square_mode_rejects_non_square_and_flag_outside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            Image.new('RGB', (800, 400)).save(root / 'wide.png')
+            with self.assertRaises(ValueError):
+                header.create(root / 'wide.png', 'Gra', root, square=True)
+            Image.new('RGB', (500, 500)).save(root / 'sq.png')
+            with self.assertRaises(ValueError):
+                header.create(root / 'sq.png', 'Gra', root, square=True, flag_at='480,10,50')
 
 
 class PortableOverlayTests(unittest.TestCase):
