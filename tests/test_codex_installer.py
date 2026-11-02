@@ -41,7 +41,7 @@ class CodexInstallerTests(unittest.TestCase):
         result = self.install()
         self.assertEqual(result['changed'], 0)
         self.assertEqual(first, snapshot(self.game))
-        self.assertEqual((self.game / installer.POINTER).read_text().strip(), str(ROOT))
+        self.assertEqual((self.game / installer.POINTER).read_text(encoding='utf-8').strip(), str(ROOT))
         self.assertFalse((self.game / '.opencode').exists())
         for role in ('translator', 'fonts', 'reviewer', 'helper'):
             self.assertTrue((self.game / f'.codex/agents/{role}.toml').is_file())
@@ -58,7 +58,7 @@ class CodexInstallerTests(unittest.TestCase):
         self.install()
         self.install(update=True)
         self.assertTrue(agents.read_text(encoding='utf-8').startswith('Moje instrukcje\n'))
-        self.assertEqual(agents.read_text().count(installer.START), 1)
+        self.assertEqual(agents.read_text(encoding='utf-8').count(installer.START), 1)
         self.assertEqual(legacy.read_bytes(), b'legacy')
 
     def test_update_backs_up_tools_but_preserves_engine_notes_and_custom_skills(self):
@@ -76,6 +76,57 @@ class CodexInstallerTests(unittest.TestCase):
         self.assertEqual(note.read_bytes(), b'local experience')
         self.assertEqual(custom.read_bytes(), b'custom')
         self.assertEqual(self.install(update=True)['changed'], 0)
+
+    def fake_source(self):
+        source = self.base / 'toolbox-kopia'
+        shutil.copytree(ROOT / '.agents/skills', source / '.agents/skills',
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        shutil.copytree(ROOT / '.codex', source / '.codex',
+                        ignore=shutil.ignore_patterns('toolbox-*', 'TOOLBOXSPOLSZCZEN.txt'))
+        (source / 'providers/codex').mkdir(parents=True)
+        shutil.copy2(ROOT / 'providers/codex/AGENTS.md', source / 'providers/codex/AGENTS.md')
+        return source
+
+    def test_engine_note_untouched_since_install_is_updated(self):
+        source = self.fake_source()
+        rel = '.agents/skills/game-recon/references/engines/unity.md'
+        self.install(source=source)
+        manifest = json.loads((self.game / installer.MANIFEST).read_text(encoding='utf-8'))
+        self.assertIn(rel, manifest['engine_hashes'])
+        (source / rel).write_bytes((source / rel).read_bytes() + b'\nNowa lekcja z innej gry.\n')
+        result = self.install(source=source, update=True)
+        self.assertEqual((self.game / rel).read_bytes(), (source / rel).read_bytes())
+        self.assertNotIn(rel.replace('/', os.sep), result['preserved'])
+
+    def test_engine_note_with_local_lesson_is_preserved_after_hash_install(self):
+        source = self.fake_source()
+        rel = '.agents/skills/game-recon/references/engines/unity.md'
+        self.install(source=source)
+        (self.game / rel).write_bytes((self.game / rel).read_bytes() + b'\nLokalna lekcja.\n')
+        (source / rel).write_bytes((source / rel).read_bytes() + b'\nNowa lekcja z innej gry.\n')
+        self.install(source=source, update=True)
+        self.assertTrue((self.game / rel).read_bytes().endswith(b'Lokalna lekcja.\n'))
+        # Kolejna aktualizacja nadal chroni lokalną wersję.
+        self.install(source=source, update=True)
+        self.assertTrue((self.game / rel).read_bytes().endswith(b'Lokalna lekcja.\n'))
+
+    def test_old_manifest_without_hashes_updates_only_older_versions(self):
+        self.install()
+        manifest_path = self.game / installer.MANIFEST
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        del manifest['engine_hashes']
+        manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
+        engines = '.agents/skills/game-recon/references/engines/'
+        older = self.game / (engines + 'unity.md')
+        lines = (ROOT / (engines + 'unity.md')).read_bytes().splitlines(keepends=True)
+        half = b''.join(lines[:len(lines) // 2]).replace(b'\r\n', b'\n')
+        older.write_bytes(half.replace(b'\n', b'\r\n'))  # starsza wersja, inne końce linii
+        local = self.game / (engines + 'godot.md')
+        local.write_bytes((ROOT / (engines + 'godot.md')).read_bytes() + b'\nLokalna lekcja.\n')
+        result = self.install(update=True)
+        self.assertEqual(older.read_bytes(), (ROOT / (engines + 'unity.md')).read_bytes())
+        self.assertEqual((result['backup'] / older.relative_to(self.game)).read_bytes(), half.replace(b'\n', b'\r\n'))
+        self.assertTrue(local.read_bytes().endswith(b'Lokalna lekcja.\n'))
 
     def test_default_preserves_changed_local_skill(self):
         self.install()
@@ -110,7 +161,7 @@ class CodexInstallerTests(unittest.TestCase):
             self.install(update=True)
         self.assertEqual(before, snapshot(self.game))
         result = self.install(update=True, change_source=True)
-        self.assertEqual((result['backup'] / installer.POINTER).read_text(), 'X:/old-toolbox\n')
+        self.assertEqual((result['backup'] / installer.POINTER).read_text(encoding='utf-8'), 'X:/old-toolbox\n')
 
     def test_nested_source_or_destination_refused(self):
         with self.assertRaisesRegex(ValueError, 'oddzielnymi'):
@@ -180,7 +231,7 @@ class CodexInstallerTests(unittest.TestCase):
 
 class CodexConfigurationTests(unittest.TestCase):
     def test_models_efforts_and_single_worker_limit(self):
-        config = tomllib.loads((ROOT / '.codex/config.toml').read_text())
+        config = tomllib.loads((ROOT / '.codex/config.toml').read_text(encoding='utf-8'))
         self.assertEqual((config['model'], config['model_reasoning_effort']), ('gpt-6-sol', 'medium'))
         self.assertEqual(config['agents']['max_concurrent_threads_per_session'], 1)
         expected = {'translator': ('gpt-6-sol', 'medium'), 'fonts': ('gpt-6-sol', 'high'),

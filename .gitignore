@@ -1,9 +1,6 @@
 __pycache__/
 /.venv/
 *.py[cod]
-/.opencode/TOOLBOXSPOLSZCZEN.txt
-/.opencode/PROJEKTSPOLSZCZENAI.txt
-/.opencode/toolbox-backup-*/
 /.codex/TOOLBOXSPOLSZCZEN.txt
 /.codex/toolbox-manifest.json
 /.codex/toolbox-backup-*/

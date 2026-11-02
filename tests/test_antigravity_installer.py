@@ -210,7 +210,6 @@ class AntigravityConfigurationTests(unittest.TestCase):
                 (ROOT / f'providers/codex/agents/{role}.toml').read_text(encoding='utf-8'),
                 (ROOT / f'.codex/agents/{role}.toml').read_text(encoding='utf-8'),
             )
-        self.assertTrue((ROOT / 'providers/opencode/README.md').is_file())
 
 
 if __name__ == '__main__':

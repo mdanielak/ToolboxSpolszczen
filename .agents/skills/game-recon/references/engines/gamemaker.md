@@ -24,3 +24,8 @@ odmienny EXE wymaga osobnej integracji i testu. Nie zakładaj zgodności po nazw
 sklepu ani odporności na przyszłe aktualizacje. PowerShell 5.1 wymaga BOM dla
 skryptu UTF-8 z polskimi komunikatami. Test instalatora na kopii i poprawny hash
 wyniku nie potwierdzają działania ani renderu w uruchomionej grze.
+
+## Przypadki (indeks: `cases/INDEX.md`)
+- `cases/crypt-custodian.md` — YYC; test kanarka aktywnego INI; fonty bitmapowe przez UMT.
+- `cases/islets.md` — VM; wielojęzyczny INI; nowy chunk w data.win → crash, rekord in-place działa.
+- `cases/keep-driving.md` — YYC; Lyre 2.2.1 z binarnym NSV.

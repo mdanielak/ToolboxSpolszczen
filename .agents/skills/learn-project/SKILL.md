@@ -18,4 +18,15 @@ Centralna wiedza: <toolbox>/.agents/skills/game-recon/references/engines/. Przec
 
 Celuj w około 30–50 linijek nowej lekcji: gra/build/platforma, silnik, tekst, eksport/import i komendy, narzędzia/wersje, font i sposób jego ładowania, nieudane próby/przyczyny, sprawdzona poprawka, ograniczenia. Nie skracaj istniejących przypadków kosztem dowodów lub warunków testu. Nie zapisuj pełnego tłumaczenia, binarek, logów, sekretów i historii sesji. Brak testu runtime oznacz jako NIEPOTWIERDZONE. Potwierdzenie użytkownika jest dowodem w zakresie, który faktycznie sprawdził; zaznacz jego źródło. Akceptacja próbki atlasu nie oznacza testu w grze.
 
+Zawsze też:
+1. **Indeks** — dodaj lub zaktualizuj wiersz w `cases/INDEX.md` (studio/seria, silnik, tekst, fonty, glosariusz, wynik).
+2. **Glosariusz** — skopiuj `translation/glossary.md` projektu do `<toolbox>/.agents/skills/glossary/references/<slug>.md`:
+   nagłówek (gra, wersja, data) i tabela EN | PL | Uwagi, bez tekstów gry.
+3. **Link** — notes silnika musi wskazywać nowy przypadek (`cases/<slug>.md`).
+4. Lokalne `docs/ENGINE-CASE.md` projektu przenieś do centralnego przypadku.
+
+**Gra bez tytułu** (tytuł ma nie trafić do toolboxa, np. na prośbę użytkownika):
+plik `cases/gra-<silnik>-N.md`, w INDEX „Gra <silnik> #N”, bez tytułu, studia, postaci,
+ścieżek, AppID, cytatów i glosariusza — tylko silnik, metody, narzędzia, fonty, pakowanie, pułapki.
+
 Ogólne sprawdzone rozwiązanie dopisz do notesu silnika, z zachowaniem warunków wersji/platformy. Nie zastępuj wiedzy wcześniejszych gier ani nie uogólniaj pojedynczego przypadku bez ograniczeń. Jeśli są sprzeczne wyniki, opisz warunki obu. Nie nadpisuj równoległych zmian innej sesji; przed zapisem ponownie przeczytaj docelową notatkę. Zapis wykonuje wyłącznie orchestrator, bez automatycznego commita w repo toolboxa. Na koniec pokaż krótko lokalizację notatki i 2–3 najważniejsze lekcje. Przy `$spolszcz-lekcje` zakończ po zapisie; nie uruchamiaj tłumaczenia. To jednorazowe podsumowanie doświadczeń, nie dziennik partii.

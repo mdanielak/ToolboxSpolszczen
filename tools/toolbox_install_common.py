@@ -1,0 +1,230 @@
+"""Wspolny rdzen instalatorow toolboxa (Codex, Antigravity). Python 3.11+, stdlib.
+
+Kazdy instalator opisuje roznice w obiekcie Profile; tu jest cala logika:
+kontrola sciezek, wskaznik zrodla, manifest, ochrona lokalnych plikow,
+backup przed zapisem i zapis atomowy.
+"""
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+from typing import Callable
+import uuid
+
+START = '<!-- ToolboxSpolszczen: begin -->'
+END = '<!-- ToolboxSpolszczen: end -->'
+ENGINE = '.agents/skills/game-recon/references/engines/'
+SKILLS = Path('.agents/skills')
+AGENTS_MD = Path('AGENTS.md')
+
+
+@dataclass(frozen=True)
+class Profile:
+    label: str                 # dopisek po "Gotowe", np. ' (Gemini Antigravity)'
+    manifest: Path
+    pointer: Path
+    backup_root: Path          # katalog projektu na toolbox-backup-*
+    protected: Path            # obcej wersji nie nadpisujemy bez manifestu
+    agents_source: Path        # wzgledem toolboxa; zapasowo glowny AGENTS.md
+    project_dirs: tuple        # katalogi sprawdzane przed zapisem
+    extra_files: Callable      # source -> {sciezka_w_projekcie: bajty}
+    finish_hint: str
+    manifest_extra: dict = field(default_factory=dict)
+
+
+def check_path(path):
+    """Reject links/junctions anywhere in an existing path, including ancestors."""
+    for entry in (*reversed(path.parents), path):
+        try:
+            info = entry.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+            raise ValueError(f'Dowiazanie/junction: {entry}')
+        if entry != path and not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f'Rodzic nie jest katalogiem: {entry}')
+        if entry == path and not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+            raise ValueError(f'Nieobslugiwany plik: {entry}')
+
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    check_path(path)
+    handle, temporary = tempfile.mkstemp(prefix=path.name + '.toolbox-', dir=path.parent)
+    try:
+        with os.fdopen(handle, 'wb') as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def tree_files(base, target):
+    """Pliki z drzewa base (bez __pycache__/.pyc) mapowane pod target."""
+    check_path(base)
+    if not base.is_dir():
+        raise ValueError(f'Brak sekcji: {base}')
+    files = {}
+    for path in sorted(base.rglob('*')):
+        check_path(path)
+        if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
+            files[target / path.relative_to(base)] = path.read_bytes()
+    return files
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _lines(data):
+    return data.decode('utf-8', 'replace').replace('\r\n', '\n').split('\n')
+
+
+def engine_note_untouched(current, new, installed_hash):
+    """Czy kopię notatki w projekcie wolno zaktualizować bez utraty lokalnych lekcji.
+
+    Manifest z sumą: plik niezmieniony od instalacji. Stary manifest bez sumy:
+    każda linia kopii występuje w nowej wersji (to tylko starsza wersja).
+    """
+    if installed_hash:
+        return digest(current) == installed_hash
+    new_lines = set(_lines(new))
+    return all(line in new_lines for line in _lines(current))
+
+
+def agent_document(existing, instruction):
+    block = f'{START}\n{instruction.strip()}\n{END}\n'
+    if START not in existing and END not in existing:
+        return existing.rstrip() + ('\n\n' if existing.strip() else '') + block
+    if existing.count(START) != 1 or existing.count(END) != 1:
+        raise ValueError('Niejednoznaczne znaczniki toolboxa w AGENTS.md')
+    first, last = existing.index(START), existing.index(END)
+    if first > last:
+        raise ValueError('Odwrocone znaczniki toolboxa w AGENTS.md')
+    return existing[:first] + block.rstrip('\n') + existing[last + len(END):]
+
+
+def install(profile, project, *, source, update=False, change_source=False, write=None):
+    write = write or write_atomic
+    project = Path(os.path.abspath(project))
+    source = Path(os.path.abspath(source))
+    check_path(project)
+    check_path(source)
+    if not project.is_dir():
+        raise ValueError(f'Projekt musi istniec: {project}')
+    if project == source or source.is_relative_to(project) or project.is_relative_to(source):
+        raise ValueError('Projekt i toolbox musza byc oddzielnymi drzewami')
+    for name in profile.project_dirs:
+        check_path(project / name)
+    for special in (profile.manifest, profile.pointer, profile.protected, AGENTS_MD):
+        check_path(project / special)
+    old_manifest = None
+    if (project / profile.manifest).exists():
+        old_manifest = json.loads((project / profile.manifest).read_text(encoding='utf-8'))
+        if not isinstance(old_manifest, dict) or old_manifest.get('format') != 1:
+            raise ValueError('Nieznany format manifestu toolboxa')
+    if (project / profile.pointer).exists():
+        previous = (project / profile.pointer).read_text(encoding='utf-8').strip()
+        if previous != str(source) and not (update and change_source):
+            raise ValueError(f'Inne zrodlo: {previous}; nowe: {source}. '
+                             'Uzyj --aktualizuj --zmien-zrodlo po sprawdzeniu sciezek.')
+    payload = tree_files(source / SKILLS, SKILLS)
+    payload.update(profile.extra_files(source))
+    agents = project / AGENTS_MD
+    if agents.exists() and not agents.is_file():
+        raise ValueError(f'Konflikt plik/katalog: {agents}')
+    agents_src = source / profile.agents_source
+    if not agents_src.is_file():
+        agents_src = source / AGENTS_MD
+    check_path(agents_src)
+    instruction = agents_src.read_text(encoding='utf-8')
+    existing_agents = agents.read_text(encoding='utf-8') if agents.exists() else ''
+    payload[AGENTS_MD] = agent_document(existing_agents, instruction).encode('utf-8')
+    payload[profile.pointer] = (str(source) + '\n').encode('utf-8')
+    changes, skipped, preserved = {}, [], []
+    installed = (old_manifest or {}).get('engine_hashes', {})
+    engine_hashes = {}
+    for relative, data in payload.items():
+        destination = project / relative
+        check_path(destination)
+        key = relative.as_posix()
+        is_engine = key.startswith(ENGINE)
+        if is_engine:
+            engine_hashes[key] = digest(data)
+        if destination.exists():
+            if not destination.is_file():
+                raise ValueError(f'Konflikt plik/katalog: {destination}')
+            current = destination.read_bytes()
+            if current == data:
+                skipped.append(str(relative))
+                continue
+            # Notatki silników mogą mieć lokalne lekcje: zachowaj je, chyba że
+            # plik jest dokładnie tym, co zainstalowaliśmy (albo tylko starszą wersją).
+            if is_engine and not engine_note_untouched(current, data, installed.get(key)):
+                preserved.append(str(relative))
+                if key in installed:
+                    engine_hashes[key] = installed[key]
+                else:
+                    del engine_hashes[key]
+                continue
+            if relative == profile.protected and old_manifest is None:
+                raise ValueError(f'Zastano wlasny {profile.protected.as_posix()}. Scal ustawienia '
+                                 'recznie z toolboxem; instalator nie nadpisuje obcej konfiguracji.')
+            if relative not in (AGENTS_MD, profile.pointer) and not update:
+                preserved.append(str(relative))
+                if is_engine:
+                    engine_hashes[key] = installed.get(key, digest(current))
+                continue
+        changes[relative] = data
+    receipt = {'format': 1, **profile.manifest_extra, 'source': str(source),
+               'files': sorted(path.as_posix() for path in payload), 'preserved': preserved,
+               'engine_hashes': dict(sorted(engine_hashes.items()))}
+    manifest_data = (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+    manifest_path = project / profile.manifest
+    if not manifest_path.exists() or manifest_path.read_bytes() != manifest_data:
+        changes[profile.manifest] = manifest_data
+    # Wszystkie kontrole koncza sie przed backupem i zapisem.
+    backup = None
+    for relative in changes:
+        destination = project / relative
+        if destination.exists():
+            if backup is None:
+                stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
+                backup = project / profile.backup_root / f'toolbox-backup-{stamp}-{uuid.uuid4().hex[:8]}'
+            saved = backup / relative
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            with saved.open('xb') as out:
+                out.write(destination.read_bytes())
+    for relative, data in changes.items():
+        write(project / relative, data)
+    print(f'Gotowe{profile.label}: {project}\nZrodlo: {source}\nZmieniono: {len(changes)}; '
+          f'bez zmian: {len(skipped)}; zachowano lokalne: {len(preserved)}')
+    if backup:
+        print(f'Backup: {backup}')
+    if preserved:
+        print('Zachowane lokalne pliki: ' + ', '.join(preserved))
+    print(profile.finish_hint)
+    return {'changed': len(changes), 'backup': backup, 'preserved': preserved}
+
+
+def main(description, install_fn):
+    import argparse
+    import sys
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument('--projekt', required=True, type=Path)
+    parser.add_argument('--aktualizuj', action='store_true')
+    parser.add_argument('--zmien-zrodlo', action='store_true', help='Jawnie zaakceptuj nowa sciezke toolboxa')
+    args = parser.parse_args()
+    try:
+        install_fn(args.projekt, update=args.aktualizuj, change_source=args.zmien_zrodlo)
+    except (OSError, ValueError) as error:
+        print(f'Blad: {error}', file=sys.stderr)
+        return 1
+    return 0

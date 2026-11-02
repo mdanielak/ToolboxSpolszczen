@@ -10,3 +10,30 @@
 - Statyczne `strings -a Dott`: nazwy 5 języków, `DOTTSE_FORCE_ENGLISH`, klucze UI i nazwy zasobów. Nazwy języków są kandydatami tekstu poza tabelami; nie patchowano EXE w ciemno. `ClassicLoc.bin`, `root.scumm.xml`, `maniac/*.lfl`, hints i zasoby UI — niewyczerpany zakres; nie deklarować pełnego spolszczenia.
 - Stan projektu: `Day of the Tentacle Remastered_PolishTranslation` w katalogu gry, `ANALIZA.md`, `docs/EKSTRAKCJA.md`, `docs/FONT.md`; bez paczki lub zatwierdzonej próbki. Python 3.12 stdlib do parserów; wspólny venv: Pillow 12.3.0, fontTools 4.66.1, UnityPy 1.25.4 (import sprawdzony, w tym etapie niepotrzebne).
 - Bariera: dla pełnej diakrytyki potrzebne potwierdzenie kodowania w `LocalizationImpl`, atlasu + metryk i bezpiecznego importu do LPAK. Nie zastępować bariery tłumaczeniem tysięcy rekordów, jeśli nie ma działającej ścieżki próbkowej.
+
+## Aktualizacja 2026-10-18 … 28 — od rozpoznania do RC3 (Linux + Windows/GOG)
+Źródło: lokalne `docs/ENGINE-CASE.md`, `POSTEP.md` projektu. Runtime: częściowo — instalacje testowe
+w grze wykonane (Linux 0.2.0/0.2.1/0.2.2-rc1), pełna ocena NIEPOTWIERDZONA.
+
+### Format i integracja
+- `tenta.cle` = Double Fine LPAK/KAPL (2869 rekordów po 20 B). Integracja: **dopisanie zmienionych
+  zasobów na końcu + podmiana rekordów katalogu** (`tools/lpak.py`); reszta archiwum nietknięta.
+- `.info` ma wskaźniki względne do pola wskaźnika; Latin-1 tylko do bezstratnego transportu bajtów.
+- Tekst: UI 807 + speech 5721; ClassicLoc (tryb klasyczny) 6169 fragmentów / 5194 rekordy — zachować
+  segmenty komend. Eksport TSV czytać parserem CSV (pola z nowymi liniami).
+- Credits `.credits.xml` są binarne i wymagają **dwóch kodowań**: pole +4 remaster (UTF-8 w slotach
+  Latin-1), +12 Classic (surowe bajty). `hints/objects.table.csv` też binarne, bez tekstu.
+- Minimalny patch 18 B kopii `Dott` wybiera ClassicLoc dla English — tylko dla tego buildu.
+- Patch SCRP wymagał przeliczenia rozmiarów, LOFF i wskaźników (660 odwołań, cele skoków).
+
+### Fonty i grafika
+- Osobne mapy PL dla remastera (`.info` v4) i Classic (CHAR C0–D1) — jedna mapa nie pasuje do obu.
+- 21 par fontów remastera + 7 CHAR Classic, 18/18 PL; grubość akcentów skalować z krojem/rozmiarem.
+- `FindFont` skaluje lub nie zależnie od flagi — lista żądań fontów nie dowodzi pokrycia UI;
+  credits 1080p potrzebują dodatkowych rozmiarów niż dialog.
+- Tekstury **MXT5 to nie DXT5:** kanały Co, Cg, opacity, Y — traktowanie jak alpha psuje kolor;
+  sprawdzaj wszystkie mipmapy po zapisie. 145 napisów menu graficznego zintegrowanych.
+
+### Wydania
+- Linux: delty stałych zakresów (gzip) — `Dott` 18 B + rekordy LPAK i dopisane zasoby.
+- 0.2.2-rc2-gog: osobny ZIP dla Windows/GOG; 0.2.2-rc3-full: pełna paczka (47 MB).

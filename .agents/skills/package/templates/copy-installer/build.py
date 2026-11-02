@@ -2,7 +2,8 @@
 """Budowa paczki kopiującej pliki. Python jest potrzebny tylko autorowi.
 
 python3 build.py --config config.json --payload work/integrated \
-    --readme CZYTAJ_MNIE.txt --output package/dist/Gra_PL_RC1
+    --readme CZYTAJ_MNIE.txt --output package/dist/Gra_PL_RC1 \
+    [--originals sciezka/do/czystej/gry]   # wymagane, gdy config ma version_check
 """
 import argparse
 from datetime import datetime
@@ -17,6 +18,7 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
+MAX_VERSION_CHECK = 3
 
 
 def relative(value):
@@ -51,21 +53,28 @@ def ps(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def build(config, payload, readme, output, log=print):
+def build(config, payload, readme, output, originals=None, log=print):
     log(f'Odczyt konfiguracji: {config}')
     cfg = json.loads(config.read_text(encoding='utf-8'))
     if not isinstance(cfg, dict):
         raise ValueError('Konfiguracja musi być obiektem JSON')
-    for key in ('title', 'slug', 'version', 'app_id', 'files', 'markers', 'process_names'):
+    for key in ('title', 'slug', 'version', 'files', 'markers'):
         if key not in cfg:
             raise ValueError(f'Brak pola {key}')
-    for key in ('title', 'slug', 'version', 'app_id'):
+    for key in ('title', 'slug', 'version'):
         if not isinstance(cfg[key], str) or not cfg[key] or any(ord(c) < 32 for c in cfg[key]):
             raise ValueError(f'Nieprawidłowe {key}')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', cfg['slug']):
         raise ValueError('slug: małe litery ASCII, cyfry i myślniki; nie zmieniaj go między wersjami')
-    if not re.fullmatch(r'[0-9]+', cfg['app_id']):
-        raise ValueError('app_id musi być potwierdzonym numerem Steam')
+    for key in ('app_id', 'process_names'):
+        if key in cfg:
+            log(f'Pole {key} jest ignorowane przez nowy instalator.')
+    checks = cfg.get('version_check', [])
+    if not isinstance(checks, list) or len(checks) > MAX_VERSION_CHECK:
+        raise ValueError(f'version_check: lista maks. {MAX_VERSION_CHECK} kluczowych plików gry')
+    checks = [relative(p) for p in checks]
+    if len({p.casefold() for p in checks}) != len(checks):
+        raise ValueError('version_check: duplikat')
     for key in ('files', 'markers'):
         if not isinstance(cfg[key], list) or not cfg[key]:
             raise ValueError(f'{key}: wymagana niepusta lista')
@@ -79,9 +88,6 @@ def build(config, payload, readme, output, log=print):
     names = cfg['files']
     if any(a.casefold().startswith(b.casefold() + '/') for a in names for b in names if a != b):
         raise ValueError('Kolizja pliku i katalogu w files')
-    if not isinstance(cfg['process_names'], list) or any(
-            not isinstance(n, str) or not re.fullmatch(r'[\w .-]+', n) for n in cfg['process_names']):
-        raise ValueError('process_names: nazwy procesów bez ścieżek; [] wyłącza wykrywanie')
     output = output.absolute()
     archive = output.with_name(output.name + '.zip')
     if output.exists() or output.is_symlink() or archive.exists() or archive.is_symlink():
@@ -91,9 +97,15 @@ def build(config, payload, readme, output, log=print):
     if not instructions.strip() or '{{' in instructions or '@@' in instructions:
         raise ValueError('Uzupełnij CZYTAJ_MNIE przed budową')
     # Wyłącznie jawne files; pozostałe wyniki integracji nie trafiają do ZIP.
-    log('Kontrola plików paczki; bez listy dozwolonych SHA/buildów gry.')
     sources = [(name, safe_source(payload, name)) for name in names]
-    hashes = {name: sha(src) for name, src in sources}
+    expected = []
+    if checks:
+        if originals is None:
+            raise ValueError('version_check wymaga --originals (folder czystej, oryginalnej gry)')
+        originals = originals.resolve(strict=True)
+        for name in checks:
+            log(f'SHA-256 oryginału do sprawdzenia wersji: {name}')
+            expected.append(sha(safe_source(originals, name)))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.copy-build-', dir=output.parent) as temp:
         root = Path(temp) / output.name
@@ -103,20 +115,14 @@ def build(config, payload, readme, output, log=print):
             dest = root / 'GameFiles' / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dest)
-            if sha(dest) != hashes[name]:
-                raise ValueError(f'Wejście zmieniło się podczas kopiowania: {name}')
             log(f'[{index}/{len(sources)}] Spakowano: {name}')
         log('Przygotowuję instalatory Windows i Linux (bez Pythona u gracza).')
-        shell_cfg = '\n'.join(f'{k.upper()}={shlex.quote(cfg[k])}' for k in ('title', 'slug', 'version', 'app_id'))
-        shell_cfg += '\nFILES=(' + ' '.join(map(shlex.quote, names)) + ')'
-        shell_cfg += '\nHASHES=(' + ' '.join(hashes[n] for n in names) + ')'
-        for k in ('markers', 'process_names'):
-            shell_cfg += '\n' + k.upper() + '=(' + ' '.join(map(shlex.quote, cfg[k])) + ')'
-        ps_cfg = '\n'.join(f'${k} = {ps(cfg[k])}' for k in ('title', 'slug', 'version', 'app_id'))
-        ps_cfg += '\n$files = @(' + ', '.join(map(ps, names)) + ')'
-        ps_cfg += '\n$hashes = @(' + ', '.join(ps(hashes[n]) for n in names) + ')'
-        for k in ('markers', 'process_names'):
-            ps_cfg += '\n$' + k + ' = @(' + ', '.join(map(ps, cfg[k])) + ')'
+        lists = {'files': names, 'markers': cfg['markers'], 'check_files': checks, 'check_hashes': expected}
+        shell_cfg = '\n'.join(f'{k.upper()}={shlex.quote(cfg[k])}' for k in ('title', 'slug', 'version'))
+        ps_cfg = '\n'.join(f'${k} = {ps(cfg[k])}' for k in ('title', 'slug', 'version'))
+        for k, values in lists.items():
+            shell_cfg += '\n' + k.upper() + '=(' + ' '.join(map(shlex.quote, values)) + ')'
+            ps_cfg += '\n$' + k + ' = @(' + ', '.join(map(ps, values)) + ')'
         for name, encoding, data in [('instaluj.sh', 'utf-8', shell_cfg), ('instaluj.ps1', 'utf-8-sig', ps_cfg)]:
             text = (HERE / (name + '.in')).read_text(encoding='utf-8').replace('@@CONFIG@@', data)
             (root / name).write_text(text, encoding=encoding, newline='\n')
@@ -150,7 +156,7 @@ def build(config, payload, readme, output, log=print):
     log(f'ZIP: {archive}')
 
 
-def run_build(config, payload, readme, output):
+def run_build(config, payload, readme, output, originals=None):
     """Osobny log każdej próby, poza ZIP; również dla błędów wejścia."""
     output = output.absolute()
     try:
@@ -167,7 +173,7 @@ def run_build(config, payload, readme, output):
 
         log(f'Log budowy: {name}')
         try:
-            build(config, payload, readme, output, log=log)
+            build(config, payload, readme, output, originals, log=log)
         except (ValueError, OSError, zipfile.BadZipFile) as error:
             log(f'BŁĄD budowy: {error}')
             log(f'Log budowy: {name}')
@@ -185,6 +191,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ('config', 'payload', 'readme', 'output'):
         parser.add_argument('--' + flag, required=True, type=Path)
+    parser.add_argument('--originals', type=Path, help='Czyste oryginały gry do policzenia version_check')
     try:
         parser.exit(run_build(**vars(parser.parse_args())))
     except (ValueError, OSError) as error:

@@ -209,3 +209,15 @@ nie naprawia Noto poprzedzającego PixelOperator. Potwierdzony test trzech rund
 Pixel→Noto→Pixel i osobny bundle czterech źródeł PL opisano w
 [cases/roots-of-pacha.md](cases/roots-of-pacha.md). Nie uogólniać tej kolejności
 na natywne TMP ani inne gry bez sprawdzenia ich loadera.
+
+## Przypadki (indeks: `cases/INDEX.md`)
+- `cases/ale-abbey.md` — IL2CPP + BepInEx 6; TSV z mieszanymi końcami linii; cykl inicjalizacji TMP w pluginie.
+- `cases/blue-prince.md` — IL2CPP + XUnity.AutoTranslator; statyczne TMP SDF przebudowane z natywnego TTF.
+- `cases/fallen-aces.md` — Mono; teksty w zewnętrznych TXT + `ldstr`; poprawka 5 TMP w `data.unity3d`.
+- `cases/fran-bow.md` — Mono + Harmony na `TMP_Text`; fallback TMP z dynamicznego `Font` w runtime.
+- `cases/monster-sanctuary.md` — Mono; własna baza LocaData w MonoBehaviour; fonty 2D Toolkit.
+- `cases/monster-train.md` — I2 Localization + Ink (cz. 1 serii); TMP statyczne.
+- `cases/monster-train-2.md` — I2 Localization + Ink (cz. 2); crash FontEngine przy strumieniowanych atlasach.
+- `cases/pokemon-bd-udpre.md` — IL2CPP z narzędziami projektu (CLI eksport/import MSBT); fallback TMP z OTF.
+- `cases/the-seance-of-blake-manor.md` — Mono + BepInEx 5; Dialogue System; pułapki XUnity.
+- `cases/gra-unity-webgl-1.md` — WebGL / UnityWebData1.0; MonoBehaviour bez typetree; TMP + fonty legacy.

@@ -10,7 +10,9 @@ Sprawdź ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ w używanych fontach oraz atlasac
 ## Zanim poprawisz font
 
 Źródło i fallback ustal według `.agents/workflow.md` (lub `.codex/workflow.md`), sekcja „Środowisko”.
-Przeczytaj tylko powiązane lekcje renderera. Przy niedostępnym źródle zgłoś to
+Przeczytaj tylko powiązane lekcje renderera: w `../game-recon/references/engines/cases/INDEX.md`
+wybierz przypadki z tym samym rendererem w kolumnie „Fonty” (np. TMP statyczny/dynamiczny,
+BMFont, bitmapa w atlasie, dynamiczny TTF), maks. 3. Przy niedostępnym źródle zgłoś to
 i użyj lokalnych notesów. Ustal rzeczywisty komponent renderujący i zasób runtime;
 nie zgaduj z samego TTF ani nazwy kroju. Uwzględnij niezależne kopie fontu w scenach i bundle.
 

@@ -1,10 +1,9 @@
-# ToolboxSpolszczen — Szybki Start (Gemini Antigravity, Codex CLI, OpenCode)
+# ToolboxSpolszczen — Szybki Start (Gemini Antigravity, Codex CLI)
 
 Centralny zestaw narzędzi, skilli i bazy wiedzy do tworzenia spolszczeń gier (EN→PL).
-Wszystkie 3 środowiska korzystają ze wspólnej bazy skilli i wiedzy o silnikach w `.agents/skills/`, a ich konfiguracje są uporządkowane w katalogu `providers/`:
+Oba środowiska korzystają ze wspólnej bazy skilli i wiedzy o silnikach w `.agents/skills/`, a ich konfiguracje są uporządkowane w katalogu `providers/`:
 - **[`providers/antigravity/`](providers/antigravity/README.md)** — **Gemini Antigravity (`agy` CLI / IDE)** → [pełna instrukcja](README-ANTIGRAVITY.md)
 - **[`providers/codex/`](providers/codex/README.md)** — **Codex CLI (`codex`)** → [pełna instrukcja](README-CODEX.md)
-- **[`providers/opencode/`](providers/opencode/README.md)** — **OpenCode (`opencode`)** (oraz osobny branch `opencode`)
 
 > **Wymagania:** Zainstalowany **Python 3.11+** na komputerze autora (do uruchomienia instalatora i skryptów pomocniczych). Gracz instalujący gotowe spolszczenie **nie potrzebuje Pythona**.
 
@@ -46,22 +45,6 @@ sh ./INSTALUJ-TOOLBOX-CODEX.sh --projekt "/sciezka/do/gry"
 
 ---
 
-### Wariant C: OpenCode (`opencode`)
-
-**Windows (PowerShell):**
-```powershell
-Set-Location -LiteralPath "I:\ai\ToolboxSpolszczen"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX.ps1 --projekt "K:\SteamLibrary\steamapps\common\Nazwa Gry"
-```
-
-**Linux / Steam Deck:**
-```sh
-cd "/sciezka/do/ToolboxSpolszczen"
-sh ./INSTALUJ-TOOLBOX.sh --projekt "/sciezka/do/gry"
-```
-
----
-
 ## KROK 2: Wejdź do folderu gry i uruchom agenta
 
 Przejdź w terminalu do folderu gry, do którego przed chwilą zainstalowałeś toolbox, i uruchom wybrany program:
@@ -69,13 +52,13 @@ Przejdź w terminalu do folderu gry, do którego przed chwilą zainstalowałeś 
 **Windows (PowerShell):**
 ```powershell
 Set-Location -LiteralPath "K:\SteamLibrary\steamapps\common\Nazwa Gry"
-agy        # (lub: codex / opencode)
+agy        # (lub: codex)
 ```
 
 **Linux / Steam Deck:**
 ```sh
 cd "/sciezka/do/gry"
-agy        # (lub: codex / opencode)
+agy        # (lub: codex)
 ```
 
 - **Jak wznowić ostatnią rozmowę w `agy` po zamknięciu terminala?**
@@ -89,16 +72,16 @@ agy        # (lub: codex / opencode)
 
 ## KROK 3: Co wpisać w czacie agenta?
 
-Po uruchomieniu `agy` lub `codex` w katalogu gry wpisz jedną z poniższych komend (w **OpenCode** zamiast znaku `$` użyj ukośnika `/`, np. `/spolszcz`):
+Po uruchomieniu `agy` lub `codex` w katalogu gry wpisz jedną z poniższych komend:
 
-| Co chcesz zrobić? | Co wpisać w `agy` / `codex` | Co wpisać w `opencode` |
-|---|---|---|
-| **Zacząć nowe spolszczenie od zera** (rekonesans → fonty → próbka → tłumaczenie → review → paczka ZIP) | `$spolszcz` | `/spolszcz` |
-| **Kontynuować przerwane spolszczenie** (wczytuje postęp z plików na dysku bez powtarzania gotowych partii) | `$spolszcz-kontynuuj` | `/spolszcz-kontynuuj` |
-| **Zrobić końcowy przegląd jakości (`docs/REVIEW.md`)** lub nałożyć wybrane poprawki | `$spolszcz-review` | `/spolszcz-review` |
-| **Przepisać stare spolszczenie Unity (delta) na przenośny plugin BepInEx** | `$spolszcz-migruj-bepinex` | `/spolszcz-migruj-bepinex` |
-| **Wygenerować tylko grafiki nagłówkowe `_header_PL.jpeg` z polską flagą** | `$spolszcz-header-jpg` | `/spolszcz-header-jpg` |
-| **Zapisać lekcje z ukończonej gry do centralnego `ToolboxSpolszczen`** | `$spolszcz-lekcje` | `/spolszcz-lekcje` |
+| Co chcesz zrobić? | Co wpisać w `agy` / `codex` |
+|---|---|
+| **Zacząć nowe spolszczenie od zera** (rekonesans → fonty → próbka → tłumaczenie → review → paczka ZIP) | `$spolszcz` |
+| **Kontynuować przerwane spolszczenie** (wczytuje postęp z plików na dysku bez powtarzania gotowych partii) | `$spolszcz-kontynuuj` |
+| **Zrobić końcowy przegląd jakości (`docs/REVIEW.md`)** lub nałożyć wybrane poprawki | `$spolszcz-review` |
+| **Przepisać stare spolszczenie Unity (delta) na przenośny plugin BepInEx** | `$spolszcz-migruj-bepinex` |
+| **Wygenerować tylko grafiki nagłówkowe `_header_PL.jpeg` z polską flagą** | `$spolszcz-header-jpg` |
+| **Zapisać lekcje z ukończonej gry do centralnego `ToolboxSpolszczen`** | `$spolszcz-lekcje` |
 
 ---
 
@@ -118,12 +101,28 @@ Set-Location -LiteralPath "I:\ai\ToolboxSpolszczen"
 powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX-CODEX.ps1 --projekt "K:\SteamLibrary\steamapps\common\Nazwa Gry" --aktualizuj
 ```
 
-**Dla OpenCode (`opencode`):**
-```powershell
-Set-Location -LiteralPath "I:\ai\ToolboxSpolszczen"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX.ps1 --projekt "K:\SteamLibrary\steamapps\common\Nazwa Gry" --aktualizuj
-```
-*(Jeśli przeniosłeś `ToolboxSpolszczen` na inny dysk/ścieżkę, w instalatorze AGY/Codex dopisz dodatkowo `--zmien-zrodlo`).*
+*(Jeśli przeniosłeś `ToolboxSpolszczen` na inny dysk/ścieżkę, dopisz dodatkowo `--zmien-zrodlo`).*
+
+Notatki o silnikach i przypadkach gier w projekcie są aktualizowane, jeśli nikt ich lokalnie nie zmieniał
+(instalator zapamiętuje w manifeście, co zainstalował); lokalne dopiski agenta zostają nietknięte.
+Instalator nie usuwa plików, które zniknęły ze źródła.
+
+---
+
+## Lekcje z poprzednich gier
+
+Toolbox uczy się z każdej ukończonej gry (`$spolszcz-lekcje` lub automatycznie na końcu `$spolszcz`):
+
+- **`.agents/skills/game-recon/references/engines/cases/INDEX.md`** — jedna tabela wszystkich gier:
+  studio/seria, silnik, system tekstu, renderer fontów, glosariusz, wynik. Na starcie nowej gry agent
+  dopasowuje po niej maks. 3 przypadki (ten sam silnik, podobny tekst lub fonty, ta sama seria) i zapisuje
+  w `ANALIZA.md`, z czego skorzystał.
+- **`cases/<gra>.md`** — opis metody, narzędzi, fontów i pułapek danej gry; notesy silników (`unity.md`,
+  `gamemaker.md`, `renpy.md`, `unreal.md`, `generic.md`…) linkują wszystkie przypadki.
+- **`.agents/skills/glossary/references/<gra>.md`** — glosariusze gier. Przy sequelu lub grze z tego samego
+  uniwersum skill `glossary` startuje od glosariusza poprzedniej części.
+- Gry, których tytuł nie ma trafić do toolboxa, zapisywane są jako `gra-<silnik>-N.md` („Gra Ren'Py #1”) —
+  tylko silnik, metody, narzędzia i fonty.
 
 ---
 
@@ -143,7 +142,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX.ps1 --pro
 ### Codex CLI (`codex`)
 
 | Rola | Model | Reasoning |
-|---|---|---|
+|---|---|
 | Orchestrator | `gpt-6-sol` | medium |
 | Tłumacz (`translator`) | `gpt-6-sol` | medium |
 | Fonty (`fonts`) | `gpt-6-sol` | high |
@@ -157,7 +156,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\INSTALUJ-TOOLBOX.ps1 --pro
 ### Zasady wydań, migracji i review
 - **Preferowany format wydania:**
   - **Unity → portable ZIP BepInEx** (agent sam analizuje grę, programuje plugin C#, kompiluje DLL i dopiero pakuje ZIP).
-  - **Inne silniki → instalator delta** (agent sam programuje generator i instalator dostosowany do zasobów gry). Przy technicznej niezgodności stosuj uzasadniony fallback na [instalator kopiujący](.agents/skills/package/templates/copy-installer/README.md).
+  - **Inne silniki → prosty instalator kopiujący** ([szablon](.agents/skills/package/templates/copy-installer/README.md)): sam znajduje grę (Steam, GOG, Epic), robi kopię oryginałów, pokazuje postęp i log; przy innej wersji gry pyta [T/n] i ostrzega. Delta tylko wyjątkowo, przy bardzo dużych plikach.
+- **CZYTAJ_MNIE dla gracza:** dwa krótkie szablony bez żargonu — `templates/CZYTAJ_MNIE.txt` (instalator) i `templates/CZYTAJ_MNIE-bepinex.txt` (nakładka BepInEx) w skillu `package`.
 - **Nagłówki PL (`game-header-pl`):** przed pakowaniem przygotowuje w `package/` header oryginalny i kwadratowy `_header_PL.jpeg` z polską flagą (w Antigravity może użyć `image-generator` lub lokalnego skryptu Pillow `create_header.py`).
 - **Przegląd tłumaczenia (`spolszcz-review`):** najpierw zapisuje w `docs/REVIEW.md` tabele propozycji z oceną **zalecana** / **do decyzji**, niczego nie zmieniając. Po Twojej decyzji nakłada przyjęte poprawki i buduje nową paczkę RC.
 - **Migracja do BepInEx (`spolszcz-migruj-bepinex`):** odzyskuje dane PL ze sprawdzonego projektu lub patchy delta w odizolowanym katalogu, programuje hooki i fonty w runtime, testuje równoważność i wydaje nowy ZIP obok dotychczasowego instalatora delta.

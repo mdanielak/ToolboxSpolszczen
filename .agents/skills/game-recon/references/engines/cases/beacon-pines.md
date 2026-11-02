@@ -63,3 +63,22 @@ Zakres dowodów: ten sam znany Steam/Unity/Mono, nie potwierdzenie Epic/GOG. Prz
 - Środowisko autora: projektowy `.venv/bin/python` 3.12.3, UnityPy 1.25.4, dnfile 0.18.0, dncil 1.0.2, fontTools 4.66.1; SDK 8.0.426 lokalnie w work. Roslyn z referencjami Mono, bez NuGet; SDK/.NET 8 nie jest zależnością pluginu u gracza. Komendy z repo: `.venv/bin/python -B tools/bepinex/build_full.py`, następnie `package/build_bepinex_full.py` tym interpreterem; kontrola `tools/bepinex/check_full.py --package`.
 - Korekta historycznego stanu instalacji: późniejszy zapis projektu wskazuje zgodność plików gry z RC9/v0.9.0, nie RC5. Nie ustalono czasu/wykonawcy tej instalacji i nie uzyskano z niej testu fontów. Port BepInEx nie zmieniał gry/zapisów. Normalne uruchomienie gry może utrwalać polskie opisy w save, choć plugin sam nie zapisuje plików save.
 
+## Aktualizacja 2026-11-02 — v1.0.0-agnostic (porzucenie BepInEx, model direct-copy wzorem hiszpańskiego tłumaczenia)
+
+- **Przyczyna odrzucenia BepInEx:** BepInEx 5.4.23.5 w runtime ulegał natychmiastowym awariom (`MissingMethodException`, `TypeLoadException`) z powodu agresywnego strippingu Unity Mono w tym buildzie gry (brak `Module.GetPEKind`, `IGrouping`2`, `File.ReadAllLines` itp.). Port modowy okazał się niepraktyczny. Decyzją projektu BepInEx został całkowicie zarzucony.
+- **Model direct-copy wzorem hiszpańskim:** Przyjęto sprawdzoną architekturę bezpośredniej podmiany plików gry (wzorowaną na działającym wydaniu `Beacon_Pines_Traduccion_esES_v2.2`).
+- **Instalator multiplatformowy (Windows + Linux/Steam Deck):**
+  - Automatyczne wykrywanie katalogu instalacji Steam (skanowanie bibliotek `libraryfolders.vdf`, rejestru Windows `HKCU`/`HKLM` oraz standardowych ścieżek `/home/deck/...`).
+  - Interaktywny fallback: gdy gra nie zostanie znaleziona automatycznie, instalator pyta użytkownika o podanie ścieżki (brak nagłego błędu).
+  - Całkowity brak blokowania sumami SHA (instalator „agnostic” wobec stanu wyjściowego gry).
+  - Bezpieczny backup: tworzenie katalogu `Beacon Pines_Data/KopiaZapasowa_Oryginal` przed pierwszą podmianą plików.
+  - Odinstalator `odinstaluj.bat` / `odinstaluj.sh` przywracający 1:1 oryginalne pliki z backupu.
+  - Logowanie do pliku i kolorowe podsumowania w konsoli (zielony sukces `[OK]`, czerwone błędy `[BŁĄD]`).
+- **Zweryfikowane poprawki runtime v1.0.0 w grze:**
+  1. Fonty (18/18 PL): Połączenie `ink_font` (Path ID 24642) z `Merriweather-Regular` (Dynamic/MultiAtlas) oraz dedykowany krój Neucha PL (Path ID 31844) dla dymków postaci Rollo/Jetsona i UI.
+  2. Ekran wczytywania (`level0`): Wyłączenie obiektu `ellipses` (Path ID 47, `m_IsActive = False`) i wyśrodkowanie tekstu „Wczytywanie” — usunięto problem nakładających się kropek.
+  3. Dubbing narratorki (1473 kwestie): Wstrzyknięte znaczniki `vo_override: <EN_key>` do Addressables oraz dynamiczny resolver `BookVoice.Resolve` w `Assembly-CSharp.dll`, dzięki czemu angielski dubbing narratorki odtwarza się poprawnie przy polskim tekście.
+  4. Wybór słów w Księdze: Wstrzyknięty `ChoiceMeshFix` w `Assembly-CSharp.dll` eliminujący wyjątki siatek wielomateriałowych TMP.
+- **Dystrybucja:** Paczka `BeaconPines_Spolszczenie_v1.0.0-agnostic.zip` (118.04 MB) zawiera komplet 11 podmienianych plików, skrypty instalatora/odinstalatora, licencje OFL dla Neuchy oraz dokumentację `CZYTAJ_MNIE.txt`.
+
+

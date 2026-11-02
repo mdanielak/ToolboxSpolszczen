@@ -82,7 +82,7 @@ Rozmiary są podawane w MB = 1 000 000 B, według przydzielonych bloków. Archiw
 
 Po błędzie lub przerwaniu odczytaj `result.json`. Usuwanie mogło zakończyć się częściowo; po nagłym zabiciu procesu liczniki mogą być nieaktualne. Nie ponawiaj starego planu w ciemno — sprawdź pozostałości i przygotuj nowy. Kod wyjścia: `0` sukces, `2` wykonanie z pominięciami (lub błąd argumentów CLI), `1` błąd/odmowa, `130` przerwanie klawiaturą.
 
-Testy korzystają wyłącznie ze sztucznych repozytoriów w `/tmp/opencode`, nie z projektów gier:
+Testy korzystają wyłącznie ze sztucznych repozytoriów w katalogu tymczasowym (`<tmp>/toolbox-tests`), nie z projektów gier:
 
 ```sh
 python3 -B -m unittest discover -s tests -p test_project_cleanup.py

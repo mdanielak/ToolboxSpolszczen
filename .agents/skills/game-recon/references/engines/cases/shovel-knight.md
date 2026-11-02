@@ -27,3 +27,42 @@ Praktyka i narzędzia przygotowane w ramach projektu spolszczenia.
 
 ## 4. Instalacja i dystrybucja
 - **Metoda:** Samodzielny instalator delta (`installer.py` + `payload.xz` ~194 KB). Instalator tworzy kopie `.bak`, wstrzykuje zmodyfikowane zasoby do plików PAK, aplikuje bezpieczną poprawkę silnika w `ShovelKnight.exe` (z kopią `.bak`) i umożliwia pełne odinstalowanie.
+
+## 5. Korekta po zrzutach runtime — 02.11.2026
+
+- Zakres dowodów: Steam v4.1a Windows, zrzuty użytkownika i odczyt aktywnych PAK.
+- Obecność 18/18 znaków w BMFont nie dowodzi poprawnego wyglądu.
+- Oryginalne wielkie `ĄĆĘŃÓŚŹŻ` w `pressStart_8` mają korpus 5 wierszy zamiast 7.
+- Na screenach menu wyglądają przez to jak małe litery pośród wersalików.
+- Poprawka kopiuje pełne korpusy ASCII do wolnego obszaru atlasu od y=185.
+- Zachowuje szerokość przesunięcia 8; pozostałe mapowania i stare piksele pozostają bez zmian.
+- Akcenty wymagają ujemnego yoffset, a ogonki wykraczają poniżej bazowej interlinii 8.
+- Ryzyko kolizji w ciasnym UI trzeba sprawdzić w grze; akceptacja podglądu jest dowodem tylko wyglądu offline.
+- Małe `ą/ę` w głównym foncie mają korpus identyczny z `a/e`, ale yoffset=0 zamiast 2.
+- Zmiana ich yoffset na 2 wyrównuje korpus; ogonek sięga wtedy do bottom=10.
+- Font pomocniczy `04b_03_10` ma dla tych małych liter poprawne wyrównanie.
+- Wielkie `Ź` wymaga odstępu między kreską a pełną górną belką `Z`.
+- Zatwierdzony podgląd używa height=10, yoffset=-3 i pustego wiersza pod kreską.
+- Sama ta podmiana nie naprawiła końca napisu `POTWIERDŹ` na ekranie profilu.
+- Screen RC2 po próbkowaniu 7×7 odpowiadał dokładnie małemu `ź` z aktywnego atlasu.
+- Poprawiony wielki glif był obecny w PAK, ale ekran go nie wybierał.
+- `global.pak → menus/fileSelect.mnb` wskazuje `confirm_button_a` oraz `back_button_b`.
+- Dokładny klucz to `menus:0015:confirm_button_a`, a nie podobny `menus:0016`.
+- Źródło `Potwierdź` przechodzi w tym UI na wersaliki ASCII, lecz `ź` pozostaje małe.
+- RC3 przekazuje w tym jednym kluczu `PotwierdŹ`, z jawnym U+0179.
+- Odczyt zainstalowanego STL potwierdził U+0179; runtime tego obejścia: NIEPOTWIERDZONE.
+- Nie zastępuj małego `ź` wielkim w całym atlasie: zepsułoby to zwykłe dialogi.
+- Nie stosuj masowej transliteracji do ASCII; mapuj konkretny napis i jego formatter.
+- Próby RC1–RC3 zachowano osobno; porównanie payloadów ograniczało zakres zmian.
+- ZIP sprawdzono przez instalację, ponowienie, aktualizację oraz odinstalowanie na kopii.
+- Po odinstalowaniu wszystkie cztery PAK i EXE wracały do sum oryginałów.
+- Aktualny instalator wymaga Pythona 3.8+; nie jest samowystarczalnym EXE.
+- Ważne ograniczenie: EXPECTED_HASHES jest zadeklarowane, ale instalacja nie porównuje sum wejściowych.
+- Poprzednie określenie poprawki EXE jako bezpiecznej nie stanowi dowodu zgodności innych buildów.
+- Pełne review 6342 wpisów wykryło 131 propozycji mimo 0 błędów walidatora.
+- W tym projekcie pozostały EN obejmował całe zdania oraz nazwy kart z ustalonymi odpowiednikami PL.
+- PL==EN wymaga ręcznej kwalifikacji; nie uznawaj zbiorczo wszystkich trafień za świadome wyjątki.
+- Inwentaryzacja bieżącej instalacji wykazała 430 PAK, nie historyczne 446.
+- `cards/carddata.crd` znaleziono w `card_game.pak` i `card_game_battle.pak`; odczytuj stan instalacji.
+- Źródła powtarzalnych kontroli: tools/font_patch.py, review_tools.py, verify_release.py w repo spolszczenia.
+- Środowisko kontroli przy zapisie lekcji: Python 3.14.7, Pillow 12.3.0.

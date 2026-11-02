@@ -17,8 +17,8 @@ def load(name, path):
     return mod
 
 
-header = load('pl_header', ROOT / '.opencode/skills/game-header-pl/scripts/create_header.py')
-bepinex = load('bepinex_builder', ROOT / '.opencode/skills/package/templates/bepinex-portable/build.py')
+header = load('pl_header', ROOT / '.agents/skills/game-header-pl/scripts/create_header.py')
+bepinex = load('bepinex_builder', ROOT / '.agents/skills/package/templates/bepinex-portable/build.py')
 
 
 class PolishHeaderTests(unittest.TestCase):

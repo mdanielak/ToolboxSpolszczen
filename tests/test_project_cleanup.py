@@ -1,4 +1,4 @@
-"""Wyłącznie sztuczne repozytoria w /tmp/opencode; nigdy gry użytkownika."""
+"""Wyłącznie sztuczne repozytoria w katalogu tymczasowym; nigdy gry użytkownika."""
 import importlib.util
 import json
 import os
@@ -19,8 +19,9 @@ spec.loader.exec_module(cleanup)
 @unittest.skipUnless(sys.platform.startswith("linux"), "Linux /proc i dir_fd")
 class CleanupTest(unittest.TestCase):
     def setUp(self):
-        Path('/tmp/opencode').mkdir(exist_ok=True)
-        self.temp = tempfile.TemporaryDirectory(prefix="cleanup-test-", dir="/tmp/opencode")
+        test_tmp = Path(tempfile.gettempdir()) / 'toolbox-tests'
+        test_tmp.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(prefix="cleanup-test-", dir=test_tmp)
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.root = self.repo("Gra żółć_PolishTranslation")
@@ -79,7 +80,7 @@ class CleanupTest(unittest.TestCase):
         output = self.base / "plan.json"
         output.write_text("KEEP")
         self.assertNotEqual(self.cli("--project", self.root, "--plan", output).returncode, 0)
-        self.assertEqual(output.read_text(), "KEEP")
+        self.assertEqual(output.read_text(encoding='utf-8'), "KEEP")
 
     def test_apply_preserves_verified_diagnostics_not_game_assets(self):
         result = self.apply()
@@ -107,8 +108,8 @@ class CleanupTest(unittest.TestCase):
         plan = self.plan()
         self.assertEqual([e['name'] for e in plan['entries']], [self.target.name])
         self.apply(plan)
-        self.assertEqual((self.root / 'translation/pl.txt').read_text(), 'KEEP')
-        self.assertEqual((self.root / 'package/dist/old.zip').read_text(), 'KEEP')
+        self.assertEqual((self.root / 'translation/pl.txt').read_text(encoding='utf-8'), 'KEEP')
+        self.assertEqual((self.root / 'package/dist/old.zip').read_text(encoding='utf-8'), 'KEEP')
 
     def test_excluded_project_never_scanned(self):
         with mock.patch.object(cleanup, 'project', side_effect=AssertionError('must not inspect')):
@@ -126,7 +127,7 @@ class CleanupTest(unittest.TestCase):
         p.mkdir()
         (p / 'keep').write_text('KEEP')
         self.apply()
-        self.assertEqual((p / 'keep').read_text(), 'KEEP')
+        self.assertEqual((p / 'keep').read_text(encoding='utf-8'), 'KEEP')
 
     def test_git_tracked_files_block_cleanup(self):
         subprocess.run(['git', '-C', str(self.root), 'add', '-f', 'work/package-tests-old/wynik.txt'], check=True)
@@ -170,7 +171,7 @@ class CleanupTest(unittest.TestCase):
         (self.target / 'broken').symlink_to(self.base / 'missing')
         result = self.apply()
         self.assertEqual(result['status'], 'completed')
-        self.assertEqual((outside / 'keep').read_text(), 'KEEP')
+        self.assertEqual((outside / 'keep').read_text(encoding='utf-8'), 'KEEP')
 
     def test_candidate_symlink_refused(self):
         (self.root / 'work/go-cache').symlink_to(self.base, target_is_directory=True)
@@ -260,7 +261,7 @@ class CleanupTest(unittest.TestCase):
         progress = {'removed_files': 0, 'released_blocks': 0}
         with self.assertRaises(OSError):
             cleanup.erase(entry, progress)
-        self.assertEqual(extra.read_text(), 'KEEP')
+        self.assertEqual(extra.read_text(encoding='utf-8'), 'KEEP')
 
     def test_symlink_swap_after_audit_skips(self):
         plan = self.plan()
@@ -287,7 +288,7 @@ class CleanupTest(unittest.TestCase):
                 self.apply()
         self.assertTrue(self.target.exists())
         self.assertTrue((second / 'data').exists())
-        report = json.loads(next(self.records.glob('*/result.json')).read_text())
+        report = json.loads(next(self.records.glob('*/result.json')).read_text(encoding='utf-8'))
         self.assertEqual(report['status'], 'interrupted-or-failed')
 
     def test_partial_delete_is_reported_and_not_retried(self):
@@ -298,7 +299,7 @@ class CleanupTest(unittest.TestCase):
         with mock.patch.object(cleanup, 'erase', side_effect=fail):
             with self.assertRaises(OSError):
                 self.apply()
-        report = json.loads(next(self.records.glob('*/result.json')).read_text())
+        report = json.loads(next(self.records.glob('*/result.json')).read_text(encoding='utf-8'))
         self.assertEqual(report['status'], 'interrupted-or-failed')
         self.assertEqual(report['entries'][0]['removed_files'], 1)
         self.assertTrue((self.target / 'wynik.txt').exists())

@@ -13,7 +13,7 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "WYSLIJ-NA-DECK.sh"
-ROOT = Path("/tmp/opencode")
+ROOT = Path(tempfile.gettempdir()) / 'toolbox-tests'
 REMOTE = "/home/deck/Downloads/Spolszczenia"
 
 STUB = r'''#!PYTHON
@@ -31,7 +31,7 @@ if kind == "scp":
     sys.exit(int(os.environ.get("SCP_STATUS", "0")))
 if "mktemp -d" in args[-1]:
     counter = Path(os.environ["STUB_COUNTER"])
-    n = int(counter.read_text() if counter.exists() else "0") + 1
+    n = int(counter.read_text(encoding='utf-8') if counter.exists() else "0") + 1
     counter.write_text(str(n))
     output_file = os.environ.get("SSH_CREATE_OUTPUT_FILE")
     text = os.environ.get("SSH_CREATE_OUTPUT", f"/home/deck/Downloads/Spolszczenia/upload.a{n}\n")
@@ -41,6 +41,7 @@ sys.exit(int(os.environ.get("SSH_INSTALL_STATUS", "0")))
 '''
 
 
+@unittest.skipIf(os.name == 'nt', 'WYSLIJ-NA-DECK.sh wymaga POSIX (stuby ssh/scp, PATH z ":")')
 class DeckUploadTest(unittest.TestCase):
     def setUp(self):
         ROOT.mkdir(parents=True, exist_ok=True)

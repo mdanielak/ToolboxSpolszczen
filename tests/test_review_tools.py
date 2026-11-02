@@ -1,4 +1,4 @@
-"""Testy szablonu review_tools na sztucznym projekcie w /tmp/opencode."""
+"""Testy szablonu review_tools na sztucznym projekcie w katalogu tymczasowym."""
 
 import importlib.util
 import json
@@ -12,13 +12,17 @@ import unittest
 from unittest import mock
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / '.opencode/skills/review-text/templates/review_tools.py'
+SCRIPT = Path(__file__).resolve().parents[1] / '.agents/skills/review-text/templates/review_tools.py'
 MARKER = '<!-- tabela: docs/review-fix01.json -->'
+
+
+TEST_TMP = Path(tempfile.gettempdir()) / 'toolbox-tests'
 
 
 class ReviewToolsTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir='/tmp/opencode')
+        TEST_TMP.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=TEST_TMP)
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         for directory in ('tools', 'docs', 'translation/en', 'translation/pl'):
@@ -37,7 +41,7 @@ class ReviewToolsTest(unittest.TestCase):
         path.write_text(json.dumps(data, ensure_ascii=False) + '\n', encoding='utf-8')
 
     def run_tool(self, optimized, *args):
-        env = dict(os.environ, TMPDIR='/tmp/opencode', PYTHONDONTWRITEBYTECODE='1')
+        env = dict(os.environ, TMPDIR=str(TEST_TMP), PYTHONDONTWRITEBYTECODE='1')
         return subprocess.run([sys.executable, '-B', *(['-O'] if optimized else []),
                                str(self.root / 'tools/review_tools.py'), *args],
                               capture_output=True, text=True, env=env, cwd=self.root, check=False)
@@ -268,8 +272,11 @@ class ReviewToolsTest(unittest.TestCase):
         tool = self.import_tool()
         self.set_fix('a', 'Witaj', 'Cześć')
         link = self.root / 'translation/pl/alias.json'
-        link.symlink_to(self.pl)
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as outside:
+        try:
+            link.symlink_to(self.pl)
+        except OSError:
+            self.skipTest('Brak uprawnien do tworzenia symlinkow')
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as outside:
             external = Path(outside) / 'extra.json'
             for path in (self.review, external, link):
                 with self.subTest(path=path):

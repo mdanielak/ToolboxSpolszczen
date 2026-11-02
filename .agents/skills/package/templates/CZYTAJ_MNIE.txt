@@ -1,48 +1,35 @@
-# {{TYTUŁ_GRY}} — Spolszczenie v {{WERSJA}} ({{PLATFORMY}})
+{{TYTUŁ_GRY}} — spolszczenie {{WERSJA}}
 
-{{KRÓTKI_OPIS_GRY_1_2_ZDANIA}}
+{{KRÓTKI_OPIS_GRY_I_ZAKRES_1_2_ZDANIA}}
+Przygotowane dla wersji gry: {{WERSJA_GRY_I_SKLEP}}.
+{{ZNANE_OGRANICZENIA_LUB_USUŃ_LINIĘ}}
 
-## ZAKRES
+INSTALACJA — WINDOWS
+1. Zamknij grę i rozpakuj całe archiwum w dowolnym miejscu.
+2. Uruchom instaluj.bat. Instalator sam znajdzie grę (Steam, GOG, Epic).
+   Jeśli jej nie znajdzie, poprosi o folder gry — wklej ścieżkę albo przeciągnij
+   folder gry do okna instalatora i naciśnij Enter.
+3. {{JAK_WŁĄCZYĆ_POLSKI_JĘZYK_W_GRZE}}
 
-{{KRÓTKA_LISTA_POTWIERDZONEGO_ZAKRESU}}
+INSTALACJA — LINUX / STEAM DECK (tryb pulpitu)
+1. Zamknij grę i rozpakuj całe archiwum.
+2. W rozpakowanym folderze kliknij prawym przyciskiem → „Otwórz terminal tutaj”
+   i wpisz: ./instaluj.sh
+   (jeśli pojawi się „brak uprawnień”, najpierw wpisz: chmod +x *.sh)
+3. {{JAK_WŁĄCZYĆ_POLSKI_JĘZYK_W_GRZE}}
 
-{{ZGODNY_BUILD_I_ISTOTNE_OGRANICZENIA}}
+ODINSTALOWANIE
+Uruchom odinstaluj.bat (Windows) albo ./odinstaluj.sh (Linux / Steam Deck).
+Przywraca oryginalne pliki gry.
 
-## INSTALACJA WINDOWS
+PO AKTUALIZACJI GRY
+Aktualizacja może nadpisać spolszczenie — wtedy zainstaluj je ponownie.
+Jeśli instalator ostrzeże, że wersja gry jest inna, spolszczenie może działać
+nieprawidłowo; najlepiej poczekaj na nową wersję spolszczenia.
 
-1. Zamknij grę. Rozpakuj CAŁĄ paczkę w dowolnym miejscu.
-2. Uruchom `instaluj.bat`. Jedna gra w Steam zostanie wybrana automatycznie. 
-   Przy braku lub kilku kopiach podaj katalog zawierający {{ZNACZNIKI_KATALOGU_GRY}}:
-   `instaluj.bat -GamePath "D:\SteamLibrary\steamapps\common\{{KATALOG_GRY}}"`
-3. {{URUCHOMIENIE_GRY_I_WYBÓR_JĘZYKA}}
-
-Wystarczy systemowy Windows PowerShell 5.1 lub nowszy zgodny wariant. Python i Go nie są wymagane.
-
-## LINUX / STEAM DECK (tryb pulpitu, {{PROTON_LUB_BUILD_NATYWNY}})
-
-1. Zamknij grę. Rozpakuj całą paczkę i otwórz w niej terminal.
-2. Jeśli potrzeba: `chmod +x instaluj.sh odinstaluj.sh`
-3. Uruchom `./instaluj.sh`. Instalator wyszuka grę jak wyżej. Katalog możesz też wskazać ręcznie:
-   `./instaluj.sh --game "/ścieżka/steamapps/common/{{KATALOG_GRY}}"`
-4. {{URUCHOMIENIE_GRY_I_WYBÓR_JĘZYKA}}
-
-{{RZECZYWISTE_WYMAGANIA_LINUX_ARCHITEKTURA_NARZĘDZIA_I_SYSTEM_PLIKÓW}}
-Python i Go nie są wymagane. {{WYMAGANE_WOLNE_MIEJSCE}}
-
-## ODINSTALOWANIE I AKTUALIZACJA
-
-Zamknij grę i użyj instalatora z tej rodziny paczek:
-- Windows: `odinstaluj.bat` (opcjonalnie `-GamePath "D:\Gry\{{KATALOG_GRY}}"`).
-- Linux / Steam Deck: `./odinstaluj.sh` (opcjonalnie `--game "/ścieżka/do/gry"`).
-
-Instalator nadpisuje wcześniejsze pliki bez pytania o wersję, zachowując backupy.
-Odinstalowanie przywraca pierwszy zastany stan — jeżeli było już inne spolszczenie, przywróci je, nie czyste oryginały. Zmienionych po instalacji plików nie usuwa.
-{{OGRANICZENIA_DELT_LUB_MIGRACJI_JEŚLI_DOTYCZĄ}}
-Nie usuwaj pierwszych backupów ani kopii operacji i nie uruchamiaj dwóch instalatorów naraz. Nie kopiuj ręcznie zawartości GameFiles do gry — używaj instalatora.
-
-Instalator pokazuje postęp dla plików („Instaluję / Zainstalowano”, „Bez zmian”) i końcowy wynik. Log zapisuje przy paczce (awaryjnie w katalogu tymczasowym); jego ścieżka pojawi się w oknie. W razie błędu zachowaj log i wskazane kopie ratunkowe.
-{{INNE_KONIECZNE_OSTRZEŻENIA_LUB_WYMAGANE_OZNACZENIA_LICENCYJNE}}
+PROBLEMY
+Instalator zapisuje log (instalator-….log) w swoim folderze. Dołącz go do
+zgłoszenia problemu.
 
 -----
-
-Autor: Brodacz. Spolszczenie powstało przt użyciu AI
+Autor: Brodacz. Spolszczenie powstało przy użyciu AI.

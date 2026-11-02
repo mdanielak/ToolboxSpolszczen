@@ -3,26 +3,51 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ('.agents/workflow.md', '.codex/workflow.md')
+
+
+def read(relative):
+    return (ROOT / relative).read_text(encoding='utf-8')
+
+
+def flat(text):
+    return ' '.join(text.split())
 
 
 class WorkflowInstructionsTests(unittest.TestCase):
     def test_unity_coding_workflow_is_mandatory_and_connected(self):
-        package = (ROOT / '.opencode/skills/package/SKILL.md').read_text()
-        localizer = (ROOT / '.opencode/agents/localizer.md').read_text()
-        bepinex = (ROOT / '.opencode/skills/package/references/bepinex-portable.md').read_text()
-        developer = (ROOT / '.opencode/skills/package/references/bepinex-plugin-development.md').read_text()
+        package = read('.agents/skills/package/SKILL.md')
+        bepinex = read('.agents/skills/package/references/bepinex-portable.md')
+        developer = read('.agents/skills/package/references/bepinex-plugin-development.md')
         self.assertIn('bepinex-plugin-development.md', package)
         self.assertIn('bepinex-plugin-development.md', bepinex)
-        self.assertIn('samodzielnie napisz, skompiluj i przetestuj plugin', localizer)
+        for workflow in WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                self.assertIn('sam napisz, skompiluj i przetestuj plugin', flat(read(workflow)))
         self.assertIn('projektem `.csproj`', developer)
         self.assertIn('Skompiluj kod sam', developer)
         self.assertIn('Dopiero po kompilacji', developer)
 
-    def test_delta_programming_belongs_to_agent(self):
-        package = (ROOT / '.opencode/skills/package/SKILL.md').read_text()
-        deltas = (ROOT / '.opencode/skills/package/references/deltas.md').read_text()
-        self.assertIn('instalator delta jako domyślna metoda', package)
-        self.assertIn('napisz generator patchy oraz instalator', deltas)
+    def test_copy_installer_is_default_and_delta_exceptional(self):
+        package = read('.agents/skills/package/SKILL.md')
+        deltas = read('.agents/skills/package/references/deltas.md')
+        contract = read('.agents/skills/package/references/installer-contract.md')
+        self.assertIn('instalator kopiujący jako domyślna metoda', package)
+        self.assertIn('Delta tylko wyjątkowo', package)
+        self.assertIn('napisz generator patchy', flat(deltas))
+        self.assertIn('[T/n]', contract)
+        self.assertIn('maks. 3', contract)
+        for workflow in WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                self.assertIn('instalator kopiujący', flat(read(workflow)))
+
+    def test_readme_templates_have_no_jargon(self):
+        for name in ('CZYTAJ_MNIE.txt', 'CZYTAJ_MNIE-bepinex.txt'):
+            text = read(f'.agents/skills/package/templates/{name}')
+            with self.subTest(template=name):
+                for jargon in ('zastany', 'snapshot', 'operacji', 'ratunkow', 'przt'):
+                    self.assertNotIn(jargon, text)
+                self.assertIn('ODINSTALOWANIE', text)
 
 
 if __name__ == '__main__':

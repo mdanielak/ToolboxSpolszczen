@@ -2,8 +2,7 @@
   "title": "Nazwa gry",
   "slug": "nazwa-gry",
   "version": "0.1.0-rc1",
-  "app_id": "000000",
-  "markers": ["Game.exe"],
-  "process_names": ["Game.exe", "Game"],
-  "files": ["Data/polish.txt", "Data/font.ttf"]
+  "markers": ["Game.exe", "Game_Data"],
+  "files": ["Data/polish.txt", "Data/font.ttf"],
+  "version_check": ["Game.exe"]
 }

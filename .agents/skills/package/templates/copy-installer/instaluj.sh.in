@@ -1,357 +1,238 @@
 #!/usr/bin/env bash
-# Szablon kopiujący pliki, Bash 4+ i standardowe narzędzia Linux/Steam Deck.
-set -Eeuo pipefail
+# Instalator spolszczenia: znajdź grę, zrób kopię oryginałów, skopiuj pliki.
+# Odinstalowanie przywraca kopię. Wymaga tylko bash, cp, mkdir, rm
+# (opcjonalnie sha256sum do sprawdzenia wersji gry).
+set -u
+shopt -s nullglob dotglob globstar
 @@CONFIG@@
-HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-GAME= MODE=install PHASE=start STATE= OP= LOG= LOCKED=0 KEEP_LOCK=0
-SUCCESS=0 CHANGED=()
-declare -A BASE=() INSTALLED=() BEFORE=() RESULT=()
-declare -a JOBS=()
-GREEN= RED= RESET=
-if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR+x} ]]; then
-    GREEN=$'\033[32m'; RED=$'\033[31m'; RESET=$'\033[0m'
+
+PACKAGE=$(cd -- "$(dirname -- "$0")" && pwd)
+STAMP=$(date +%Y%m%d-%H%M%S)
+LOG="$PACKAGE/instalator-$STAMP-$$.log"
+: >> "$LOG" 2>/dev/null || LOG="${TMPDIR:-/tmp}/instalator-$SLUG-$STAMP-$$.log"
+: >> "$LOG" 2>/dev/null || LOG=/dev/null
+
+UNINSTALL=0
+GAME_ARG=
+OTHER_VERSION=0
+if [[ -t 1 ]]; then
+    C_GREEN=$'\e[32m'; C_RED=$'\e[31m'; C_YELLOW=$'\e[33m'; C_ORANGE=$'\e[38;5;208m'; C_RESET=$'\e[0m'
+else
+    C_GREEN=; C_RED=; C_YELLOW=; C_ORANGE=; C_RESET=
 fi
-info() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
-die() { info "BŁĄD [$PHASE]: $*"; exit 1; }
-hash() { local value; value=$(sha256sum -- "$1") || return; value=${value#\\}; printf '%s' "${value:0:64}"; }
-rel_ok() {
-    local p=$1 part
-    [[ -n $p && $p != /* && $p != *\\* && $p != *[[:cntrl:]]* && $p != *[':*?"<>|']* ]] || return 1
-    local -a parts
-    IFS=/ read -r -a parts <<< "$p"
-    [[ $p != */ ]] || return 1
-    for part in "${parts[@]}"; do
-        [[ -n $part && $part != . && $part != .. && $part != *' ' && $part != *. ]] || return 1
+
+say() {  # say "tekst" [kolor]
+    printf '%s\n' "$1" >> "$LOG"
+    printf '%s%s%s\n' "${2:-}" "$1" "${2:+$C_RESET}"
+}
+ask() {  # ask "pytanie" -> $ANSWER; koniec wejścia = pusta odpowiedź
+    printf '%s' "$1"
+    ANSWER=
+    IFS= read -r ANSWER || true
+    ANSWER=${ANSWER%$'\r'}
+    printf '%s%s\n' "$1" "$ANSWER" >> "$LOG"
+}
+finish() {  # finish kod
+    say "Log: $LOG"
+    if [[ -t 0 && -t 1 && -z ${TOOLBOX_NO_PAUSE:-} ]]; then
+        read -r -p 'Naciśnij Enter, aby zamknąć...' _ || true
+    fi
+    exit "$1"
+}
+action_done() { if (( UNINSTALL )); then printf 'Odinstalowanie zakończone'; else printf 'Instalacja zakończona'; fi; }
+action_failed() { if (( UNINSTALL )); then printf 'Odinstalowanie nie powiodło się'; else printf 'Instalacja nie powiodła się'; fi; }
+fail() {
+    say '----------------------------------' "$C_RED"
+    say "$(action_failed): $1" "$C_RED"
+    say 'Zamknij grę i spróbuj ponownie.' "$C_RED"
+    (( UNINSTALL )) || say 'Aby przywrócić oryginalne pliki, uruchom ./odinstaluj.sh.' "$C_RED"
+    say '----------------------------------' "$C_RED"
+    finish 1
+}
+cancel() {
+    say '----------------------------------'
+    say 'Anulowano. Niczego nie zmieniono.' "$C_YELLOW"
+    say '----------------------------------'
+    finish 2
+}
+
+missing_marker() {  # wypisuje brakujący znacznik; kod 0 = to jest folder gry
+    local dir=$1 marker
+    [[ -n $dir && -d $dir ]] || { printf 'folder nie istnieje'; return 1; }
+    for marker in "${MARKERS[@]}"; do
+        [[ -e $dir/$marker ]] || { printf '%s' "$marker"; return 1; }
     done
+    return 0
 }
-# Nie podążaj za dowiązaniami pod wybranym katalogiem głównym.
-safe_path() {
-    local root=$1 name=$2 part current=$1
-    rel_ok "$name" || die "Niebezpieczna ścieżka: $name"
-    [[ -d $root && ! -L $root ]] || die "Niebezpieczny katalog: $root"
-    local -a parts
-    IFS=/ read -r -a parts <<< "$name"
-    for part in "${parts[@]}"; do
-        current+=/$part
-        [[ ! -L $current ]] || die "Dowiązanie: $current"
-        [[ ! -e $current || -f $current || -d $current ]] || die "Nietypowy plik: $current"
-    done
-}
-target_ok() {
-    local name=$1 parent="$GAME/$1"
-    [[ $name != ".$SLUG-pl" && $name != ".$SLUG-pl/"* ]] || die 'Zasób wskazuje katalog stanu'
-    safe_path "$GAME" "$name"
-    [[ ! -d $GAME/$name ]] || die "Katalog zamiast pliku: $name"
-    while [[ ! -e $parent ]]; do parent=${parent%/*}; done
-    [[ $(stat -c %d -- "$parent") == "$(stat -c %d -- "$GAME")" ]] || die "Zasób na innym systemie plików: $name"
-}
-current_hash() {
-    target_ok "$1"
-    if [[ -e $GAME/$1 ]]; then hash "$GAME/$1"; else printf '%s' -; fi
-}
-read_manifest() {
-    local file=$1 dest=$2 line h p folded
-    local -n map=$dest
+is_game() { missing_marker "$1" > /dev/null; }
+
+find_games() {  # wynik w tablicy FOUND
+    local -a dirs=() libraries=()
     local -A seen=()
-    [[ -f $file && ! -L $file ]] || die "Brak/niebezpieczny manifest: $file"
-    while IFS= read -r line || [[ -n $line ]]; do
-        [[ $line == *$'\t'* ]] || die "Błędny rekord: $file"
-        h=${line%%$'\t'*}; p=${line#*$'\t'}
-        [[ $h == - || $h =~ ^[0-9a-f]{64}$ ]] || die "Błędny hash: $file"
-        rel_ok "$p" || die "Błędna ścieżka: $file"
-        folded=${p,,}
-        [[ ! ${seen[$folded]+yes} ]] || die "Powtórzona ścieżka: $p"
-        seen[$folded]=1; map[$p]=$h
-    done < "$file"
-}
-write_manifest() {
-    local dest=$1 source=$2 p
-    local -n map=$source
-    ( set -o noclobber; : > "$dest" ) || die "Manifest już istnieje: $dest"
-    for p in "${!map[@]}"; do printf '%s\t%s\n' "${map[$p]}" "$p" >> "$dest"; done
-}
-# Minimalny czytnik cytowanych wartości VDF; nie wykonuje zawartości jako kodu.
-vdf_values() {
-    [[ -f $1 ]] || return 0
-    awk -v wanted="$2" '
-    { quoted=0; escaped=0; token="";
-      for(i=1;i<=length($0);i++) {
-        c=substr($0,i,1);
-        if(quoted) {
-          if(escaped) { token=token c; escaped=0 }
-          else if(c=="\\") escaped=1;
-          else if(c=="\"") {
-            quoted=0;
-            if(key=="") key=token;
-            else { if(key==wanted || (wanted=="path" && key ~ /^[0-9]+$/)) print token; key="" }
-          } else token=token c;
-        } else if(c=="/" && substr($0,i+1,1)=="/") break;
-        else if(c=="\"") { quoted=1; token="" }
-        else if(c=="{" || c=="}") key="";
-      }
-    }' "$1"
-}
-marker_ok() {
-    local p
-    [[ -d $1 ]] || return 1
-    for p in "${MARKERS[@]}"; do [[ -e $1/$p ]] || return 1; done
-}
-find_game() {
-    local lib root candidate dir app vdf
-    local -a roots=("$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.steam/debian-installation" "$HOME/.local/share/Steam" "$HOME/.var/app/com.valvesoftware.Steam/data/Steam")
-    [[ ${XDG_DATA_HOME:-} != /* ]] || roots+=("$XDG_DATA_HOME/Steam")
-    local -A libs=() found=()
-    for root in "${roots[@]}"; do
+    local root vdf line lib dir full
+    for root in "$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.local/share/Steam" \
+                "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
         [[ -d $root ]] || continue
-        libs["$(cd -- "$root" && pwd -P)"]=1
-        for vdf in "$root/steamapps/libraryfolders.vdf" "$root/config/libraryfolders.vdf"; do
-            while IFS= read -r lib; do
-                [[ $lib == /* && -d $lib ]] || continue
-                libs["$(cd -- "$lib" && pwd -P)"]=1
-            done < <(vdf_values "$vdf" path)
-        done
+        libraries+=("$root")
+        vdf="$root/steamapps/libraryfolders.vdf"
+        [[ -f $vdf ]] || continue
+        while IFS= read -r line; do
+            if [[ $line =~ \"path\"[[:space:]]+\"([^\"]+)\" ]]; then libraries+=("${BASH_REMATCH[1]//\\\\/\\}"); fi
+        done < "$vdf"
     done
-    for lib in "${!libs[@]}"; do
-        vdf="$lib/steamapps/appmanifest_$APP_ID.acf"
-        app=$(vdf_values "$vdf" appid); dir=$(vdf_values "$vdf" installdir)
-        [[ $app == "$APP_ID" && -n $dir && $dir != */* && $dir != *\\* && $dir != . && $dir != .. && $dir != *[[:cntrl:]]* ]] || continue
-        candidate="$lib/steamapps/common/$dir"
-        marker_ok "$candidate" || continue
-        found["$(cd -- "$candidate" && pwd -P)"]=1
+    for lib in "${libraries[@]}"; do dirs+=("$lib"/steamapps/common/*/); done
+    dirs+=("$HOME"/Games/Heroic/*/ "$HOME"/Games/*/)
+    FOUND=()
+    for dir in "${dirs[@]}"; do
+        full=$(cd -- "$dir" 2>/dev/null && pwd -P) || continue
+        [[ -z ${seen[$full]:-} ]] || continue
+        seen[$full]=1
+        is_game "$full" && FOUND+=("$full")
     done
-    if [[ ${#found[@]} != 1 ]]; then
-        info "Znalezionych instalacji: ${#found[@]}"
-        for candidate in "${!found[@]}"; do info "$candidate"; done
-        die 'Wskaż katalog: ./instaluj.sh --game "/ścieżka/do/gry"'
-    fi
-    for GAME in "${!found[@]}"; do :; done
+    return 0
 }
-check_process() {
-    local name item comm exe
-    if [[ ${#PROCESS_NAMES[@]} == 0 || ! -d /proc ]]; then
-        info 'UWAGA: brak automatycznej kontroli procesu; gra musi być zamknięta.'; return
+
+ask_game_path() {  # wynik w GAME
+    local path missing
+    while true; do
+        ask "Podaj folder gry $TITLE (wklej lub przeciągnij folder; Enter = anuluj): "
+        path=$ANSWER
+        path=${path#"${path%%[![:space:]]*}"}; path=${path%"${path##*[![:space:]]}"}
+        [[ -n $path ]] || cancel
+        path=${path#[\"\']}; path=${path%[\"\']}
+        [[ $path == "~/"* ]] && path="$HOME/${path#\~/}"
+        if missing=$(missing_marker "$path"); then GAME=$(cd -- "$path" && pwd -P); return; fi
+        say "To nie jest folder gry $TITLE (brak: $missing). Spróbuj ponownie." "$C_RED"
+    done
+}
+
+choose_game() {  # wynik w GAME
+    local missing i
+    if [[ -n $GAME_ARG ]]; then
+        if missing=$(missing_marker "$GAME_ARG"); then GAME=$(cd -- "$GAME_ARG" && pwd -P); return; fi
+        say "Podany folder nie jest folderem gry $TITLE (brak: $missing)." "$C_RED"
+        ask_game_path; return
     fi
-    # /proc/comm może ucinać nazwę do 15 bajtów. Porównaj też basename exe.
-    for item in /proc/[0-9]*; do
-        comm=$(cat "$item/comm" 2>/dev/null) || continue
-        exe=$(readlink "$item/exe" 2>/dev/null) || exe=
-        for name in "${PROCESS_NAMES[@]}"; do
-            if [[ $comm == "$name" || ( ${#name} -gt 15 && $comm == "${name:0:15}" ) || ${exe##*/} == "$name" ]]; then
-                die 'Gra jest uruchomiona. Zamknij ją i uruchom instalator ponownie.'
+    if is_game "$PACKAGE"; then GAME=$PACKAGE; return; fi
+    say 'Szukam gry (Steam, Heroic, ~/Games)...'
+    find_games
+    if (( ${#FOUND[@]} == 1 )); then GAME=${FOUND[0]}; return; fi
+    if (( ${#FOUND[@]} == 0 )); then say 'Nie znaleziono gry automatycznie.' "$C_YELLOW"; ask_game_path; return; fi
+    say 'Znaleziono kilka instalacji gry:'
+    for i in "${!FOUND[@]}"; do say "  [$((i + 1))] ${FOUND[$i]}"; done
+    while true; do
+        ask 'Wybierz numer (Enter = anuluj): '
+        [[ -n $ANSWER ]] || cancel
+        if [[ $ANSWER =~ ^[0-9]+$ ]] && (( ANSWER >= 1 && ANSWER <= ${#FOUND[@]} )); then GAME=${FOUND[$((ANSWER - 1))]}; return; fi
+    done
+}
+
+read_added() {  # wynik w tablicy ADDED (plik added.txt + stare wpisy "-<TAB>ścieżka" z base.tsv)
+    local state=$1 line
+    ADDED=()
+    if [[ -f $state/added.txt ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do line=${line%$'\r'}; [[ -n $line ]] && ADDED+=("$line"); done < "$state/added.txt"
+    fi
+    if [[ -f $state/base.tsv ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do line=${line%$'\r'}; [[ $line == -$'\t'* ]] && ADDED+=("${line#-$'\t'}"); done < "$state/base.tsv"
+    fi
+    return 0
+}
+in_added() { local item; for item in "${ADDED[@]}"; do [[ $item == "$1" ]] && return 0; done; return 1; }
+
+version_differs() {
+    local base=$1 i name file hash
+    if ! command -v sha256sum > /dev/null; then
+        say 'Brak programu sha256sum - pomijam sprawdzenie wersji gry.' "$C_YELLOW"
+        return 1
+    fi
+    local differs=1
+    for i in "${!CHECK_FILES[@]}"; do
+        name=${CHECK_FILES[$i]}
+        file="$base/$name"; [[ -f $file ]] || file="$GAME/$name"
+        if [[ ! -f $file ]]; then say "Brak pliku gry: $name"; differs=0; continue; fi
+        say "Sprawdzam wersję gry: $name"
+        hash=$(sha256sum -- "$file") || { differs=0; continue; }
+        hash=${hash#\\}
+        [[ ${hash:0:64} == "${CHECK_HASHES[$i]}" ]] || differs=0
+    done
+    return $differs
+}
+
+install() {
+    local state="$GAME/.$SLUG-pl" base="$GAME/.$SLUG-pl/base" name i=0 source target backup
+    for name in "${FILES[@]}"; do
+        [[ -f $PACKAGE/GameFiles/$name ]] || fail "W paczce brakuje pliku GameFiles/$name. Rozpakuj całe archiwum i spróbuj ponownie."
+    done
+    if (( ${#CHECK_FILES[@]} )) && version_differs "$base"; then
+        say 'Uwaga: ta wersja gry różni się od wersji, dla której przygotowano spolszczenie.' "$C_ORANGE"
+        say 'Spolszczenie może nie działać poprawnie.' "$C_ORANGE"
+        ask 'Czy kontynuować instalację? [T/n] '
+        [[ ${ANSWER,,} =~ ^[[:space:]]*(n|nie)[[:space:]]*$ ]] && cancel
+        OTHER_VERSION=1
+    fi
+    mkdir -p -- "$state" || fail "Nie można utworzyć $state"
+    read_added "$state"
+    for name in "${FILES[@]}"; do
+        i=$((i + 1))
+        say "[$i/${#FILES[@]}] Instaluję: $name"
+        source="$PACKAGE/GameFiles/$name"; target="$GAME/$name"; backup="$base/$name"
+        if [[ ! -e $backup ]] && ! in_added "$name"; then
+            if [[ -f $target ]]; then
+                mkdir -p -- "$(dirname -- "$backup")" && cp -p -- "$target" "$backup" || fail "Nie udało się zrobić kopii: $name"
+            else
+                printf '%s\n' "$name" >> "$state/added.txt" || fail "Nie udało się zapisać listy plików"
+                ADDED+=("$name")
             fi
-        done
-    done
-    info 'Kontrola procesu pomocnicza (Proton może ukrywać nazwę); instalator nie blokuje uruchomienia gry.'
-}
-rollback() {
-    local i p tmp failed=0
-    info "Cofam podmiany; kopie ratunkowe: $OP"
-    for ((i=${#CHANGED[@]}-1; i>=0; i--)); do
-        p=${CHANGED[i]}
-        # Nie nadpisuj równoległej obcej zmiany.
-        if [[ $(current_hash "$p") != "${RESULT[$p]}" ]]; then info "Nie można cofnąć zmienionego pliku: $p"; failed=1; continue; fi
-        if [[ ${BEFORE[$p]} == - ]]; then
-            rm -- "$GAME/$p" || { failed=1; continue; }
-        else
-            [[ $(hash "$OP/before/$p") == "${BEFORE[$p]}" ]] || { failed=1; continue; }
-            tmp="$OP/rollback-$i"
-            cp -p -- "$OP/before/$p" "$tmp" && mv -T -- "$tmp" "$GAME/$p" || { failed=1; continue; }
         fi
-        [[ $(current_hash "$p") == "${BEFORE[$p]}" ]] || failed=1
+        mkdir -p -- "$(dirname -- "$target")" && cp -- "$source" "$target" || fail "Nie udało się skopiować: $name"
     done
-    return "$failed"
 }
-on_exit() {
-    local status=$?
-    trap - EXIT INT TERM HUP ERR
-    set +e
-    if [[ $SUCCESS == 0 ]]; then
-        [[ $status != 0 ]] || status=1
-        if [[ ${#CHANGED[@]} -gt 0 ]]; then
-            ( set -e; rollback ) || KEEP_LOCK=1
-        fi
-        printf '%s----------------------------------\nOperacja nie powiodła się [%s].\n----------------------------------%s\n' "$RED" "$PHASE" "$RESET"
-        [[ -z $OP ]] || info "Zachowano kopie operacji: $OP"
+
+remove() {
+    local state="$GAME/.$SLUG-pl" base="$GAME/.$SLUG-pl/base" file name i=0 total
+    if [[ ! -d $state ]]; then
+        say 'Spolszczenie nie jest zainstalowane w tym folderze — nie ma czego przywracać.' "$C_YELLOW"
+        return
     fi
-    if [[ $LOCKED == 1 && $KEEP_LOCK == 0 ]]; then rmdir -- "$STATE/lock" || status=1; fi
-    [[ $KEEP_LOCK == 0 ]] || info "Niepełne cofnięcie: zachowano blokadę $STATE/lock. Nie usuwaj kopii; potrzebna diagnostyka."
-    [[ -z $LOG ]] || info "Log: $LOG"
-    exit "$status"
+    local -a restore=()
+    for file in "$base"/**; do [[ -f $file ]] && restore+=("$file"); done
+    read_added "$state"
+    total=$(( ${#restore[@]} + ${#ADDED[@]} ))
+    for file in "${restore[@]}"; do
+        i=$((i + 1)); name=${file#"$base"/}
+        say "[$i/$total] Przywracam: $name"
+        mkdir -p -- "$(dirname -- "$GAME/$name")" && cp -p -- "$file" "$GAME/$name" || fail "Nie udało się przywrócić: $name"
+    done
+    for name in "${ADDED[@]}"; do
+        i=$((i + 1))
+        say "[$i/$total] Usuwam dodany plik: $name"
+        rm -f -- "$GAME/$name" || fail "Nie udało się usunąć: $name"
+    done
+    rm -rf -- "$state" || fail "Nie udało się usunąć $state"
 }
-# Log jest tworzony od początku; bez kodów koloru w pliku.
-for logdir in "$HERE" "${TMPDIR:-/tmp}"; do
-    LOG=$(mktemp -- "$logdir/$SLUG-PL-$(date +%Y%m%d-%H%M%S)-XXXXXX.log" 2>/dev/null) && break || LOG=
-done
-[[ -n $LOG ]] || { printf 'BŁĄD: nie można utworzyć logu.\n' >&2; exit 1; }
-exec > >(tee >(sed -u $'s/\033\\[[0-9;]*m//g' >> "$LOG")) 2>&1
-trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
-info "$TITLE — $VERSION; log: $LOG"
-for tool in sha256sum cp mv rm mkdir rmdir stat chmod awk find sort cmp tee sed sync; do
-    command -v "$tool" >/dev/null || die "Brak narzędzia: $tool"
-done
-while [[ $# -gt 0 ]]; do
+
+while (( $# )); do
     case $1 in
-        --game) [[ $# -ge 2 && -n $2 && -z $GAME ]] || die '--game wymaga jednej ścieżki'; GAME=$2; shift ;;
-        --uninstall|--odinstaluj) [[ $MODE == install ]] || die 'Powtórzony tryb'; MODE=uninstall ;;
-        --help|-h) info './instaluj.sh [--game "/ścieżka/gry"] [--uninstall]'; SUCCESS=1; exit 0 ;;
-        *) die "Nieznany argument: $1" ;;
+        --uninstall) UNINSTALL=1 ;;
+        --game) [[ $# -ge 2 ]] || fail '--game wymaga ścieżki'; GAME_ARG=$2; shift ;;
+        -h|--help) printf '%s\n' './instaluj.sh [--game "/ścieżka/do/gry"] [--uninstall]'; exit 0 ;;
+        *) fail "Nieznany argument: $1" ;;
     esac
     shift
 done
-PHASE='wyszukiwanie gry'
-if [[ -n $GAME ]]; then marker_ok "$GAME" || die "To nie jest katalog gry: $GAME"
-elif marker_ok "$HERE"; then GAME=$HERE
-else find_game
+
+say "$TITLE - spolszczenie $VERSION"
+say "Log: $LOG"
+choose_game
+say "Gra: $GAME"
+if (( UNINSTALL )); then remove; else install; fi
+say '----------------------------------'
+if (( OTHER_VERSION )); then
+    say 'Spolszczenie zainstalowane, ale może nie działać:' "$C_ORANGE"
+    say 'zostało przygotowane dla innej wersji gry.' "$C_ORANGE"
+else
+    say "$(action_done) sukcesem :)" "$C_GREEN"
 fi
-GAME=$(cd -- "$GAME" && pwd -P)
-info "Katalog gry: $GAME"
-for p in "${MARKERS[@]}"; do safe_path "$GAME" "$p"; done
-check_process
-PHASE='kontrola paczki'
-if [[ $MODE == install ]]; then
-    [[ -d $HERE/GameFiles && ! -L $HERE/GameFiles ]] || die 'Brak GameFiles; rozpakuj cały ZIP'
-    # Wykryj także dodatkowe pliki i przekierowania, nie tylko brak oczekiwanych.
-    count=0
-    while IFS= read -r -d '' p; do
-        [[ ! -L $p && ( -f $p || -d $p ) ]] || die "Niedozwolony element payloadu: $p"
-        if [[ -f $p ]]; then
-            rel=${p#"$HERE/GameFiles/"}; known=0
-            for name in "${FILES[@]}"; do [[ $rel != "$name" ]] || known=1; done
-            [[ $known == 1 ]] || die "Dodatkowy plik payloadu: $rel"
-            count=$((count+1))
-        fi
-    done < <(find "$HERE/GameFiles" -mindepth 1 -print0)
-    [[ $count == "${#FILES[@]}" ]] || die 'Niekompletny payload'
-    for i in "${!FILES[@]}"; do
-        p=${FILES[i]}; safe_path "$HERE/GameFiles" "$p"
-        [[ -f $HERE/GameFiles/$p && $(hash "$HERE/GameFiles/$p") == "${HASHES[i]}" ]] || die "Błędny payload: $p"
-        JOBS+=("$p"); RESULT[$p]=${HASHES[i]}
-    done
-fi
-PHASE='kontrola stanu i backupów'
-STATE="$GAME/.$SLUG-pl"
-safe_path "$GAME" ".$SLUG-pl"
-if [[ $MODE == uninstall && ! -d $STATE ]]; then die 'Brak stanu instalatora; niczego nie przywrócono'; fi
-mkdir -p -- "$STATE"
-mkdir -- "$STATE/lock" 2>/dev/null || die "Inna lub przerwana operacja. Zachowano stan: $STATE (nie usuwaj blokady bez diagnostyki)"
-LOCKED=1
-for p in base.tsv installed.tsv base operations; do safe_path "$STATE" "$p"; done
-if [[ -e $STATE/base.tsv ]]; then read_manifest "$STATE/base.tsv" BASE; fi
-if [[ -e $STATE/installed.tsv ]]; then read_manifest "$STATE/installed.tsv" INSTALLED; fi
-for p in "${!BASE[@]}"; do
-    target_ok "$p"
-    safe_path "$STATE" "base/$p"
-    if [[ ${BASE[$p]} == - ]]; then
-        [[ ! -e $STATE/base/$p ]] || die "Niespójny backup: $p"
-    else
-        [[ -f $STATE/base/$p && $(hash "$STATE/base/$p") == "${BASE[$p]}" ]] || die "Brak/uszkodzony pierwszy backup: $p"
-    fi
-done
-for p in "${!INSTALLED[@]}"; do
-    [[ ${BASE[$p]+yes} && ${INSTALLED[$p]} != - ]] || die "Niespójny stan: $p"
-    target_ok "$p"
-done
-# Zapobiegaj kolizjom między listami kolejnych wersji, także na Windows.
-declare -A all_paths=()
-for p in "${!BASE[@]}" "${JOBS[@]}"; do
-    folded=${p,,}
-    [[ ! ${all_paths[$folded]+yes} || ${all_paths[$folded]} == "$p" ]] || die "Kolizja wielkości liter: $p"
-    all_paths[$folded]=$p
-done
-for p in "${!all_paths[@]}"; do
-    parent=$p
-    while [[ $parent == */* ]]; do parent=${parent%/*}; [[ ! ${all_paths[$parent]+yes} ]] || die "Kolizja pliku i katalogu: $p"; done
-done
-if [[ $MODE == uninstall ]]; then
-    for p in "${!INSTALLED[@]}"; do
-        [[ $(current_hash "$p") == "${INSTALLED[$p]}" ]] || die "Plik zmieniony po instalacji; odmowa odinstalowania: $p"
-        JOBS+=("$p"); RESULT[$p]=${BASE[$p]}
-    done
-fi
-PHASE='przygotowanie kopii i wyników'
-mkdir -p -- "$STATE/operations"
-OP=$(mktemp -d -- "$STATE/operations/$(date +%Y%m%d-%H%M%S)-XXXXXX")
-info "Backup bieżącej operacji: $OP"
-info 'Pierwsza kopia to stan zastany, niekoniecznie czyste oryginały. Nie jest nadpisywana.'
-info 'Przygotowuję pełne kopie; brak miejsca przerwie operację przed podmianami.'
-for i in "${!JOBS[@]}"; do
-    p=${JOBS[i]}; info "Przygotowanie $((i+1))/${#JOBS[@]}: $p"
-    BEFORE[$p]=$(current_hash "$p")
-    if [[ ${BEFORE[$p]} != - ]]; then
-        mkdir -p -- "$OP/before/$(dirname -- "$p")"
-        cp -p -- "$GAME/$p" "$OP/before/$p"
-        [[ $(hash "$OP/before/$p") == "${BEFORE[$p]}" ]] || die "Błąd kopii: $p"
-    fi
-    if [[ ${RESULT[$p]} != - ]]; then
-        mkdir -p -- "$OP/new/$(dirname -- "$p")"
-        if [[ $MODE == install ]]; then source="$HERE/GameFiles/$p"; else source="$STATE/base/$p"; fi
-        cp -p -- "$source" "$OP/new/$p"
-        if [[ $MODE == install && ${BEFORE[$p]} != - ]]; then chmod --reference="$GAME/$p" -- "$OP/new/$p"; fi
-        [[ $(hash "$OP/new/$p") == "${RESULT[$p]}" ]] || die "Błędny przygotowany wynik: $p"
-    fi
-done
-write_manifest "$OP/before.tsv" BEFORE
-if [[ $MODE == install ]]; then
-    for p in "${JOBS[@]}"; do
-        if [[ ! ${BASE[$p]+yes} ]]; then
-            safe_path "$STATE" "base/$p"
-            [[ ! -e $STATE/base/$p ]] || die "Osierocona kopia: $p; potrzebna diagnostyka"
-            if [[ ${BEFORE[$p]} != - ]]; then
-                mkdir -p -- "$STATE/base/$(dirname -- "$p")"
-                cp -p -- "$OP/before/$p" "$STATE/base/$p"
-                [[ $(hash "$STATE/base/$p") == "${BEFORE[$p]}" ]] || die "Błąd pierwszego backupu: $p"
-            fi
-            BASE[$p]=${BEFORE[$p]}
-        fi
-    done
-    write_manifest "$OP/base.tsv" BASE
-    mv -T -- "$OP/base.tsv" "$STATE/base.tsv"
-fi
-sync -f "$STATE"
-PHASE='podmiana plików'
-check_process
-for i in "${!JOBS[@]}"; do
-    p=${JOBS[i]}
-    [[ $(current_hash "$p") == "${BEFORE[$p]}" ]] || die "Plik zmienił się w trakcie: $p"
-    [[ ${BEFORE[$p]} != "${RESULT[$p]}" ]] || continue
-    if [[ $MODE == install ]]; then action='Instaluję'
-    elif [[ ${RESULT[$p]} == - ]]; then action='Usuwam dodany plik'
-    else action='Przywracam'
-    fi
-    info "[$((i+1))/${#JOBS[@]}] $action: $p..."
-    mkdir -p -- "$GAME/$(dirname -- "$p")"
-    if [[ ${RESULT[$p]} == - ]]; then rm -- "$GAME/$p"
-    else mv -T -- "$OP/new/$p" "$GAME/$p"
-    fi
-    CHANGED+=("$p")
-done
-PHASE='weryfikacja końcowa'
-for i in "${!JOBS[@]}"; do
-    p=${JOBS[i]}
-    [[ $(current_hash "$p") == "${RESULT[$p]}" ]] || die "Błędny wynik: $p"
-    if [[ ${BEFORE[$p]} == "${RESULT[$p]}" ]]; then action='Bez zmian'
-    elif [[ $MODE == install ]]; then action='Zainstalowano'
-    elif [[ ${RESULT[$p]} == - ]]; then action='Usunięto dodany plik'
-    else action='Przywrócono'
-    fi
-    info "[$((i+1))/${#JOBS[@]}] $action: $p"
-done
-if [[ $MODE == install ]]; then
-    for p in "${JOBS[@]}"; do INSTALLED[$p]=${RESULT[$p]}; done
-else INSTALLED=()
-fi
-write_manifest "$OP/installed.tsv" INSTALLED
-sync -f "$GAME"
-mv -T -- "$OP/installed.tsv" "$STATE/installed.tsv"
-# Stan zakończony; awaria dalszego logowania nie uruchamia rollbacku danych.
-CHANGED=()
-rmdir -- "$STATE/lock"
-LOCKED=0
-SUCCESS=1
-if [[ $MODE == install ]]; then message='Instalacja zakończona sukcesem :)'
-else message='Odinstalowanie zakończone sukcesem :)'
-fi
-printf '%s----------------------------------\n%s\n----------------------------------%s\n' "$GREEN" "$message" "$RESET"
-info "Kopie zachowano: $STATE"
+say '----------------------------------'
+finish 0

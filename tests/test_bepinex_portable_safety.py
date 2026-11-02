@@ -11,10 +11,20 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / '.opencode/skills/package/templates/bepinex-portable/build.py'
+SCRIPT = ROOT / '.agents/skills/package/templates/bepinex-portable/build.py'
 spec = importlib.util.spec_from_file_location('portable_builder_safety', SCRIPT)
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
+
+
+def case_sensitive_tmp():
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / 'Case'
+        probe.write_bytes(b'')
+        return not (Path(tmp) / 'case').exists()
+
+
+CASE_SENSITIVE = case_sensitive_tmp()
 
 
 class SafetyTests(unittest.TestCase):
@@ -57,11 +67,13 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Kolizja'):
             self.build()
 
+    @unittest.skipUnless(CASE_SENSITIVE, 'Wymaga systemu plikow rozrozniajacego wielkosc liter')
     def test_runtime_case_collisions_refused(self):
         self.write(self.runtime, 'bepinex/CORE/bepinex.DLL', b'second core')
         with self.assertRaisesRegex(ValueError, 'kolizja nazw'):
             self.build()
 
+    @unittest.skipUnless(CASE_SENSITIVE, 'Wymaga systemu plikow rozrozniajacego wielkosc liter')
     def test_plugin_case_collisions_refused(self):
         self.write(self.plugin, 'mymod/DATA/PL.JSON', b'second translation')
         with self.assertRaisesRegex(ValueError, 'kolizja nazw'):
