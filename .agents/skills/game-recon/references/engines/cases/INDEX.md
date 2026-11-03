@@ -15,7 +15,7 @@ Ta sama seria lub autor → zacznij od glosariusza (`../../../../glossary/refere
 | `blue-prince.md` | Blue Prince | Dogubomb / Raw Fury | Unity 6000.0, IL2CPP; BepInEx 6 | XUnity.AutoTranslator (słownik EN=PL) | TMP SDF statyczny | `blue-prince.md` | w toku |
 | `bloomtown.md` | Bloomtown: A Different Story | Lazy Bear Games | Unity 2022.3, Mono, Addressables | JSON w bundle | TMP SDF | — | RC6 |
 | `bug-fables.md` | Bug Fables | Moonsprout Games | Unity 2018.4, Mono | TextAsset `dialogues*` (PL w slocie ES) | TMP + BMFont | `bug-fables.md` | RC3, review ukończone |
-| `cassette-beasts.md` | Cassette Beasts | Bytten Studio / Raw Fury | Godot 3.5.1, PCK | PHashTranslation (`.translation`, smaz) | TTF dynamiczne + font bitmapowy | `cassette-beasts.md` | przekład ukończony |
+| `cassette-beasts.md` | Cassette Beasts | Bytten Studio / Raw Fury | Godot 3.5.1, PCK | PHashTranslation (`.translation`, smaz) | TTF dynamiczne + font bitmapowy | `cassette-beasts.md` | RC 0.9.2, 3 rundy review, zainstalowane |
 | `crypt-custodian.md` | Crypt Custodian | Kyle Thompson (autor Islets) | GameMaker YYC x64 | `translations.ini` (PL w `[english]`) | bitmapowe GM w `data.win` (UMT) | `crypt-custodian.md` | beta 1.0, gra ✔ |
 | `day-of-the-tentacle-remastered.md` | Day of the Tentacle Remastered | Double Fine / seria Maniac Mansion | własny (ELF/EXE), LPAK | `.info`, ClassicLoc, credits binarne | bitmapowe `.info` + CHAR Classic | `day-of-the-tentacle-remastered.md` | RC3 Linux + GOG |
 | `deaths-gambit.md` | Death's Gambit: Afterlife | White Rabbit | GameMaker YYC | C-stringi w `.data` EXE | bitmapowe GM | `deaths-gambit.md` | RC2 |
@@ -23,11 +23,11 @@ Ta sama seria lub autor → zacznij od glosariusza (`../../../../glossary/refere
 | `emberville-demo.md` | Emberville Demo | — | Unity 6000.1, Mono, Addressables | Unity Localization (`m_TableData`) | TMP dynamiczny | `emberville-demo.md` | — |
 | `fallen-aces.md` | Fallen Aces | — | Unity 6000.3, Mono (`data.unity3d`) | TXT `AcesData` + `ldstr` DLL | TMP SDF statyczny | `fallen-aces.md` | w toku |
 | `fran-bow.md` | Fran Bow | Killmonday Games | Unity 2021.3, Mono; BepInEx 5 | MonoBehaviour SpeechManager + Harmony na `TMP_Text` | TMP fallback z dynamicznego `Font` | `fran-bow.md` | w toku, próbka w grze ✔ |
-| `islets.md` | Islets | Kyle Thompson / Armor Games (autor Crypt Custodian) | GameMaker VM x86 | wielojęzyczny `translation_islets.ini` | bitmapowe GM w `data.win` (rekord in-place) | `islets.md` | RC5 |
+| `islets.md` | Islets | Kyle Thompson / Armor Games (autor Crypt Custodian) | GameMaker VM x86 | wielojęzyczny `translation_islets.ini` | bitmapowe GM w `data.win` + Scribble z `.yy` (3 fonty, rekord in-place) | `islets.md` | RC13, menu ✔, intro/dialogi niepotw. |
 | `keep-driving.md` | Keep Driving | — | GameMaker YYC x64 | Lyre 2.2.1 (CSV + binarny NSV) | rastrowe GM w `data.win` | `keep-driving.md` | przekład ukończony |
 | `lil-guardsman.md` | Lil' Guardsman | Hilltop Studios | Unity 2021.3, Mono, Addressables | Yarn `_stringTable` | TMP | — | — |
 | `metal-slug-tactics.md` | Metal Slug Tactics | Leikir Studio / Dotemu / seria Metal Slug | Unity 2022.3, Mono, Addressables | JSON/Ink | TMP SDF | — | gra ✔ |
-| `monster-sanctuary.md` | Monster Sanctuary | Moi Rai Games / Team17 | Unity 2018.4, Mono | MonoBehaviour `WorldData.LocaData` | 2D Toolkit (tk2d) bitmapa | `monster-sanctuary.md` | w toku |
+| `monster-sanctuary.md` | Monster Sanctuary | Moi Rai Games / Team17 | Unity 2018.4, Mono; BepInEx 5 (.NET 4.7.2) | MonoBehaviour `WorldData.LocaData` (JSON inject) | 2D Toolkit (tk2d) bitmapa `atlas0` | `monster-sanctuary.md` | RC3, 3 rundy review, gra ✔ |
 | `monster-train.md` | Monster Train | Shiny Shoe / seria Monster Train (cz. 1) | Unity 2019.4, Mono, Addressables | I2 Localization + Ink | MT Rail Display PL + Caveat TMP | `monster-train.md` | 0.1.0-rc2 |
 | `monster-train-2.md` | Monster Train 2 | Shiny Shoe / seria Monster Train (cz. 2) | Unity 2022.3, Mono, Addressables | I2 Localization + Ink | TMP SDF dynamiczny (atlasy inline) | `monster-train-2.md` | RC2, start gry ✔ |
 | `party-hard.md` | Party Hard | Pinokl Games / tinyBuild / seria Party Hard | Unity 5.4, Mono (Linux) | XML/TextAsset | BMFont + TMP | — | RC4 |

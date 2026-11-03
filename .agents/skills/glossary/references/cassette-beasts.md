@@ -71,7 +71,8 @@ Zasady ogólne:
 | Gauntlet / Magikrab’s Gauntlet / Gauntlet Train | Turniej / Turniej Magikraba / Pociąg Turniejowy | tryb walk po fabule; „turniej” wszędzie, nie „rękawica”, nie „próba”, nie „Gauntlet” |
 | Uncommon | niepospolity | rzadkość naklejek |
 | Rare | rzadki | rzadkość naklejek |
-| Nowhere Monarch / Nowhere Peasant | Monarcha Donikąd / Chłop z Donikąd | nazwa miejsca pozostaje „Donikąd” |
+| Nowhere Monarch / Nowhere Peasant | Monarcha Donikąd / Chłop Znikąd | „Donikąd” jako kierunek, „Znikąd” jako pochodzenie |
+| Town Hall | Ratusz | w grze: w ratuszu, do ratusza |
 
 ## Typy żywiołów
 

@@ -1,9 +1,9 @@
-# Cassette Beasts — Godot 3.5.1 PCK + PHashTranslation, font bitmapowy, DLC (zakończone, runtime NIEPOTWIERDZONE)
+# Cassette Beasts — Godot 3.5.1 PCK + PHashTranslation, font bitmapowy, DLC (RC 0.9.2, runtime NIEPOTWIERDZONE)
 
 Studio: Bytten Studio / Raw Fury. Steam AppID 1321440, Windows x64.
 Silnik: Godot 3.5.1. Teksty w `*.translation` (RSRC/PHashTranslation, smaz).
 DLC „Pier of the Unknown”: osobny `dlc/01_pier.pck` z własnym `metadata.tres`.
-Źródło: projekt `Cassette Beasts_PolishTranslation` (2026-11-02), gra nietknięta.
+Źródło: projekt `Cassette Beasts_PolishTranslation` (aktualizacja 2026-11-03, RC 0.9.2).
 
 ## Tekst i dowody
 - 9 tabel głównych PHashTranslation (11 308 wierszy) + `01_pier_release` (308).
@@ -27,15 +27,16 @@ DLC „Pier of the Unknown”: osobny `dlc/01_pier.pck` z własnym `metadata.tre
 - DLC: `tools/build_patched_dlc_pck.py`; 177 wpisów, 29 706 768 B.
 - Delta zamiast 1 GB payloadu: `tools/make_delta.py` (segmenty `o`/`b`, gzip,
   SHA-256 źródła i wyniku) + `package/installer/build.py` (PS1/BAT, backup,
-  `File.Replace`, rollback). ZIP 1,8 MB; główna delta 1 523 308 B gz, DLC 19 967 B gz.
-- Instalator sprawdzony na kopii gry: instalacja, ponowne uruchomienie,
-  deinstalacja, brak DLC, obca wersja pliku, brak payloadu. Gry nie uruchamiano.
+  `File.Replace`, rollback). Wydanie RC 0.9.2: `package/dist/CassetteBeasts_PL_0.9.2.zip`
+  (1 810 860 B, SHA-256 `9bc47af7…`); główna delta 1 523 287 B gz, DLC 19 967 B gz.
+- Instalator sprawdzony na kopii gry: instalacja 0.9.2, deinstalacja,
+  przywrócenie oryginałów i ponowna instalacja — OK. Wygląd w grze NIEPOTWIERDZONY.
 
 ## Font
 - Archaniołowie: VCR OSD Mono bez ąćęłńóśźż. Przebudowa z własnych konturów
   (`tools/build_archangel_pl_font.py`, 225 glifów, 18/18 PL, advance 1200),
   podmiana samego TTF pod `res://ui/fonts/archangel/archangel.vcr_osd_mono.ttf`,
-  bez zmian `.tres`. Wygląd w grze NIEPOTWIERDZONY.
+  bez zmian `.tres`. Wygląd w grze NIEPOTWIERDZONY (wymaga całkowitej przebudowy przed 1.0).
 
 ## Pułapki
 - Oryginalny `dlc/01_pier.pck` ma wyzerowane pola MD5 — weryfikator musi
@@ -43,7 +44,13 @@ DLC „Pier of the Unknown”: osobny `dlc/01_pier.pck` z własnym `metadata.tre
 - 16-bajtowe wyrównanie wpisów powoduje „brakujące” bajty przy rekonstrukcji;
   bez segmentów odstępów delta wychodzi krótsza.
 - DLC jest opcjonalne: instalator pomija je, gdy pliku nie ma.
-- Review: 623 propozycje główne + 32 DLC; decyzje: Gauntlet → „Turniej”,
-  New Wirral → „na New Wirral”, Nowhere → „Donikąd”.
+- Review (751 nałożonych propozycji w 3 rundach):
+  - Runda 1 (655 propozycji): Gauntlet → „Turniej”, New Wirral → „na New Wirral”,
+    Nowhere → „Donikąd”, Uncommon → „niepospolity”.
+  - Runda 2 (73 propozycje): audyt jakościowy AI (eliminacja kalek frazeologicznych,
+    korekta form przeszłych postaci żeńskich i męskich, neutralizacja zwrotów do gracza).
+  - Runda 3 (23 propozycje): audyt toponimów i nazw własnych (Town Hall → ratusz,
+    ujednolicenie stacji Mer-Line, gramofon, Chłop Znikąd, fleksja Anathem).
+- Weryfikacja: `wiersze=11616; puste_PL=0; PL==EN=714; błędy=0`.
 - Nie uruchamiać gry ani instalatora w katalogu gry bez zgody; dowody runtime
   oznaczać jako NIEPOTWIERDZONE.

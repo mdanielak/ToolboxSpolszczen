@@ -25,7 +25,19 @@ sklepu ani odporności na przyszłe aktualizacje. PowerShell 5.1 wymaga BOM dla
 skryptu UTF-8 z polskimi komunikatami. Test instalatora na kopii i poprawny hash
 wyniku nie potwierdzają działania ani renderu w uruchomionej grze.
 
+## Scribble: lista glifów z `<Font>.yy` (case: Islets)
+
+Jeśli w logu gry jest „Scribble: Welcome…”, tekst rysuje biblioteka Scribble. Wtedy **lista glifów jest czytana z plików
+`<Font>.yy` obok EXE** (Included Files), a nie z rekordu FONT w `data.win`; piksele nadal z atlasu w `data.win`. Dodanie glifów tylko do
+FONT+TXTR daje `?` mimo poprawnego atlasu. Łataj oba miejsca i zachowaj CRLF `.yy`. Szybki test: litery obecne w oryginale działają,
+dodane dają `?`. Nie zakładaj, że `.yy` w katalogu gry to artefakty dewelopera — sprawdź w logu, czy jest Scribble.
+
+## Eksport tekstu vs żywy plik językowy
+
+Eksportowany plik (np. `translation_*_english.ini`) może być starszy niż żywy wielojęzyczny INI. Porównaj zbiór ID i treść sekcji
+docelowej z żywym plikiem, zanim zaczniesz tłumaczyć; ID nieobecne w tłumaczeniu zostaną w grze po angielsku.
+
 ## Przypadki (indeks: `cases/INDEX.md`)
 - `cases/crypt-custodian.md` — YYC; test kanarka aktywnego INI; fonty bitmapowe przez UMT.
-- `cases/islets.md` — VM; wielojęzyczny INI; nowy chunk w data.win → crash, rekord in-place działa.
+- `cases/islets.md` — VM; wielojęzyczny INI; nowy chunk w data.win → crash, rekord in-place działa; Scribble czyta glify z `.yy`; nieaktualny eksport tekstu.
 - `cases/keep-driving.md` — YYC; Lyre 2.2.1 z binarnym NSV.

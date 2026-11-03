@@ -1,27 +1,38 @@
-# Monster Sanctuary — Unity 2018.4 / Mono, własna baza LocaData w MonoBehaviour, fonty 2D Toolkit (w toku)
+# Monster Sanctuary — Unity 2018.4 / Mono, własna baza LocaData w MonoBehaviour, fonty 2D Toolkit (tk2d), nakładka BepInEx 5 (.NET 4.7.2)
 
 Studio / seria: Moi Rai Games / Team17.
-Silnik: Unity 2018.4.30f1, Mono x64 (build Steam 2.2.2.1), Linux przez Proton.
-Tekst: MonoBehaviour `WorldData` (`sharedassets0.assets`, PathID 11374), `List<LocaDataEntry>` — 5484 wpisy.
-Fonty: bitmapowe 2D Toolkit (`tk2dFontData`), nie TMP. Glosariusz: `../../../../glossary/references/monster-sanctuary.md`.
-Źródło: projekt `Monster Sanctuary_PolishTranslation` (`docs/ANALIZA.md`, `EKSTRAKCJA.md`, `README.md`), 2026-11-02.
-Stan: rekonesans i ekstrakcja gotowe; przekład, fonty i plugin w toku — runtime NIEPOTWIERDZONE.
+Silnik: Unity 2018.4.30f1, Mono x64 (build Steam 2.2.2.1), Windows / Linux (Proton).
+Tekst: MonoBehaviour `WorldData` (`sharedassets0.assets`, PathID 11374), `List<LocaDataEntry>` — 5497 unikalnych kluczy (w tym warianty `##Female`).
+Fonty: bitmapowe 2D Toolkit (`tk2dFontData`), atlas `atlas0` (PathID 83 w `sharedassets0.assets`), dorysowane 18/18 znaków PL.
+Glosariusz: `../../../../glossary/references/monster-sanctuary.md`.
+Źródło: projekt `Monster Sanctuary_PolishTranslation`, wydanie RC3, 2026-11-03.
+Stan: spolszczenie ukończone w 100% (5497/5497 kluczy, 3 rundy review, 90 poprawek), nakładka portable BepInEx 5, gra ✔.
 
-## Tekst
-- Cała lokalizacja przechodzi przez `Utils.LocalizeString(input, key, asianFont, forceMale)` / `Utils.LOCA`;
-  język = enum `ELanguage` (EN, FR, ES, RU, IT, DE, CN, JP, PT) — brak slotu PL.
-- `LocaDataEntry`: 19 stringów (Key, String, 8 języków, 9 wariantów żeńskich) + `MaxChars` (limit UI);
-  tablica od bajtu 109348 do końca obiektu; stringi = uint32 długość + UTF-8 + wyrównanie do 4.
-- 12 wpisów ma `StringFemale` → eksport z sufiksem `##Female` (5496 pozycji).
-- Statyczny przegląd `Assembly-CSharp.dll` (ilspycmd 11.2): brak tekstów fabularnych poza bazą;
-  `Credits` (TextAsset) osobno, `FilterList` (filtr wulgaryzmów) nie tłumaczyć.
+## Tekst i runtime injection
+- Gra ładuje teksty do słownika przez `WorldData.BuildLocaDictionary()`, a odpytuje przez `Utils.LocalizeString(input, key, asianFont, forceMale)` / `Utils.LOCA`.
+- Brak natywnego slotu językowego PL (enum `ELanguage` zawiera tylko EN, FR, ES, RU, IT, DE, CN, JP, PT).
+- Zamiast modyfikować pliki `.assets`, zastosowano wtyczkę BepInEx 5 (`MonsterSanctuaryPL.dll`) z Harmony:
+  - Postfix na `WorldData.BuildLocaDictionary`: po zbudowaniu słownika gry zastępuje wartości polskimi wpisami z zewnętrznego pliku JSON `strings.json` w `BepInEx/plugins/MonsterSanctuaryPL/`.
+  - Prefix na `Utils.LocalizeString`: dynamicznie podmienia warianty płciowe (`##Female`) w zależności od płci wybranej przez gracza w `PlayerController.Instance.CharacterGender`.
+- Składnia formatowania w grze: `{0}`, `{1%}`, `{championsDefeated}`, `{Keyword}` (słowa kluczowe wyróżniane kolorem) oraz `\n`. Oryginał zawierał literówkę deweloperów `{0%]` w jednym wpisie (zachowaną w oficjalnych lokalizacjach).
 
-## Fonty
-- `NormalFont` / `SmallFont` (`tk2dFontData`, 1280 znaków, mapowanie `chars[kod Unicode]`);
-  pozycje PL istnieją, ale mają zerowe metryki i brak UV → trzeba dorysować glify w atlasie
-  i uzupełnić `tk2dFontChar`. Języki azjatyckie przełączają się na inny font.
+## Fonty i atlas 2D Toolkit (tk2d)
+- Gra używa 2D Toolkit (`tk2dTextMesh` / `tk2dFontData`) z atlasem bitmapowym `atlas0` (512x512, PathID 83 w `sharedassets0.assets`).
+- W atlasie zidentyfikowano pusty, przezroczysty pas o wysokości 30 pikseli (`y = 10..40`), w którym wrysowano 18/18 polskich glifów pixel-art, dopasowanych stylem i wysokością x-height do glifów bazowych:
+  - Znaki diakrytyczne powstały z precyzyjnie dorysowanych akcentów pikselowych (ogonki, kreski, kropki, przekreślenia).
+  - W `tk2dFontData` wstrzyknięto nowe definicje `tk2dFontChar` z obliczonymi współrzędnymi UV (`flipped = 0`).
+  - **Pułapka geometrii tk2d:** Oryginalne glify z `flipped = 1` w 2D Toolkit używają transpozycji `TRANSVERSE` (`Image.Transpose.TRANSVERSE`), a nie zwykłego obrotu 90°. Nowe znaki PL najbezpieczniej dodawać bez obrotu (`flipped = 0`).
+  - **Tuning metryk:**
+    * Małe `ł`: `p0.x = -1.0`, `adv = 4.0` (zapobiega nachodzeniu poprzedzającej litery).
+    * Wielkie `Ł`: usunięto czarny piksel przerywający pionowy słupek, `adv = 7.0`.
+    * Litera `W`: poszerzono prawy margines advance z 9.0 do 10.0 px.
 
-## Plan integracji (zalecany)
-- Portable BepInEx 5.4.x (Mono x64) + plugin C#: wstrzyknięcie PL do `WorldData.LocaData`/
-  `LocaDictionary` przy inicjalizacji, podmiana atlasu i `chars` tk2d w runtime, PL w `OptionsMenu`.
-  Bez zmian w `.assets`. Proton: `WINEDLLOVERRIDES="winhttp=n,b" %command%`.
+## Kluczowe pułapki i rozwiązania (Lessons Learned)
+1. **Target runtime w Unity 2018.4 Mono — brak `netstandard.dll`:**
+   - Wtyczka skompilowana domyślnie pod `netstandard2.0` kończy się cichym błędem Unity: `The script 'MonsterSanctuaryPL.Plugin' could not be instantiated!` i gra pozostaje w języku angielskim.
+   - Silnik Unity 2018.4.30f1 Mono ładuje `mscorlib 4.0.0.0` i `System 4.0.0.0`.
+   - **Rozwiązanie:** Skompilowanie projektu pod `.NET Framework 4.7.2` (`<TargetFramework>net472</TargetFramework>`) z użyciem pakietu NuGet `Microsoft.NETFramework.ReferenceAssemblies.net472`.
+2. **Kwantyfikatory w polszczyźnie dla potworów czempionów:**
+   - Dialogi i zadania często tłumaczyły „many Champion Monsters” formą męskoosobową (*„wielu / tylu... ilu / ilu potworów”*). W polszczyźnie potwory należą do kategorii męskozwierzęcej (*„wiele / tyle... ile / ile potworów czempionów”*).
+3. **Ujednolicenie nazw krain między mapą a zadaniami:**
+   - Sprawdzić zgodność banneru lokacji na mapie z dziennikiem zadań (np. *Horizon Beach* -> *Plaża Horyzontu*, *Ancient Woods* -> *Prastary Las*, *Snowy Peaks* -> *Ośnieżone Szczyty*).

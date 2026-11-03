@@ -1,5 +1,3 @@
-<!-- Glosariusz gry Monster Sanctuary: kopia z projektu (glossary.md), 2026-11-02. Źródło prawdy pozostaje w projekcie gry; tu do startu kolejnych gier z tej serii. -->
-
 # Glosariusz — Monster Sanctuary
 
 Zasady tłumaczenia, kluczowa terminologia, mechaniki i nazwy własne dla spolszczenia *Monster Sanctuary*.
