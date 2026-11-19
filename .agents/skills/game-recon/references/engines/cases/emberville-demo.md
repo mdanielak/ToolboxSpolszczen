@@ -31,4 +31,5 @@ Unity 6 (`6000.1.17f1`) / Mono (`MonoBleedingEdge`, `mono-2.0-bdwgc.dll`), Windo
   co skutkuje brakiem załadowania tabel/fontów, wyjątkiem `NullReferenceException` w `OptionsPanel.SyncSetup()` / `MainMenuManager.Start()` i czarnym ekranem na starcie gry.
 - `Emberville_Data/StreamingAssets/aa/catalog.bin` zawiera strukturę `AssetBundleRequestOptions` dla każdego bundla z polami `m_Crc` (uint32) oraz `m_BundleSize` (uint32).
 - Wyzerowanie pola `m_Crc` (`0x00000000`) w `catalog.bin` wyłącza weryfikację CRC dla danego bundla w `AssetBundleProvider` Unity.
-- Dołączenie spatchowanego `catalog.bin` do listy plików instalatora (`files` w `config.json`) całkowicie eliminuje problem i pozwala na bezbłędny start gry (potwierdzone w `Player.log`: 0 błędów, załadowano komplet 62593 obiektów).
+- **Krytyczna pułapka wersji:** `catalog.bin` musi być spatchowaną kopią z AKTUALNEGO buildu gry, a nie przeniesionym plikiem z innej wersji/paczki! Starszy `catalog.bin` odwołuje się do starych bundli monoskryptów (np. `..._monoscripts_fe9b74ba...`), co wywołuje błąd `RemoteProviderException: Invalid path in AssetBundleProvider` i czarny ekran po logo Unity.
+- Dołączenie spatchowanego bieżącego `catalog.bin` do listy plików instalatora (`files` w `config.json`) całkowicie eliminuje problem i pozwala na bezbłędny start gry.

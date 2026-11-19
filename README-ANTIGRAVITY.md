@@ -49,13 +49,13 @@ oraz wywołuje przez `invoke_subagent` z `Workspace: "inherit"`:
 
 | Rola | Model (`invoke_subagent`) | Zapis | Przeznaczenie |
 |---|---|---|---|
-| **Orchestrator** (główna sesja) | **Gemini 3.8 Flash** (wybierz przy starcie `agy`) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
+| **Orchestrator** (główna sesja) | **Gemini 4 Hydrogen** (wybierz przy starcie `agy`) | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx/delty, wydanie ZIP |
 | **`fonts`** | `pro` (Gemini 4 Argon) | Tak | Polskie glify (`ąćęłńóśźż`), metryki, atlasy TMP/SDF i ładowanie runtime |
 | **`expert`** | `pro` (Gemini 4 Argon), **tylko na żądanie** | Tak | Trudne blokady: nieznany format/archiwum, crash gry, plugin C#/BepInEx po nieudanych próbach |
-| **`translator`** | `flash` (Gemini 3.8 Flash) | Tak | Sekwencyjny przekład EN→PL w **jednej ciągłej sesji (`conversationId` + `send_message`)** |
-| **`reviewer`** | `flash` (Gemini 3.8 Flash) | Tak | Końcowy przegląd EN↔PL całego zakresu; zapisuje wyłącznie `docs/REVIEW.md` i `docs/review-fixNN.json` |
-| **`helper`** | `flash` (Gemini 3.8 Flash) | Tak | Małe, jednoznaczne poprawki z zatwierdzonego `REVIEW.md` oraz `commit`/`push` na wyraźne polecenie |
-| **`research`** (wbudowany) | `flash` (Gemini 3.8 Flash, read-only) | Nie | Ciężki statyczny rekonesans wielu dekompilatów C#/IL i zasobów bez obciążania kontekstu orchestratora |
+| **`translator`** | `inherit` (Gemini 4 Hydrogen, low) | Tak | Sekwencyjny przekład EN→PL w **jednej ciągłej sesji (`conversationId` + `send_message`)** |
+| **`reviewer`** | `inherit` (Gemini 4 Hydrogen, medium) | Tak | Końcowy przegląd EN↔PL całego zakresu; zapisuje wyłącznie `docs/REVIEW.md` i `docs/review-fixNN.json` |
+| **`helper`** | `inherit` (Gemini 4 Hydrogen, low) | Tak | Małe, jednoznaczne poprawki z zatwierdzonego `REVIEW.md` oraz `commit`/`push` na wyraźne polecenie |
+| **`research`** (wbudowany) | `inherit` (Gemini 4 Hydrogen, read-only) | Nie | Ciężki statyczny rekonesans wielu dekompilatów C#/IL i zasobów bez obciążania kontekstu orchestratora |
 | **`image-generator`** (wbudowany) | Natywny generator | Tak | Opcjonalne rozszerzenie tła 1:1 w `game-header-pl` przed dodaniem flagi PL (z fallbackiem Pillow) |
 
 W danej chwili może działać **maksymalnie jeden subagent zapisujący** (`max_concurrent_writers = 1`).

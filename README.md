@@ -132,13 +132,13 @@ Toolbox uczy się z każdej ukończonej gry (`$spolszcz-lekcje` lub automatyczni
 
 | Rola | Konfiguracja Antigravity | Zapis | Przeznaczenie |
 |---|---|---|---|
-| **Orchestrator** | Sesja główna (**Gemini 3.8 Flash**) | Tak | Rekonesans, ekstrakcja, integracja, kompilacja C#/BepInEx, budowa paczki |
+| **Orchestrator** | Sesja główna (**Gemini 4 Hydrogen**) | Tak | Rekonesans, ekstrakcja, integracja, kompilacja C#/BepInEx, budowa paczki |
 | **`fonts`** | `Model: "pro"` (**Gemini 4 Argon**) | Tak | Polskie znaki, metryki, atlasy TMP/SDF i ładowanie w runtime |
 | **`expert`** | `Model: "pro"` (**Gemini 4 Argon**, tylko na żądanie) | Tak | Trudne przypadki, w których orchestrator utknął: format, crash, plugin |
-| **`translator`** | `Model: "flash"` (**Gemini 3.8 Flash**, ciągłe `conversationId`) | Tak | Sekwencyjny przekład EN→PL całego zakresu w jednej sesji |
-| **`reviewer`** | `Model: "flash"` (**Gemini 3.8 Flash**) | Tak | Końcowy przegląd EN↔PL (`docs/REVIEW.md`) |
-| **`helper`** | `Model: "flash"` (**Gemini 3.8 Flash**) | Tak | Małe poprawki z zatwierdzonego review oraz `commit`/`push` na polecenie |
-| **`research`** | `Model: "flash"` (**Gemini 3.8 Flash**, read-only) | Nie | Ciężki statyczny rekonesans wielu dekompilatów i zasobów |
+| **`translator`** | `Model: "inherit"` (**Gemini 4 Hydrogen**, low, ciągłe `conversationId`) | Tak | Sekwencyjny przekład EN→PL całego zakresu w jednej sesji |
+| **`reviewer`** | `Model: "inherit"` (**Gemini 4 Hydrogen**, medium) | Tak | Końcowy przegląd EN↔PL (`docs/REVIEW.md`) |
+| **`helper`** | `Model: "inherit"` (**Gemini 4 Hydrogen**, low) | Tak | Małe poprawki z zatwierdzonego review oraz `commit`/`push` na polecenie |
+| **`research`** | `Model: "inherit"` (**Gemini 4 Hydrogen**, read-only) | Nie | Ciężki statyczny rekonesans wielu dekompilatów i zasobów |
 
 ### Codex CLI (`codex`)
 

@@ -1,0 +1,120 @@
+# FontPL
+
+Dorabia brakujące polskie litery `ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ` w fontach gier — **w kroju projektanta**:
+znaki diakrytyczne bierze z tego samego fontu, a kiedy font nie ma od kogo ich wziąć, rysuje je
+modelem dopasowanym do 98 krojów z prawdziwymi polskimi literami.
+
+Obsługuje TTF, OTF (CFF), TTC/OTC, WOFF/WOFF2 oraz fonty pikselowe. Daje też podgląd do akceptacji
+i glify do atlasów (bitmapa albo SDF w konwencji TextMeshPro) z metrykami.
+
+W ToolboxSpolszczen jest dostępny jako skill `fontpl-v2` (na żądanie; domyślną ścieżką pozostaje
+`font-check`).
+
+## Instalacja
+
+Python 3.10+.
+
+```sh
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt      # Windows: .venv\Scripts\python.exe
+```
+
+## Użycie
+
+```sh
+python run_fontpl.py sprawdz FONT_LUB_KATALOG...          # co font naprawdę ma
+python run_fontpl.py napraw Font.ttf -o out --podglad       # dorób brakujące litery
+python run_fontpl.py podglad out/Font.ttf --przed Font.ttf -o podglad.png
+python run_fontpl.py glify out/Font.ttf --rozmiar 64 --sdf 8 -o atlas/
+```
+
+| `napraw` | |
+|---|---|
+| `-o KATALOG` | zapis do katalogu (domyślnie obok: `*_PL.ttf`) |
+| `--w-miejscu` | nadpisz plik, kopia jako `*.orig` |
+| `--znaki ąę` | tylko wybrane litery |
+| `--przebuduj` | złóż od nowa także litery, które font już ma |
+| `--blizniaki DIR` | gdzie szukać pełnej wersji tego samego kroju (domyślnie fonty systemowe) |
+| `--bez-blizniaka` | nie szukaj pełnej wersji |
+| `--podglad` | zapisz też PNG przed/po |
+
+`sprawdz` kończy się kodem 3, gdy czegoś brakuje — nadaje się do skryptów.
+
+## Skąd się biorą znaki
+
+Od najlepszego źródła (raport `napraw` podaje je przy każdej literze):
+
+1. **bliźniak** — ten sam krój i styl w pełnej wersji (np. w systemie). Używany tylko wtedy, gdy
+   litera bazowa jest identyczna (IoU ≥ 0,985) — nie mieszamy rysunków dwóch wersji kroju.
+2. **font** — znak wycięty z gotowej litery tego fontu (`é` − `e` daje kreskę projektanta),
+   znak samodzielny (`U+0301`, `´`, `˛`), lustro własnego grawisu, kropka znad `i`.
+3. **rysowany** — ogonek i kreska `ł` z modeli dopasowanych do prawdziwych krojów (osobno dla
+   krojów szeryfowych i bezszeryfowych), kreska i kropka — z grubości laski kroju.
+
+Zasady ustawienia, zmierzone na 98 krojach z prawdziwymi polskimi literami:
+
+* litera ze znakiem ma **dokładnie szerokość litery bazowej** — ogonek może wystawać (tak robią
+  wszystkie zmierzone kroje),
+* kreski nad minuskułami stoją na jednej wysokości, jak w `é`/`ó`; poziomo według tabeli dla
+  każdej litery (nad `c` wyraźnie bardziej w prawo niż nad `o`, nad `N` prawie na środku),
+* kropka `ż` to kropka znad `i` — ten sam rozmiar i ta sama wysokość; kropka `Ż` ma środek
+  na wysokości środka kreski `Ó`,
+* kreska `ł` ma grubość **poziomej belki** `H` (nie laski — w krojach kontrastowych to duża różnica),
+* cedylla nigdy nie jest ogonkiem (zawija się w drugą stronę).
+
+Nowa litera dziedziczy kerning litery bazowej (GPOS i stara tabela `kern`) oraz klasę GDEF.
+Ustawiany jest bit strony kodowej 1250 w `OS/2` (Windows/GDI sprawdza go przy polskim tekście).
+Kontury są scalane bez nakładek, więc wyglądają tak samo przy regule nonzero i even-odd.
+W fontach pikselowych znaki leżą na siatce pikseli, a kontury litery bazowej zostają nietknięte.
+Plik po zapisie jest otwierany od nowa i sprawdzany.
+
+## Jakość
+
+`tools/benchmark.py` usuwa polskie litery z krojów, które je mają (jak w fontach gier: zostaje samo
+ASCII albo Latin-1), odbudowuje je i porównuje z oryginałem projektanta (IoU konturów i szerokości).
+Wyniki dla aktualnych modeli: zob. sekcję „Wyniki” na końcu.
+
+## Granice
+
+* fonty zmienne (`fvar`, CFF2) — najpierw zrób instancję statyczną,
+* font z 65 535 glifami nie przyjmie nowych,
+* nowe glify nie mają hintingu; tabele `hdmx`/`LTSH`/`DSIG` są usuwane (opcjonalne, nieaktualne po zmianie),
+* FontPL nie zapisuje zasobów silnika (bundle Unity, paki Unreal) — daje font i glify do atlasów.
+
+## Dla deweloperów
+
+```
+fontpl/        pakiet: polish (litery), profile (pomiary kroju), donors (znaki z fontu),
+               synth (modele rysowane), compose (składanie), writer (zapis tabel), fix (całość),
+               inspect (diagnoza), corpus (wyszukiwanie fontów), render (podgląd, glify, SDF), cli
+tools/         benchmark.py, calibrate.py (scipy), measure_anchors.py, debugdraw.py
+tests/         python -m unittest discover -s tests
+```
+
+Pomysły podpatrzone w OgonekFix (bez kodu): cedylla ≠ ogonek, wykrywanie atrap, scalanie konturów,
+lustro grawisu jako kreska, pełna wersja kroju z systemu jako źródło.
+
+## Wyniki
+
+98 krojów z systemu (DejaVu, Liberation, Noto, URW/GhostScript, FreeFont), polskie litery usunięte
+i odbudowane. IoU: 1,0 = kontur identyczny z narysowanym przez projektanta. „Sam znak” to tylko to,
+co dorobione ponad literę bazową — miara surowa: przesunięcie kreski o 2% em obniża ją wyraźnie.
+
+| | FontPL | OgonekFix |
+|---|---|---|
+| IoU całej litery, font Latin-1 | **0,928** | 0,851 |
+| IoU samego znaku, font Latin-1 | **0,719** | 0,197¹ |
+| IoU samego znaku, font tylko ASCII | **0,613** | 0,168¹ |
+| zła szerokość `ą` (na 98) | **3** | 81 |
+| zła szerokość `Ą` / `Ę` | **4 / 3** | 68 / 71 |
+
+¹ OgonekFix poszerza literę i przesuwa ją w prawo, więc „sam znak” zawiera u niego część
+przesuniętej litery — porównanie całej litery jest dla niego sprawiedliwsze.
+
+Mediany IoU samego znaku (Latin-1): kreski z fontu 0,63–0,77, kropki 0,70–0,73, rysowane ogonki
+0,53–0,57 (bezszeryfowe 0,62, szeryfowe 0,39), rysowane `ł` 0,34, `Ł` 0,42.
+
+Słabsze miejsca (do dalszej pracy): ogonki w krojach szeryfowych i kursywach (cienki, włosowy
+ogon trudno oddać modelem pędzla), kreska `ł` w krojach, w których projektant poszerza literę
+(39 z 98 — FontPL trzyma szerokość `l`). Najlepszy wynik daje zawsze bliźniak: pełna wersja tego
+samego kroju (`--blizniaki`) — wtedy litera jest dokładnie ta, którą narysował projektant.

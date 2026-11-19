@@ -36,35 +36,43 @@ inne środowisko: jego narzędzie obrazów), wyślij oryginał z poleceniem (po 
 > exactly as they are — same letters, shapes, proportions and position relative to each other. Do not add
 > any text, watermark, border, frame, flag or blur. Output a single square image.
 
-Sprawdź wynik **zanim** pójdziesz dalej: litery tytułu identyczne z oryginałem (żadnych zmienionych
-lub nowych liter), postacie nie zdeformowane, brak dodatkowych napisów, brak widocznych szwów.
-Przy błędzie popraw prompt i spróbuj ponownie (maks. 3 próby); flagi nie proś AI rysować — generatory
-mylą kolejność kolorów, flagę nakłada skrypt.
+Nie musisz pilnować liter tytułu w wyniku AI: skrypt z kroku 2 odszukuje oryginał w kwadracie
+i wkleja z powrotem jego piksele, więc tytuł i postacie są identyczne z oryginałem nawet wtedy, gdy
+generator je przerysował. Sprawdź tylko nowe pasy: styl zgodny z grą, brak dodatkowych napisów,
+brak szwu na granicy. Gdy skrypt wypisze „UWAGA: nie znaleziono oryginału”, AI zmieniło kompozycję
+(przesunęło lub przycięło scenę) — popraw prompt i spróbuj ponownie (maks. 3 próby). Flagi nie proś
+AI rysować — generatory mylą kolejność kolorów, flagę nakłada skrypt.
 
 ## Krok 2 — flaga obok tytułu (skrypt, deterministycznie)
 
-Odczytaj z podglądu kwadratu prostokąt samego napisu tytułu (`X0,Y0,X1,Y1` w pikselach) i uruchom:
+Odczytaj z podglądu kwadratu prostokąt samego napisu tytułu (`X0,Y0,X1,Y1` w pikselach; przy
+tytule w kilku linijkach — wszystkich linii razem i podaj ich liczbę w `--title-lines`) i uruchom:
 
 ```bash
 "<python z Pillow>" "<toolbox>/.agents/skills/game-header-pl/scripts/create_header.py" \
   --source "work/header/kwadrat_ai.png" --square --original "work/header/oryginal.jpg" \
-  --title "Tytuł Gry" --output-dir package --flag-after-title X0,Y0,X1,Y1
+  --title "Tytuł Gry" --output-dir package --flag-after-title X0,Y0,X1,Y1 [--title-lines 2] \
+  --check work/header/kontrola.png
 ```
 
-Flaga staje tuż za tytułem, na środku jego wysokości. Gdy brak miejsca po prawej (np. tytuł przy
-krawędzi), podaj pozycję ręcznie: `--flag-at X,Y,H` (lewy górny róg i wysokość flagi). Python: środowisko
+Flaga staje tuż za ostatnią linią tytułu, na środku jej wysokości, wysokości ok. wielkich liter.
+Gdy po prawej brak miejsca, skrypt sam stawia ją po lewej; pozycję ręczną daje `--flag-at X,Y,H`
+(lewy górny róg i wysokość). `--check` zapisuje arkusz kontrolny (oryginał | wynik | powiększenie
+flagi z tytułem) — oglądaj właśnie jego, nie miniaturę. Python: środowisko
 z `.agents/workflow.md` (wspólny `.venv` z Pillow) albo projektu; nie instaluj pakietów bez zgody.
 
 ## Fallback bez narzędzia obrazów AI
 
-Ten sam skrypt bez `--square`, na zwykłym headerze: cały oryginał na środku, tło z tej samej grafiki
-powiększonej i rozmytej, miękkie przejście krawędzi; flaga obok tytułu jak wyżej (współrzędne tytułu
-w gotowym kwadracie = współrzędne w oryginale + przesunięcie na środek). Nazwij to „kompozycja
-z rozmytym tłem”, nie „generowanie AI”. Poinformuj użytkownika, że wersja AI wygląda lepiej.
+Ten sam skrypt bez `--square`, na zwykłym headerze: cały oryginał na środku, a pasy nad i pod nim
+(albo po bokach) to przedłużenie krawędzi sceny — lustrzane odbicie z narastającym rozmyciem, więc
+bez szwu i bez powielonych postaci. Flaga obok tytułu jak wyżej (współrzędne tytułu w gotowym
+kwadracie = współrzędne w oryginale + przesunięcie na środek). Nazwij to „kompozycja z przedłużonym
+tłem”, nie „generowanie AI”. Poinformuj użytkownika, że wersja AI wygląda lepiej.
 
 ## Wynik i kontrola
 
-`package/<Tytul>_header.jpeg` (oryginał) i `package/<Tytul>_header_PL.jpeg` (kwadrat, JPEG q95).
+`package/<Tytul>_header.jpeg` (oryginał — przy źródle JPEG kopia bajt w bajt, inaczej JPEG q95)
+i `package/<Tytul>_header_PL.jpeg` (kwadrat, JPEG q95).
 Skrypt nie nadpisuje istniejących plików bez `--overwrite` — nie niszcz ręcznej wersji użytkownika.
 **Obejrzyj gotowy obraz** i potwierdź: flaga przy tytule, biały u góry, tytuł nienaruszony, brak szwów.
 Nie dodawaj grafik do `GameFiles/` ani do gry. Na końcu podaj źródło, metodę (AI czy rozmyte tło),

@@ -1,0 +1,185 @@
+"""Znaki diakrytyczne rysowane od zera - gdy font nie ma żadnego dawcy.
+
+Stałe nie są zgadywane: zostały dopasowane (``tools/calibrate.py``) do 98
+krojów z prawdziwymi polskimi znakami tak, by kształt i położenie
+syntetycznego znaku jak najlepiej pokrywały się z narysowanym przez
+projektanta (miara: IoU konturów). Długości są w em, grubości względem laski
+albo belki kroju.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import pathops
+
+from . import geometry as g
+from .profile import FontProfile
+
+
+# --- ogonek -----------------------------------------------------------------
+
+@dataclass(frozen=True)
+class OgonekModel:
+    # zaczep: środek nasady = prawy koniec stopy litery - k * laska
+    # (mediany z 60 krojów, zmierzone wprost na prawdziwych ogonkach)
+    attach_a: float = 0.805
+    attach_e: float = 0.349
+    attach_A: float = 0.728
+    attach_E: float = 0.717
+    # oś haczyka (em): w dół i w lewo, potem czubkiem w prawo
+    bulge: float = 0.050    # wybrzuszenie w lewo w 1/3 drogi
+    bend: float = 0.090     # na jakiej głębokości jest to wybrzuszenie
+    bottom_x: float = 0.010  # przesunięcie dna względem nasady (+ w lewo)
+    depth: float = 0.185    # głębokość dna
+    tip_x: float = 0.110    # czubek: w prawo od nasady
+    tip_rise: float = 0.42  # czubek: na jakiej części głębokości
+    # grubość
+    root: float = 0.80      # nasada (× laska)
+    tip: float = 0.50       # czubek (× nasada)
+    swell: float = 0.10     # pogrubienie w łuku (× nasada)
+    # skala całości względem wysokości x (0 = stała w em)
+    size_by_xheight: float = 0.0
+    merge: float = 0.025    # ile nasada wchodzi w literę (em)
+
+    def attach_k(self, base: str) -> float:
+        return {"a": self.attach_a, "e": self.attach_e,
+                "A": self.attach_A, "E": self.attach_E}.get(base, self.attach_a)
+
+
+# kroje bezszeryfowe: 26 krojów, IoU 0,621 (tools/calibrate.py --style sans)
+OGONEK = OgonekModel(attach_a=0.605, attach_e=0.231, attach_A=0.393, attach_E=0.575,
+                     bulge=0.165, bend=0.151, bottom_x=0.004, depth=0.225, tip_x=0.059,
+                     tip_rise=0.659, root=0.841, tip=0.740, swell=0.066, size_by_xheight=-0.005)
+# kroje szeryfowe: 25 krojów, IoU 0,389 (tools/calibrate.py --style serif) - zaczep przy szeryfie
+OGONEK_SERIF = OgonekModel(attach_a=0.839, attach_e=0.145, attach_A=0.642, attach_E=0.356,
+                           bulge=0.201, bend=0.141, bottom_x=0.004, depth=0.194, tip_x=0.042,
+                           tip_rise=0.510, root=1.024, tip=0.895, swell=0.075, size_by_xheight=-0.005)
+_STEPS = 32
+
+
+def ogonek_model(profile: FontProfile) -> OgonekModel:
+    return OGONEK_SERIF if profile.serif else OGONEK
+
+
+def foot(profile: FontProfile, base: str) -> tuple[float, float, float]:
+    """Prawa stopa litery: (lewy, prawy koniec, wysokość pomiaru)."""
+    path, box = profile.path(base), profile.box(base)
+    y = box.y0 + max(box.height * 0.04, profile.upm * 0.012)
+    spans = g.h_spans(path, y) or [(box.x0, box.x1)]
+    left, right = spans[-1]
+    return left, right, y
+
+
+def ogonek_root(profile: FontProfile, base: str,
+                model: OgonekModel | None = None) -> tuple[float, float]:
+    """Punkt nasady ogonka: (x, dolna krawędź litery w tym miejscu)."""
+    model = model or ogonek_model(profile)
+    left, right, _ = foot(profile, base)
+    stem = profile.cap_stem if base.isupper() else profile.stem
+    x = right - model.attach_k(base) * stem
+    x = min(max(x, left + min(stem, right - left) * 0.5), right)
+    below = g.v_spans(profile.path(base), x)
+    y = below[0][0] if below else profile.box(base).y0
+    return x, y
+
+
+def ogonek_axis(model: OgonekModel, scale: float, root: tuple[float, float]):
+    rx, ry = root
+    p0 = (rx, ry + model.merge * scale)
+    p1 = (rx - model.bulge * scale, ry - model.bend * scale)
+    p2 = (rx - model.bottom_x * scale, ry - model.depth * scale)
+    p3 = (rx + model.tip_x * scale, ry - model.depth * model.tip_rise * scale)
+    return g.cubic_points(p0, p1, p2, p3, _STEPS)
+
+
+def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) -> pathops.Path:
+    """Ogonek pod literą ``base``, już na swoim miejscu (bez scalenia z literą)."""
+    model = model or ogonek_model(profile)
+    em = profile.upm
+    scale = em * (profile.x_height / (em * 0.5)) ** model.size_by_xheight
+    root = ogonek_root(profile, base, model)
+    axis = ogonek_axis(model, scale, root)
+    stem = profile.cap_stem if base.isupper() else profile.stem
+    t0 = min(max(stem * model.root, em * 0.03), em * 0.11)
+    widths = []
+    for i in range(len(axis)):
+        t = i / (len(axis) - 1)
+        linear = t0 * (1 - t * (1 - model.tip))
+        widths.append(linear + t0 * model.swell * math.sin(math.pi * t))
+    shape = g.stroke_along(axis, widths)
+    if profile.slant:
+        shape = g.sheared(shape, profile.slant, root[1])
+    return shape
+
+
+# --- przekreślenie ł / Ł --------------------------------------------------------
+
+@dataclass(frozen=True)
+class StrokeModel:
+    center: float = 0.524      # środek kreski na tej części wysokości litery
+    center_upper: float = 0.49
+    slope: float = 0.638        # nachylenie osi (dy/dx)
+    slope_upper: float = 0.608
+    left: float = 0.846         # ile wystaje w lewo za laskę (× laska)
+    left_upper: float = 0.846
+    right: float = 0.925        # ile wystaje w prawo za laskę (× laska)
+    right_upper: float = 1.471
+    thick: float = 1.059        # grubość (× belka poprzeczna H)
+    thick_upper: float = 1.185
+
+
+STROKE = StrokeModel()
+
+
+def stem_span(profile: FontProfile, base: str,
+              model: StrokeModel = STROKE) -> tuple[float, float, float]:
+    """Laska ``l``/``L``: (lewa, prawa krawędź na wysokości kreski, wysokość)."""
+    path, box = profile.path(base), profile.box(base)
+    upper = base.isupper()
+    y = box.y0 + box.height * (model.center_upper if upper else model.center)
+    spans = g.h_spans(path, y) or [(box.x0, box.x1)]
+    # laska to skrajnie lewy odcinek (w "L" po prawej jest jeszcze stopka niżej)
+    return spans[0][0], spans[0][1], y
+
+
+def stroke(profile: FontProfile, base: str, model: StrokeModel = STROKE) -> pathops.Path:
+    """Ukośna kreska przez laskę, z pionowo ściętymi końcami."""
+    upper = base.isupper()
+    left_edge, right_edge, cy = stem_span(profile, base, model)
+    width = right_edge - left_edge
+    stem = width / math.sqrt(1 + profile.slant ** 2)
+    x0 = left_edge - stem * (model.left_upper if upper else model.left)
+    x1 = right_edge + stem * (model.right_upper if upper else model.right)
+    slope = model.slope_upper if upper else model.slope
+    half = profile.bar * (model.thick_upper if upper else model.thick) / 2
+    cx = (left_edge + right_edge) / 2
+    y_at = lambda x: cy + (x - cx) * slope  # noqa: E731
+    return g.polygon([(x0, y_at(x0) - half), (x0, y_at(x0) + half),
+                      (x1, y_at(x1) + half), (x1, y_at(x1) - half)])
+
+
+# --- kreska i kropka (ostateczność: font nie ma nawet ` ani kropki nad i) ---
+
+def acute(profile: FontProfile, base_box: g.Box, upper: bool) -> pathops.Path:
+    """Klinowata kreska nachylona ~50°, grubsza u góry, jak w typowym akcencie."""
+    em = profile.upm
+    stem = profile.cap_stem if upper else profile.stem
+    gap = em * (0.05 if upper else 0.075)
+    height = em * (0.13 if upper else 0.17)
+    run = height * 0.75
+    bottom = base_box.y1 + gap
+    cx = base_box.cx + run * 0.15 + profile.slant * (bottom + height / 2)
+    axis = [(cx - run / 2, bottom), (cx + run / 2, bottom + height)]
+    wide, narrow = stem * 0.95, stem * 0.45
+    return g.stroke_along(g.cubic_points(axis[0], axis[0], axis[1], axis[1], 4),
+                          [narrow + (wide - narrow) * i / 4 for i in range(5)])
+
+
+def dot(profile: FontProfile, center: tuple[float, float], upper: bool) -> pathops.Path:
+    """Okrągła kropka o średnicy ~1,15 laski."""
+    r = (profile.cap_stem if upper else profile.stem) * 0.58
+    pts = [(center[0] + r * math.cos(a * math.pi / 16), center[1] + r * math.sin(a * math.pi / 16))
+           for a in range(32)]
+    return g.polygon(pts)

@@ -210,11 +210,23 @@ Pixel→Noto→Pixel i osobny bundle czterech źródeł PL opisano w
 [cases/roots-of-pacha.md](cases/roots-of-pacha.md). Nie uogólniać tej kolejności
 na natywne TMP ani inne gry bez sprawdzenia ich loadera.
 
+## Enigma of Fear — Unity 6 IL2CPP, I2 Localization, TMP SDF + DXT1/5 w .resS (2026-11-15)
+
+Szczegóły i dowody: [cases/enigma-of-fear.md](cases/enigma-of-fear.md). Unity 6000.3.21f1 (Unity 6) / IL2CPP x64 / Windows / Proton; I2 Localization 18 854 termy; 250+ tekstur dowodów i rekwizytów 3D.
+
+- **Unity 6 IL2CPP i I2 Localization bez typetree:** Obiekt `I2Languages` (PathID 101412, 14,8 MB) w `resources.assets`. Zapis przez `UnityPy.save()` powoduje korupcję tabeli lub błąd `ValueError: Expected to read 0 bytes, but only read N bytes`. Rozwiązanie: autorski kodek binarny (`tools/i2_tool.py`), 100% bajtowy round-trip (14 803 916 B). Podmiana Slotu 1 (`en-US`) z etykietą wyświetlaną „Polski” zapewnia automatyczny start gry po polsku na Steam.
+- **Odseparowanie stałych assetów i Kickstartera:** Z 18 854 wpisów wyizolowano 12 160 nagrobków wspierających z Kickstartera (`Tumbas/`) oraz 58 ścieżek `Fontes/`, chroniąc strukturę przed uszkodzeniem.
+- **Dwujęzyczne źródło przekładu:** Tłumaczenie na bazie angielskiego (struktura, tagi TMP `<line-indent>`, `<size>`) z weryfikacją w oryginalnym brazylijskim portugalskim (kanon uniwersum *Ordem Paranormal* i intencje autorów).
+- **TMP SDF strumieniowane z .resS:** Atlasy TextMeshPro nie leżą w `.assets`, lecz ich piksele mipv leżą w 9,1 GB pliku `resources.assets.resS`. Wstrzyknięcie 18/18 polskich znaków do `Exo2-Bold SDF` i `merriweather.light SDF` wykonano na znanych offsetach bez przebudowy całego kontenera.
+- **Wsadowa lokalizacja tekstur DXT1/DXT5 w pamięci RAM:** Zamiast operacji przez UnityPy na wielogigabajtowym `resS`, użyto bezpośredniego strumieniowego I/O (`seek`/`write`) w połączeniu z `etcpak` do kompresji w locie (~0,15 s na teksturę 2048×2048). Wygenerowano i wstrzyknięto 11 rekwizytów fizycznych (koperty, tablice, graffiti, UV) oraz wsadowo 239 stron dokumentów akt śledczych (w 35 s). Rozmiar pliku `resS` pozostał dokładnie identyczny z oryginałem (9 136 993 920 B).
+
 ## Przypadki (indeks: `cases/INDEX.md`)
 - `cases/ale-abbey.md` — IL2CPP + BepInEx 6; TSV z mieszanymi końcami linii; cykl inicjalizacji TMP w pluginie.
 - `cases/blue-prince.md` — IL2CPP + XUnity.AutoTranslator; statyczne TMP SDF przebudowane z natywnego TTF.
+- `cases/emberville-demo.md` — Unity 6, Unity Localization & Addressables, dynamiczny TMP.
+- `cases/enigma-of-fear.md` — Unity 6 IL2CPP, I2 Localization, TMP SDF + wsadowe tekstury DXT1/5 w .resS.
 - `cases/fallen-aces.md` — Mono; teksty w zewnętrznych TXT + `ldstr`; poprawka 5 TMP w `data.unity3d`.
-- `cases/fran-bow.md` — Mono + Harmony na `TMP_Text`; fallback TMP z dynamicznego `Font` w runtime.
+- `cases/fran-bow.md` — Mono + Harmony na `TMP_Text`; fallback TMP z dynamicznego `Font` + podzbiór TTF; tekstury `SpriteRenderer`/`Image` z `textures.bin`.
 - `cases/monster-sanctuary.md` — Mono; własna baza LocaData w MonoBehaviour; fonty 2D Toolkit.
 - `cases/monster-train.md` — I2 Localization + Ink (cz. 1 serii); TMP statyczne.
 - `cases/monster-train-2.md` — I2 Localization + Ink (cz. 2); crash FontEngine przy strumieniowanych atlasach.

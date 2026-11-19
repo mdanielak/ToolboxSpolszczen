@@ -1,0 +1,167 @@
+"""Pomiary kroju, z których korzystają wszystkie dorabiane znaki.
+
+Liczymy je raz na font. Wszystko jest mierzone na konturach, nie brane
+z tabel nagłówkowych - ``OS/2.sxHeight`` czy ``post.italicAngle`` bywają
+w fontach gier puste albo zwyczajnie błędne.
+"""
+
+from __future__ import annotations
+
+import math
+from functools import cached_property
+from math import gcd
+
+import pathops
+from fontTools.ttLib import TTFont
+
+from . import geometry as g
+
+
+class FontProfile:
+    def __init__(self, font: TTFont):
+        self.font = font
+        self.upm: int = font["head"].unitsPerEm
+        self.glyph_set = font.getGlyphSet()
+        self.cmap: dict[int, str] = dict(font.getBestCmap() or {})
+        self._paths: dict[str, pathops.Path] = {}
+
+    # --- dostęp do glifów ---------------------------------------------------
+
+    def glyph_name(self, char: str) -> str | None:
+        name = self.cmap.get(ord(char))
+        return name if name in self.glyph_set else None
+
+    def has(self, char: str) -> bool:
+        return self.glyph_name(char) is not None and self.box(char) is not None
+
+    def path_of(self, glyph_name: str) -> pathops.Path:
+        if glyph_name not in self._paths:
+            self._paths[glyph_name] = g.glyph_path(self.glyph_set, glyph_name)
+        return self._paths[glyph_name]
+
+    def path(self, char: str) -> pathops.Path:
+        name = self.glyph_name(char)
+        return self.path_of(name) if name else pathops.Path()
+
+    def box(self, char: str) -> g.Box | None:
+        return g.bounds(self.path(char))
+
+    def advance(self, glyph_name: str) -> int:
+        return self.font["hmtx"][glyph_name][0]
+
+    # --- metryki kroju --------------------------------------------------------
+
+    def _top(self, chars: str, fallback: float) -> float:
+        for char in chars:
+            box = self.box(char)
+            if box:
+                return box.y1
+        return fallback
+
+    @cached_property
+    def x_height(self) -> float:
+        os2 = self.font.get("OS/2")
+        header = getattr(os2, "sxHeight", 0) or 0
+        return self._top("xzvwu", header or self.upm * 0.5)
+
+    @cached_property
+    def cap_height(self) -> float:
+        os2 = self.font.get("OS/2")
+        header = getattr(os2, "sCapHeight", 0) or 0
+        return self._top("HIEFTZ", header or self.upm * 0.7)
+
+    @cached_property
+    def slant(self) -> float:
+        """Pochylenie kursywy jako dx/dy, zmierzone na lasce ``l``/``I``.
+
+        ``post.italicAngle`` jest tylko podpowiedzią: fonty "oblique" z gier
+        często mają tam 0, a niektóre mają kąt, którego kontury nie mają.
+        """
+        for char in "lIH":
+            path, box = self.path(char), self.box(char)
+            if not box:
+                continue
+            lo, hi = box.y0 + box.height * 0.25, box.y0 + box.height * 0.75
+            a, b = g.h_spans(path, lo), g.h_spans(path, hi)
+            if not a or not b:
+                continue
+            ca, cb = (a[0][0] + a[0][1]) / 2, (b[0][0] + b[0][1]) / 2
+            measured = (cb - ca) / (hi - lo)
+            return measured if abs(measured) > 0.02 else 0.0
+        angle = getattr(self.font.get("post"), "italicAngle", 0) or 0
+        return -math.tan(math.radians(angle))
+
+    def _stem(self, chars: str, at: float) -> float | None:
+        for char in chars:
+            path, box = self.path(char), self.box(char)
+            if not box:
+                continue
+            spans = g.h_spans(path, box.y0 + box.height * at)
+            if spans:
+                # w kursywie przekrój poziomy jest szerszy od laski o pochylenie
+                return (spans[0][1] - spans[0][0]) / math.sqrt(1 + self.slant ** 2)
+        return None
+
+    @cached_property
+    def stem(self) -> float:
+        """Grubość pionowej laski minuskuły (``l``, ``i``, ``n``)."""
+        return self._stem("lin", 0.5) or self.upm * 0.09
+
+    @cached_property
+    def cap_stem(self) -> float:
+        return self._stem("IHL", 0.6) or self.stem * 1.08
+
+    @cached_property
+    def serif(self) -> bool:
+        """Krój szeryfowy: stopa lewej laski ``n``/``H`` wyraźnie szersza od laski.
+
+        Nie ``l``/``I`` - w krojach mono mają one płytową stopkę także bez szeryfów.
+        """
+        for char in "nH":
+            path, box = self.path(char), self.box(char)
+            stem = self._stem(char, 0.5)
+            if not box or not stem:
+                continue
+            foot = g.h_spans(path, box.y0 + box.height * 0.02)
+            if foot:
+                return (foot[0][1] - foot[0][0]) > 1.6 * stem
+        return False
+
+    @cached_property
+    def bar(self) -> float:
+        """Grubość poziomej belki (poprzeczka ``H``) - wzór dla kreski w ``ł``.
+
+        W 98 krojach z prawdziwym ``ł`` kreska jest grubości tej belki
+        (mediana 1,03-1,05), a nie laski: w krojach kontrastowych to duża różnica.
+        """
+        box = self.box("H")
+        if box:
+            for x in (box.cx, box.x0 + box.width * 0.45):
+                inner = [s for s in g.v_spans(self.path("H"), x)
+                         if s[0] > box.y0 + box.height * 0.15 and s[1] < box.y1 - box.height * 0.15]
+                if inner:
+                    return inner[0][1] - inner[0][0]
+        return self.stem * 0.85
+
+    @cached_property
+    def pixel_unit(self) -> int | None:
+        """Rozmiar "piksela", jeśli to font pikselowy (same odcinki na siatce)."""
+        coords: list[int] = []
+        for char in "aeoHlnsz":
+            name = self.glyph_name(char)
+            if not name:
+                continue
+            path = self.path_of(name)
+            for verb, pts in path.segments:
+                if verb in ("qCurveTo", "curveTo"):
+                    return None
+                for x, y in pts:
+                    if x != int(x) or y != int(y):
+                        return None
+                    coords.extend((int(x), int(y)))
+        if len(coords) < 16:
+            return None
+        unit = 0
+        for value in coords:
+            unit = gcd(unit, value)
+        return unit if unit >= self.upm / 64 else None

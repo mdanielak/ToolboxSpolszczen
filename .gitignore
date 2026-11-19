@@ -8,3 +8,8 @@ __pycache__/
 /.agents/toolbox-manifest.json
 /.agents/toolbox-backup-*/
 /work/
+
+# stare wydania toolboxa i pobrane paczki zewnętrzne (lokalnie, poza gitem)
+/archiwum/
+/vendor/
+/FontPL/.venv/

@@ -79,6 +79,58 @@ class PolishHeaderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 header.create(root / 'sq.png', 'Gra', root, square=True, flag_at='480,10,50')
 
+    def test_square_ai_restores_original_pixels_over_redrawn_title(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            orig = Image.new('RGB', (600, 300), (40, 90, 160))
+            ImageDraw.Draw(orig).rectangle((150, 100, 450, 180), fill=(250, 220, 60))  # „tytuł”
+            ImageDraw.Draw(orig).ellipse((40, 180, 120, 290), fill=(90, 40, 30))
+            orig.save(root / 'orig.png')
+            # „AI”: oryginał powiększony 1,25x, przesunięty, a tytuł przerysowany
+            big = orig.resize((750, 375))
+            ai = Image.new('RGB', (750, 750), (60, 120, 180))
+            ai.paste(big, (0, 190))
+            ImageDraw.Draw(ai).rectangle((200, 300, 560, 400), fill=(10, 200, 10))
+            ai.save(root / 'ai.png')
+            notes = []
+            _, pl, _, _, _ = header.create(root / 'ai.png', 'Gra', root / 'package', square=True,
+                                           original=root / 'orig.png', flag_at='20,20,40', notes=notes)
+            self.assertTrue(any('przywrócony' in n for n in notes), notes)
+            with Image.open(pl) as out:
+                pixel = out.getpixel((375, 190 + 175))  # środek tytułu
+                self.assertLess(max(abs(a - b) for a, b in zip(pixel, (250, 220, 60))), 12, pixel)
+
+    def test_square_ai_without_match_warns_instead_of_pretending(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            Image.new('RGB', (500, 500), (0, 255, 0)).save(root / 'ai.png')
+            noise = Image.effect_noise((400, 200), 90).convert('RGB')
+            noise.save(root / 'orig.png')
+            notes = []
+            header.create(root / 'ai.png', 'Gra', root, square=True, original=root / 'orig.png',
+                          flag_at='20,20,40', notes=notes)
+            self.assertTrue(any('NIE są chronione' in n for n in notes), notes)
+
+    def test_two_line_title_and_flag_on_left_when_no_room(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            img = Image.new('RGB', (616, 353), (45, 105, 155))
+            img.save(root / 'original.png')
+            # dwie linie tytułu, druga kończy się przy prawej krawędzi kwadratu 616
+            _, pl, _, _, box = header.create(root / 'original.png', 'Gra', root / 'p',
+                                             flag_after_title='300,200,600,340', title_lines=2)
+            self.assertLess(box[2], 300)  # flaga po lewej
+            line_h = 70
+            self.assertLess(abs((box[3] - box[1]) - line_h * header.FLAG_TO_LINE), 2)
+            self.assertLess(abs((box[1] + box[3]) / 2 - (340 - line_h / 2)), 2)
+
+    def test_jpeg_original_is_copied_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            Image.new('RGB', (616, 353), (45, 105, 155)).save(root / 'h.jpg', quality=80)
+            src, _, _, _, _ = header.create(root / 'h.jpg', 'Gra', root / 'p', flag_at='20,20,40')
+            self.assertEqual(src.read_bytes(), (root / 'h.jpg').read_bytes())
+
 
 class PortableOverlayTests(unittest.TestCase):
     def setUp(self):

@@ -1,0 +1,205 @@
+"""Obraz fontu: podgląd do akceptacji i glify do atlasów (bitmapa / SDF).
+
+Render idzie przez FreeType (Pillow), czyli ten sam rasteryzer, z którego
+korzysta większość silników przy generowaniu atlasów - podgląd pokazuje
+kontury tak, jak zobaczy je gra, a nie jak narysowała je nasza geometria.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from .polish import ALL, SAMPLE
+
+INK = (20, 20, 20)
+PAPER = (255, 255, 255)
+GUIDE = (190, 205, 235)
+LABEL_FONT_SIZE = 15
+
+
+def _font(path: Path, size: int, index: int = 0) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(str(path), size, index=index)
+
+
+def _label_font() -> ImageFont.ImageFont:
+    try:
+        return ImageFont.load_default(LABEL_FONT_SIZE)
+    except TypeError:  # Pillow < 10.1
+        return ImageFont.load_default()
+
+
+# --- podgląd -------------------------------------------------------------------
+
+LETTER_SIZE = 84
+SENTENCE_SIZES = (48, 28, 16, 12)
+MISSING = (235, 225, 225)
+
+
+def _metrics(path: Path, index: int) -> tuple[float, float, float]:
+    """(wysokość x, wysokość wersalików, upm) do linii pomocniczych."""
+    from fontTools.ttLib import TTCollection, TTFont
+
+    from .profile import FontProfile
+
+    font = (TTCollection(str(path)).fonts[index] if path.suffix.lower() in (".ttc", ".otc")
+            else TTFont(str(path)))
+    profile = FontProfile(font)
+    return profile.x_height, profile.cap_height, profile.upm
+
+
+def _present(path: Path, index: int, chars: str) -> set[str]:
+    from fontTools.ttLib import TTCollection, TTFont
+
+    from .inspect import report
+
+    font = (TTCollection(str(path)).fonts[index] if path.suffix.lower() in (".ttc", ".otc")
+            else TTFont(str(path)))
+    return {s.char for s in report(font, chars) if s.ok}
+
+
+def _letters_row(draw, path: Path, index: int, x: int, base: int, width: int) -> None:
+    """18 liter z liniami: bazowa, wysokość x, wersaliki; brakujące jako szare pole."""
+    f = _font(path, LETTER_SIZE, index)
+    x_height, cap_height, upm = _metrics(path, index)
+    for level in (0, x_height, cap_height):
+        y = base - level * LETTER_SIZE / upm
+        draw.line((0, y, width, y), fill=GUIDE)
+    have = _present(path, index, ALL)
+    for char in ALL:
+        if char in have:
+            draw.text((x, base), char, font=f, fill=INK, anchor="ls")
+            x += f.getlength(char) + 6
+        else:
+            w = LETTER_SIZE * 0.5
+            draw.rectangle((x, base - cap_height * LETTER_SIZE / upm, x + w, base), fill=MISSING)
+            x += w + 6
+
+
+def preview(font: Path, out: Path, before: Path | None = None, index: int = 0,
+            text: str = SAMPLE) -> Path:
+    """Arkusz do akceptacji: 18 liter z liniami pomocniczymi, potem zdanie próbne
+    w rozmiarach typowych dla gier; z ``before`` - każdy wiersz "przed" i "po"."""
+    variants = [("przed", before), ("po", font)] if before is not None else [("", font)]
+    label = _label_font()
+    width, left = 1600, 90
+    row_h = int(LETTER_SIZE * 1.6)
+    height = 40 + len(variants) * row_h + sum(max(s + 26, 40) for s in SENTENCE_SIZES) * len(variants) + 30
+    img = Image.new("RGB", (width, height), PAPER)
+    draw = ImageDraw.Draw(img)
+    draw.text((16, 10), font.name, font=label, fill=(110, 110, 110))
+    y = 40
+    for caption, path in variants:
+        base = y + int(LETTER_SIZE * 1.15)
+        _letters_row(draw, path, index, left, base, width)
+        draw.text((16, base), caption, font=label, fill=(150, 150, 150), anchor="ls")
+        y += row_h
+    for caption, path in variants:
+        for size in SENTENCE_SIZES:
+            f = _font(path, size, index)
+            base = y + size
+            draw.text((left, base), text, font=f, fill=INK, anchor="ls")
+            draw.text((16, base), f"{caption} {size}px".strip(), font=label,
+                      fill=(150, 150, 150), anchor="ls")
+            y += max(size + 26, 40)
+    img = img.crop((0, 0, width, min(height, y + 20)))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    return out
+
+
+# --- glify do atlasów ---------------------------------------------------------
+
+@dataclass
+class GlyphImage:
+    char: str
+    file: str
+    width: int
+    height: int
+    bearing_x: int   # od punktu pióra do lewej krawędzi obrazka (px)
+    bearing_y: int   # od linii bazowej do górnej krawędzi obrazka (px, w górę +)
+    advance: float   # px
+    padding: int     # px marginesu wliczonego w obrazek
+
+
+def _mask(font: ImageFont.FreeTypeFont, char: str) -> tuple[np.ndarray, int, int]:
+    """Maska znaku i położenie jej lewego-górnego rogu względem pióra na linii bazowej."""
+    left, top, right, bottom = font.getbbox(char, anchor="ls")
+    w, h = max(right - left, 1), max(bottom - top, 1)
+    img = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(img).text((-left, -top), char, font=font, fill=255, anchor="ls")
+    return np.asarray(img, dtype=np.float32) / 255.0, left, top
+
+
+def _edt_sq(inside: np.ndarray) -> np.ndarray:
+    """Kwadrat odległości euklidesowej do najbliższego piksela ``inside``.
+
+    Dokładna, separowalna transformata (najpierw wiersze, potem kolumny);
+    minimum liczone wektorowo po wszystkich kandydatach w wierszu. Dla
+    rozmiarów glifów w atlasach (do ~1000 px po nadpróbkowaniu) to ułamek sekundy.
+    """
+    big = 1e12
+    f = np.where(inside, 0.0, big)
+    for axis in (1, 0):
+        f = np.moveaxis(f, axis, -1)
+        n = f.shape[-1]
+        pos = np.arange(n, dtype=np.float64)
+        d2 = (pos[:, None] - pos[None, :]) ** 2  # [x, q]
+        out = np.empty_like(f)
+        for i in range(f.shape[0]):
+            out[i] = np.min(f[i][None, :] + d2, axis=1)
+        f = np.moveaxis(out, -1, axis)
+    return f
+
+
+def sdf(coverage: np.ndarray, spread: float) -> np.ndarray:
+    """Pole odległości ze znakiem w konwencji TextMeshPro: 0.5 na krawędzi,
+    1 w środku, 0 na zewnątrz, gradient na ``spread`` pikseli."""
+    inside = coverage >= 0.5
+    d_out = np.sqrt(_edt_sq(inside))
+    d_in = np.sqrt(_edt_sq(~inside))
+    signed = np.where(inside, d_in - 0.5, -(d_out - 0.5))
+    return np.clip(0.5 + signed / (2 * spread), 0.0, 1.0)
+
+
+def export_glyphs(font_path: Path, out_dir: Path, size: int, chars: str = ALL,
+                  sdf_spread: int | None = None, index: int = 0,
+                  supersample: int = 8) -> list[GlyphImage]:
+    """Każdy znak do osobnego PNG (skala szarości) + ``glyphs.json`` z metrykami.
+
+    ``size`` to rozmiar w pikselach (em), jak "Sampling Point Size" w TMP.
+    Z ``sdf_spread`` obrazki są polem odległości z marginesem ``sdf_spread`` px
+    (odpowiednik "Padding" w TMP); bez - zwykłą maską z wygładzaniem.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pad = sdf_spread or 0
+    scale = supersample if sdf_spread else 1
+    font = _font(font_path, size * scale, index)
+    result = []
+    for char in chars:
+        cov, left, top = _mask(font, char)
+        advance = font.getlength(char) / scale
+        if sdf_spread:
+            margin = pad * scale
+            cov = np.pad(cov, margin)
+            field = sdf(cov, spread=sdf_spread * scale)
+            # próbkujemy środki pikseli docelowych
+            h, w = (cov.shape[0] + scale - 1) // scale, (cov.shape[1] + scale - 1) // scale
+            ys = np.minimum(np.arange(h) * scale + scale // 2, cov.shape[0] - 1)
+            xs = np.minimum(np.arange(w) * scale + scale // 2, cov.shape[1] - 1)
+            pixels = field[np.ix_(ys, xs)]
+            bx, by = left / scale - pad, -top / scale + pad
+        else:
+            pixels, bx, by = cov, left, -top
+        name = f"U+{ord(char):04X}.png"
+        Image.fromarray((pixels * 255).round().astype(np.uint8), "L").save(out_dir / name)
+        result.append(GlyphImage(char, name, pixels.shape[1], pixels.shape[0],
+                                 round(bx), round(by), round(advance, 3), pad))
+    meta = {"font": font_path.name, "size": size, "sdf_spread": sdf_spread,
+            "glyphs": [asdict(r) for r in result]}
+    (out_dir / "glyphs.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
+    return result

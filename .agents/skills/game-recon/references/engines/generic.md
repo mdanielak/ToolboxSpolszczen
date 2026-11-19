@@ -22,10 +22,17 @@ Przypadek: [Eastward, Steam build 13400350 / Windows x64](cases/eastward.md), pr
 - Widoczna litera może nadal rozcinać słowo: analizuj klasyfikator i shaper dokładnego buildu, niezależnie od pokrycia fontu. W Eastward statycznie wykazano brak 16 PL w klasie łacińskiej; patch PE przeszedł kontrole offline, lecz runtime pozostaje NIEPOTWIERDZONE. Nie przenoś kodu/adresów publicznego forka w ciemno.
 - Rozdziel akceptację renderu offline, screenshot użytkownika z konkretnej sceny i test nowej wersji w grze. Nie rozszerzaj jednego dowodu na wszystkie fonty, layout lub wydanie; tekst może być również bitmapą albo występować równocześnie w JSON i packed sceny.
 
-## AGS / TrueType — warunkowe lekcje The Crimson Diamond
+## AGS / TrueType — warunkowe lekcje The Crimson Diamond i The Excavation of Hob's Barrow
 
-Przypadek: [The Crimson Diamond, AGS 3.6.1.25 / Windows v1.10v6](cases/the-crimson-diamond.md). Kontrola na Linux i akceptacja fontów offline; runtime NIEPOTWIERDZONE.
+Przypadki:
+- [The Crimson Diamond, AGS 3.6.1.25 / Windows v1.10v6](cases/the-crimson-diamond.md). Kontrola na Linux i akceptacja fontów offline; runtime NIEPOTWIERDZONE.
+- [The Excavation of Hob's Barrow, AGS 3.6.1.35 / Linux x64](cases/the-excavation-of-hobs-barrow.md). Wdrożenie UTF-8 w TRA, patch bajtkodu narracji Typer.asc, neutralizacja wtyczki spritefont; gra ✔.
 
+- **Błąd ConvertUtf8ToAscii na Linuksie / Steam Decku (`setlocale .1252`):** W AGS 3.6.1 na Linuksie silnik próbuje `setlocale(LC_CTYPE, ".1252")`, co zwraca `NULL`. Przy `options[49] == 1` (`OPT_AUTOPARSETXT`) powoduje to błąd krytyczny i wyłączenie gry lub zniekształcenie tekstu UTF-8. Rozwiązanie: przestawienie `options[49] = 0` w luźnym `game28.dta` (nadpisującym zasób z CLIB) – silnik pomija konwersję do ANSI i bezpośrednio renderuje UTF-8.
+- **Narracja / Maszyna do pisania (np. `Typer.asc`):** Wypisywanie znak po znaku przez `String.Substring` może omijać translację `GetTranslation()`. Wstrzyknięcie wywołania `GetTranslation` + `CREATESTR` w bajtkodzie skryptu przywraca tłumaczenie narracji.
+- **Wtyczka `agsspritefont`:** Wtyczka może nadpisywać sloty fontów TTF bitmapowym jednobajtowym sprite'em bez polskich znaków. Przekierowanie wywołań wtyczki w bajtkodzie skryptu na nieużywany slot przywraca natywny silnik FreeType z pełną obsługą znaków PL w TTF.
+- **Struktura bloków `.tra` (`ReadTraBlock`):** W tym buildzie wymagana kolejność/ID bloków to `2=GameID`, `1=Dict`, `3=TextOpts`, `0="ext_sopts"` (16-bajtowa nazwa + 64-bitowy rozmiar `<q`); zamiana `1` i `2` lub dopisanie `ext_sopts` do bloku `3` kończy się błędem `Game ID does not match`.
+- **Bitmapowy `AGSFNT2.WFN` i kontrola szerokości GUI (`320x180`):** W tym projekcie podpowiedzi hotspotów (`gOverHotspot`) używają bitmapowego `AGSFNT2.WFN` z obrysem — wymagało to obniżenia oryginalnego małego `z`/`s` z 5 px do 4 px oraz zostawienia 1 px przerwy pod akcentem (`ć, ń, ó, ś, ź, ż`). Dla kontrolek GUI warto weryfikować szerokość pikselową z `hmtx` (`200` jedn. = `1 px` w `Munro 10pt`, `125` jedn. = `1 px` w `8pt`), bo przy sztywnych polach (`gHelp`, `gAutosave`, `gSettings`) polski tekst potrafi wyjść poza ekran lub nachodzić na suwaki i sąsiednie wiersze.
 - Przy dopisywaniu konturów TrueType kierunek wypełnienia musi być zgodny z bazą. W tym buildzie przeciwny kierunek kreski ł/Ł wycinał trzon. Test maski bazowej i nowej litery potwierdził brak utraty tuszu po poprawce; samo cmap tego nie dowodzi.
 - W bitmapopodobnym TTF oceniaj akcenty również w małej skali i całych słowach. Sprawdzaj advance, LSB, siatkę i kerning źródła: poprawka odstępów może być potrzebna nawet bez zmiany bazowych konturów. Nie stosuj automatycznie jednej komórki odstępu ani tych samych wymiarów akcentu do innych fontów.
 - Dłuższy ogonek może przekroczyć descent. Ponownie odczytaj granice zapisanych glifów i metryki; zmienione szerokości/interlinia wymagają osobnej kontroli UI. Zachowaj wersję do porównania i zmieniaj tylko zatwierdzony zakres.
@@ -44,8 +51,26 @@ Przypadek: [Arco, Steam app 2366970 / Windows x64](cases/arco.md). Nie zakładaj
 - W LÖVE tekst bywa tłumaczony poza miejscami wywołań: dialogi mogą przechodzić przez jeden helper UI, a tabela językowa i tak jest źródłem prawdy. Mierz pokrycie porównaniem tabel i literałów, nie liczbą wywołań `TS()`.
 - Język startowy może pochodzić z zapisu i platformy, nie tylko z `DEFAULT_LOCALE`. Do testu potrzebny jest świeży profil i kopia zapisu, bo „Nowa gra” potrafi nadpisać slot autozapisu.
 
+## EDuke32 / Build — warunkowe lekcje Ion Fury
+
+Przypadek: [Ion Fury, Steam / natywny Linux](cases/ion-fury.md). Dotyczy gier EDuke32 z GRP (ZIP) i CON/DEF; inne porty Build (BuildGDX, Raze) mogą ładować zasoby inaczej.
+- Luźne pliki w katalogu gry nadpisują `*.grp` — paczka bez modyfikacji grp. Tekst: komendy CON + `localization` w DEF wybierane przez `locale` w `autoexec.cfg`.
+- Nie tłumacz `definegamefuncname` (klucze `*.cfg` bindowań); etykiety dawaj przez `localization`.
+- Fonty to kafle ART: nowe glify jako `tilefromtexture` (PNG + yoffset) + `chr` w `tilefont`; skanuj tekst pod kątem znaków bez `chr` (np. „–”).
+
+## OGRE / CEGUI — warunkowa lekcja TROUBLESHOOTER: Abandoned Children
+
+Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x64 przez Proton](cases/troubleshooter-abandoned-children.md). Prace offline i testy paczek na Linux; runtime w grze **NIEPOTWIERDZONE**.
+
+- **Banery wyglądające na grafikę (`NOW PLAYING...`, `MISSION COMPLETE`, `DATA UPLOAD`):** zanim zaczniesz szukać tekstur, sprawdź `CEGUI/datafiles/layouts/*.layout` i skrypty `.lua` — stylizowane napisy mogą być tekstem renderowanym osobnym fontem wektorowym (tu `HemiHead` w `hemiheadbdit.ttf`, który miał już komplet 18 znaków PL).
+- **Zlokalizowane obrazy (`LocaleImage.xml`):** gdy angielski napis na ekranie samouczka nachodzi na ramki lub oznaczenia `[1]`/`[2]`, czyste fragmenty tła można pobrać z odpowiednika w innym języku (tu wersji koreańskiej `kor`), gdzie tekst źródłowy był krótszy.
+
 ## Przypadki (indeks: `cases/INDEX.md`)
 - `cases/axiom-verge.md` — MonoGame/FNA, XNB SpriteFont, tekst w ZIP w EXE.
 - `cases/day-of-the-tentacle-remastered.md` — Double Fine LPAK, ClassicLoc, credits binarne, MXT5.
 - `cases/shovel-knight.md` — silnik C++ Yacht Club, PAK + BMFont, błąd ycToUpper.
+- `cases/ion-fury.md` — EDuke32/Build: CON + DEF localization, fonty ART tilefont.
 - `cases/gra-flash-1.md` — Flash AS2 / SWF: FFDec, Ruffle, fonty osadzone.
+- `cases/metroid-dread.md` — Mercury Engine / SwitchRecomp: format BTXT, atlas fontu MTXT/DXT5 z NxSwizzle, LayeredFS mod.
+- `cases/the-temple-of-elemental-evil.md` — Troika Engine + TemplePlus: MES/DLG w CP1250, VFS loose files, bitmapowe fonty TIG (.fnt/.fntart).
+- `cases/troubleshooter-abandoned-children.md` — własny klient OGRE/CEGUI/Lua: słowniki .dic w zaszyfrowanym Package, CFF z 65 535 glifami, selektor języka w Lua.

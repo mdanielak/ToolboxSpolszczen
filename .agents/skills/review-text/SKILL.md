@@ -10,7 +10,7 @@ Używaj po ukończonym tłumaczeniu i integracji, zanim wydasz kolejną paczkę.
 Szablony są względem katalogu skilla: `templates/review_tools.py` (partie, nakładanie, tabele) i `templates/REVIEW.md` (układ dokumentu).
 
 Nowe review wykonuje subagent `reviewer`. Zapisuje tylko raport i propozycje.
-Etapy 4–5 po decyzji użytkownika (zebranej przez `ask_question` lub wiadomość) wykonuje orchestrator, ewentualnie subagent `helper` (`flash`) dla
+Etapy 4–5 po decyzji użytkownika (zebranej przez `ask_question` lub wiadomość) wykonuje orchestrator, ewentualnie subagent `helper` (`inherit` — Gemini 4 Hydrogen) dla
 jednoznacznych poprawek. Nie deleguj z reviewera kolejnych agentów.
 Przed czytaniem tekstu uruchom `tools/review_tools.py validate`: błędy techniczne
 sprawdza skrypt, a model koncentruje się na sensie i spójności. Niepewny kontekst

@@ -166,11 +166,11 @@ class AntigravityConfigurationTests(unittest.TestCase):
         self.assertFalse(cfg['builtin_subagents']['research']['AllowWrites'])
         self.assertIn('image-generator', cfg['builtin_subagents'])
         expected_models = {
-            'translator': 'flash',
+            'translator': 'inherit',
             'fonts': 'pro',
             'expert': 'pro',
-            'reviewer': 'flash',
-            'helper': 'flash',
+            'reviewer': 'inherit',
+            'helper': 'inherit',
         }
         for name, model in expected_models.items():
             role = cfg['subagents'][name]
@@ -211,6 +211,17 @@ class AntigravityConfigurationTests(unittest.TestCase):
                 (ROOT / f'providers/codex/agents/{role}.toml').read_text(encoding='utf-8'),
                 (ROOT / f'.codex/agents/{role}.toml').read_text(encoding='utf-8'),
             )
+
+    def test_sync_providers_reports_no_drift(self):
+        """Każda kopia w providers/ (także blok ról w AGENTS.md) = źródło."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('sync_providers', ROOT / 'tools/sync_providers.py')
+        sync = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sync)
+        for path, text in sync.plan():
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertEqual(path.read_text(encoding='utf-8'), text,
+                                 'uruchom: python3 tools/sync_providers.py')
 
 
 if __name__ == '__main__':
