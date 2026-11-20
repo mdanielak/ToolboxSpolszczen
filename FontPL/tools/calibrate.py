@@ -38,7 +38,7 @@ MODELS = {
     "stroke": ((("ł", "l"), ("Ł", "L")),
                lambda rest, box: rest,
                synth.stroke,
-               {"all": synth.STROKE, "sans": synth.STROKE, "serif": synth.STROKE_SERIF,
+               {"all": synth.STROKE, "sans": synth.STROKE_SANS, "serif": synth.STROKE_SERIF,
                 "italic": synth.STROKE_ITALIC}),
 }
 SKIP_FIELDS = {"merge"}

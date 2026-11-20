@@ -52,16 +52,19 @@ class OgonekModel:
                 "A": self.attach_A, "E": self.attach_E}.get(base, self.attach_a)
 
 
-# kroje bezszeryfowe proste (tools/calibrate.py --model ogonek --style sans)
-OGONEK = OgonekModel(attach_a=0.605, attach_e=0.231, attach_A=0.393, attach_E=0.575,
-                     bulge=0.165, bend=0.151, bottom_x=0.004, depth=0.225, tip_x=0.059,
-                     tip_rise=0.659, root=0.841, tip=0.740, swell=0.066, size_by_xheight=-0.005)
-# kroje szeryfowe proste (--style serif) - zaczep przy szeryfie
-OGONEK_SERIF = OgonekModel(attach_a=0.839, attach_e=0.145, attach_A=0.642, attach_E=0.356,
-                           bulge=0.201, bend=0.141, bottom_x=0.004, depth=0.194, tip_x=0.042,
-                           tip_rise=0.510, root=1.024, tip=0.895, swell=0.075, size_by_xheight=-0.005)
-# kroje pochyłe (--style italic) - kształt rysowany prosto, potem pochylany
-OGONEK_ITALIC = OGONEK
+# kroje bezszeryfowe proste: 26 krojów, IoU 0,623 (tools/calibrate.py --style sans)
+OGONEK = OgonekModel(attach_a=0.638, attach_e=0.275, attach_A=0.402, attach_E=0.561,
+                     bulge=0.167, bend=0.168, bottom_x=0.003, depth=0.208, tip_x=0.063,
+                     tip_rise=0.731, root=0.849, tip=0.794, swell=0.061, size_by_xheight=-0.004)
+# kroje szeryfowe proste: 25 krojów, IoU 0,545 (--style serif) - zaczep przy szeryfie
+OGONEK_SERIF = OgonekModel(attach_a=0.741, attach_e=0.128, attach_A=0.819, attach_E=0.435,
+                           bulge=0.192, bend=0.134, bottom_x=0.004, depth=0.190, tip_x=0.034,
+                           tip_rise=0.523, root=0.844, tip=1.307, swell=0.079, size_by_xheight=-0.005)
+# kroje pochyłe: 47 krojów, IoU 0,534 (--style italic) - kształt rysowany prosto,
+# potem pochylany razem z literą (IoU 0,452 przy modelu bezszeryfowym)
+OGONEK_ITALIC = OgonekModel(attach_a=0.646, attach_e=0.239, attach_A=0.431, attach_E=0.530,
+                             bulge=0.174, bend=0.147, bottom_x=0.004, depth=0.208, tip_x=0.060,
+                             tip_rise=0.670, root=0.895, tip=0.742, swell=0.064, size_by_xheight=-0.005)
 _STEPS = 32
 
 
@@ -144,15 +147,23 @@ class StrokeModel:
     thick_upper: float = 1.185
 
 
-STROKE = StrokeModel()
-STROKE_SERIF = STROKE
-STROKE_ITALIC = STROKE
+STROKE = STROKE_SANS = StrokeModel(center=0.490, center_upper=0.474, slope=0.612, slope_upper=0.597,
+                                   left=0.779, left_upper=0.704, right=0.774, right_upper=1.343,
+                                   thick=1.218, thick_upper=1.087)
+# kroje szeryfowe proste: IoU 0,424 (tools/calibrate.py --model stroke --style serif)
+STROKE_SERIF = StrokeModel(center=0.520, center_upper=0.491, slope=0.619, slope_upper=0.588,
+                           left=0.841, left_upper=0.890, right=0.917, right_upper=1.519,
+                           thick=1.349, thick_upper=1.236)
+# kroje pochyłe: IoU 0,395 (--style italic)
+STROKE_ITALIC = StrokeModel(center=0.521, center_upper=0.487, slope=0.515, slope_upper=0.531,
+                            left=0.996, left_upper=0.819, right=1.075, right_upper=1.400,
+                            thick=1.004, thick_upper=1.164)
 
 
 def stroke_model(profile: FontProfile) -> StrokeModel:
     if is_italic(profile):
         return STROKE_ITALIC
-    return STROKE_SERIF if profile.serif else STROKE
+    return STROKE_SERIF if profile.serif else STROKE_SANS
 
 
 def stem_span(profile: FontProfile, base: str,

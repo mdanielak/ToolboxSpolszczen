@@ -8,12 +8,14 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import math
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
+import pathops
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.t2CharStringPen import T2CharStringPen
@@ -44,6 +46,29 @@ def _ring(x0, y0, x1, y1, t=STEM):
     outer = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
     inner = [(x0 + t, y0 + t), (x1 - t, y0 + t), (x1 - t, y1 - t), (x0 + t, y1 - t)]
     return [outer, inner]
+
+
+def _disc(cx, cy, r, n=48):
+    """Kółko jako wielokąt."""
+    return g.polygon([(cx + r * math.cos(2 * math.pi * i / n),
+                       cy + r * math.sin(2 * math.pi * i / n)) for i in range(n)])
+
+
+def _band(cx, cy, r, a0, a1, width, n=24):
+    """Wąski łuk - udaje szew zostawiony przez operację boolowską."""
+    outer = [(cx + (r + width) * math.cos(a0 + (a1 - a0) * i / n),
+              cy + (r + width) * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+    inner = [(cx + r * math.cos(a0 + (a1 - a0) * i / n),
+              cy + r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+    return g.polygon(outer + inner[::-1])
+
+
+def _join(*paths):
+    """Ścieżka z wieloma konturami."""
+    out = pathops.Path()
+    for path in paths:
+        out.addPath(path)
+    return out
 
 
 # proste, ale "literowe" kształty: laski, belki, oczka
@@ -331,17 +356,18 @@ class StyleTests(unittest.TestCase):
             self.assertTrue(g.is_empty(g.difference(plain, ours)), f"{char}: zmieniona litera bazowa")
             self.assertFalse(g.is_empty(g.difference(ours, plain)), f"{char}: brak znaku")
 
-    def test_narrow_l_gets_wider_lslash_but_not_in_monospace(self):
-        narrow = {"l": 210}
-        font = build_font(advances=narrow)
+    def test_lslash_keeps_width_of_base_letter(self):
+        """``ł`` ma szerokość litery bazowej - projektanci też tak robią (59 z 98).
+
+        Kreska może wystawać w lewo od ``l`` (mediana 32 jednostki) i to jest
+        zamysł projektanta, nie błąd: poszerzanie komórki przesuwałoby całą
+        literę bazową i rozbijało zgodność z oryginałem.
+        """
+        font = build_font(advances={"l": 210})
         fix_face(font, Options(chars="ł", twin_dirs=None))
         font = roundtrip(font)
         name = font.getBestCmap()[ord("ł")]
-        box = g.bounds(g.glyph_path(font.getGlyphSet(), name))
-        width = font["hmtx"][name][0]
-        self.assertGreater(width, 210)
-        self.assertGreaterEqual(box.x0, -1)
-        self.assertLessEqual(box.x1, width + 1)
+        self.assertEqual(font["hmtx"][name][0], 210)
 
         mono = build_font(fixed_pitch=True, override={"l": _rects((255, 0, 345, 720))})
         fix_face(mono, Options(chars="ł", twin_dirs=None))
@@ -437,6 +463,32 @@ class GeometryTests(unittest.TestCase):
         cleaned = g.drop_slivers(holes, 4)
         self.assertEqual(len(list(cleaned.contours)), 2)
         self.assertAlmostEqual(g.area(cleaned), 500 * 500 - 300 * 300, delta=1)
+
+    def test_iou_survives_thin_sliver(self):
+        """Wąski szew nie może zepsuć miary - union skia potrafi zapadać się do zera.
+
+        Odjęcie znaku od litery bazowej zostawia pasek wzdłuż wspólnej
+        krawędzi (``C059 Bold``: kontur o polu 26 przy wypełnieniu 0,01).
+        Bez oczyszczenia operandów ``union`` zwraca wtedy wynik rzędu
+        jednostek zamiast pola znaku, a ``iou`` wychodzi rzędu setek.
+        """
+        blob = _disc(200, 200, 120)
+        other = _disc(240, 210, 120)
+        seam = _band(200, 340, 60, 0.0, 1.2, 1.0)
+        with_seam = _join(blob, seam)
+        value = g.iou(with_seam, other)
+        self.assertGreaterEqual(value, 0.0)
+        self.assertLessEqual(value, 1.0)
+        # smugi nie zmieniają miary
+        self.assertAlmostEqual(value, g.iou(blob, other), delta=0.02)
+
+    def test_drop_thin_keeps_the_main_shape_and_drops_the_seam(self):
+        blob = _disc(200, 200, 120)
+        seam = _band(200, 340, 60, 0.0, 1.2, 1.0)
+        path = _join(blob, seam)
+        cleaned = g.drop_thin(path)
+        self.assertEqual(len(list(cleaned.contours)), 1)
+        self.assertAlmostEqual(g.area(cleaned), g.area(blob), delta=1)
 
 
 class RenderTests(unittest.TestCase):

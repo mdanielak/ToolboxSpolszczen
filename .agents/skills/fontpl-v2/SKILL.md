@@ -34,15 +34,20 @@ skrótowo `fontpl <polecenie>`.
 2. **Naprawa** — `fontpl napraw work/fonts/Font.ttf -o work/fonts/pl --podglad`.
    Raport mówi przy każdej literze, skąd jest znak: `font` (z tego fontu, np. kreska z `é`,
    kropka znad `i`), `bliźniak` (ten sam krój z pełną wersją w systemie / `--blizniaki DIR`),
-   `rysowany` (model dopasowany do 98 krojów). Szerokości liter = szerokości liter bazowych,
-   kerning dziedziczony, bit strony kodowej 1250 ustawiony. `--znaki ąę` ogranicza zakres,
-   `--przebuduj` składa od nowa także litery, które font ma (np. brzydkie).
+   `rysowany` (model dopasowany do 98 krojów). Szerokości liter = szerokości liter bazowych
+   (`ł` też — projektanci rzadko poszerzają komórkę; kreska może wystawać w lewo, tak jak
+   u nich), kerning dziedziczony, bit strony kodowej 1250 ustawiony. `--znaki ąę` ogranicza
+   zakres, `--przebuduj` składa od nowa także litery, które font ma (np. brzydkie).
+   Kroje kursywowe/oblique są rozpoznawane po pochyleniu konturów — znaki rysowane są
+   pochylane razem z literą.
 3. **Akceptacja wyglądu** — pokaż użytkownikowi PNG z `--podglad` (lub `fontpl podglad
    NOWY --przed STARY -o podglad.png`) i zbierz jednorazową akceptację jak w `font-check`.
 4. **Atlasy** (TMP statyczny, BMFont, bitmapy) — `fontpl glify Font_PL.ttf --rozmiar 64 --sdf 8
    -o work/atlas/` daje PNG każdej litery (SDF w konwencji TMP: 0,5 na krawędzi, `--sdf` =
    Padding) i `glyphs.json` z metrykami (advance, bearing, rozmiar). Bez `--sdf` — zwykła maska.
-   Rozmiar i Padding weź z istniejącego atlasu gry.
+   Rozmiar i Padding weź z istniejącego atlasu gry. Znak, którego font nie ma, jest pomijany
+   (nie trafia do atlasu jako `.notdef`), a lista pominiętych znaków ląduje w `glyphs.json`
+   i w stdout — sprawdź ją, bo brak w atlasu to cicha dziura w napisach.
 5. **Integracja w grze** — jak w `font-check` i lekcjach silnika (PPtr konkretnej etykiety,
    fallbacki, ponowny odczyt zapisanego zasobu). FontPL nie zapisuje bundli, paków ani atlasów.
 

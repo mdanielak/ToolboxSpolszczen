@@ -153,15 +153,6 @@ class FontProfile:
         return self.stem * 0.85
 
     @cached_property
-    def monospace(self) -> bool:
-        """Krój o stałej szerokości znaków (z ``post`` albo z szerokości ASCII)."""
-        if getattr(self.font.get("post"), "isFixedPitch", 0):
-            return True
-        widths = {self.advance(n) for c, n in self.cmap.items()
-                  if 0x21 <= c < 0x7F and n in self.glyph_set}
-        return len(widths) == 1
-
-    @cached_property
     def pixel_unit(self) -> int | None:
         """Rozmiar "piksela", jeśli to font pikselowy (same odcinki na siatce)."""
         coords: list[int] = []

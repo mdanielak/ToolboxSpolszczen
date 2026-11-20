@@ -89,6 +89,7 @@ def intersection(a: pathops.Path, b: pathops.Path) -> pathops.Path:
 
 def iou(a: pathops.Path, b: pathops.Path) -> float:
     """Pole części wspólnej / pole sumy - 1.0 to identyczne kształty."""
+    a, b = drop_thin(a), drop_thin(b)
     total = area(union(a, b))
     return area(intersection(a, b)) / total if total else 1.0
 
@@ -175,6 +176,44 @@ def drop_slivers(path: pathops.Path, min_area: float) -> pathops.Path:
             continue
         out.addPath(part)
     return clean(out) if dropped else path
+
+
+def drop_thin(path: pathops.Path, max_ratio: float = 0.01,
+              max_fill: float = 0.1) -> pathops.Path:
+    """Bez wąskich smug: konturów znikomych wobec głównego kształtu.
+
+    Odjęcie znaku od litery bazowej zostawia pasek wzdłuż wspólnej krawędzi.
+    Smuga jest znikoma (ułamek procenta pola głównego konturu), ale psuje
+    ``union``: skia-pathops liczy z nią wynik rzędu jednostek, przez co
+    ``iou`` wychodzi rzędu setek zamiast ułamka. Smugę odróżniamy po
+    wypełnieniu prostokąta obrysu - smuga wypełnia ułamek procenta,
+    a prawdziwy znak połowę.
+
+    ``max_ratio`` - próg pola względem największego konturu,
+    ``max_fill`` - próg wypełnienia prostokąta obrysu.
+    """
+    parts = []
+    for contour in path.contours:
+        part = pathops.Path()
+        part.addPath(contour)
+        parts.append(part)
+    if not parts:
+        return path
+    biggest = max(abs(p.area) for p in parts)
+    if biggest <= 0:
+        return path
+    out = pathops.Path()
+    dropped = False
+    for part in parts:
+        size = abs(part.area)
+        box = bounds(part)
+        fill = (size / (box.width * box.height)
+                if box is not None and box.width > 0 and box.height > 0 else 1.0)
+        if size < biggest * max_ratio and fill < max_fill:
+            dropped = True
+            continue
+        out.addPath(part)
+    return out if dropped else path
 
 
 def pieces(path: pathops.Path, keep) -> pathops.Path:

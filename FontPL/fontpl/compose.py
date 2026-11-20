@@ -5,8 +5,8 @@ literami (``tools/calibrate.py``, ``tools/measure_anchors.py``):
 
 * litera z ogonkiem/kreską/kropką ma DOKŁADNIE szerokość litery bazowej -
   ogonek może wystawać poza nią (tak robią wszystkie zmierzone kroje),
-  wyjątek: ``ł``, którego kreska wyszłaby poza szerokość ``l`` - wtedy litera
-  jest poszerzana symetrycznie (tak robi 38 z 98 krojów; nie w krojach mono),
+  kreska ``ł`` też wystaje w lewo (mediana 32 jednostki), ale komórka zostaje
+  szerokości ``l``: projektanci poszerzają ją tylko w 39 krojach na 98,
 * kreska nad minuskułą stoi na tej samej wysokości co w ``é``/``ó`` - nie
   "nad każdą literą osobno",
 * kropka ``ż`` to kropka znad ``i``: ten sam rozmiar i ta sama wysokość,
@@ -109,8 +109,6 @@ class Composer:
             path = self._add_pixels(self.p.path(letter.base), mark)
         else:
             path = g.drop_slivers(g.union(self.p.path(letter.base), mark), (self.p.upm * 0.004) ** 2)
-            if letter.mark is Mark.STROKE:
-                path, advance = self._widen(letter, path, advance)
         return Built(letter, path, advance, base_glyph, method, source)
 
     # --- kreska -----------------------------------------------------------------
@@ -200,25 +198,6 @@ class Composer:
             cy = dst_box.y0 + (donor.box.cy - src_box.y0) / src_box.height * dst_box.height
             return g.translated(donor.path, dx, cy - donor.box.cy), "font", f"kreska {donor.source}"
         return synth.stroke(self.p, base, model), "rysowany", "kreska rysowana"
-
-    def _widen(self, letter: PolishLetter, path: pathops.Path, advance: int) -> tuple[pathops.Path, int]:
-        """``ł``: kreska nie może wejść w sąsiednie litery - poszerz symetrycznie.
-
-        Wielka ``Ł`` zostaje (projektanci zostawiają ujemny lewy margines), kroje
-        mono też - zmiana szerokości rozbiłaby siatkę znaków.
-        """
-        if letter.upper or self.p.monospace:
-            return path, advance
-        base = self.p.box(letter.base)
-        box = g.bounds(path)
-        # kreska może wystawać najwyżej tyle, ile wystaje samo l (w kursywie l
-        # ma często ujemny margines - to zamysł projektanta, nie błąd)
-        need_l = max(0.0, min(base.x0, 0.0) - box.x0)
-        need_r = max(0.0, box.x1 - advance + min(advance - base.x1, 0.0))
-        if need_l < 1 and need_r < 1:
-            return path, advance
-        shift = round(need_l)
-        return g.translated(path, shift, 0), int(advance + shift + round(need_r))
 
     # --- bliźniak i fonty pikselowe ---------------------------------------------
 

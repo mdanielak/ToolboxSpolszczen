@@ -49,14 +49,19 @@ Od najlepszego źródła (raport `napraw` podaje je przy każdej literze):
 2. **font** — znak wycięty z gotowej litery tego fontu (`é` − `e` daje kreskę projektanta),
    znak samodzielny (`U+0301`, `´`, `˛`), lustro własnego grawisu, kropka znad `i`.
 3. **rysowany** — ogonek i kreska `ł` z modeli dopasowanych do prawdziwych krojów (osobno dla
-   krojów szeryfowych i bezszeryfowych), kreska i kropka — z grubości laski kroju.
+   krojów bezszeryfowych, szeryfowych i pochyłych), kreska i kropka — z grubości laski kroju.
+   Pochylenie rozpoznawane jest z konturów, więc oblique liczy się jak kursywa.
 
 Zasady ustawienia, zmierzone na 98 krojach z prawdziwymi polskimi literami:
 
 * litera ze znakiem ma **dokładnie szerokość litery bazowej** — ogonek może wystawać (tak robią
-  wszystkie zmierzone kroje),
+  wszystkie zmierzone kroje); `ł` też zostaje w komórce `l` (projektanci poszerzają ją tylko
+  w 39 krojach na 98, a kreska i tak wystaje w lewo — tak jak u nich),
 * kreski nad minuskułami stoją na jednej wysokości, jak w `é`/`ó`; poziomo według tabeli dla
   każdej litery (nad `c` wyraźnie bardziej w prawo niż nad `o`, nad `N` prawie na środku),
+* przenosząc kreskę z litery dawcy (np. z `é` na `ć`) bierzemy pod uwagę, jak ten krój sam
+  ustawia kreski: krój stawiający je bardziej centralnie robi tak nad wszystkimi literami
+  (korelacja odchyleń 0,5–0,7 między literami w 98 krojach),
 * kropka `ż` to kropka znad `i` — ten sam rozmiar i ta sama wysokość; kropka `Ż` ma środek
   na wysokości środka kreski `Ó`,
 * kreska `ł` ma grubość **poziomej belki** `H` (nie laski — w krojach kontrastowych to duża różnica),
@@ -74,6 +79,12 @@ Plik po zapisie jest otwierany od nowa i sprawdzany.
 ASCII albo Latin-1), odbudowuje je i porównuje z oryginałem projektanta (IoU konturów i szerokości).
 Wyniki dla aktualnych modeli: zob. sekcję „Wyniki” na końcu.
 
+Miara IoU oczyszcza oba operandy z wąskich smug, które zostawia odjęcie znaku od litery bazowej
+(`C059 Bold`: kontur o polu 26 przy wypełnieniu 0,01). Bez tego skia-pathops liczy `union` tak, że
+pole wychodzi rzędu jednostek zamiast pola znaku, a IoU skacze powyżej 1. `tools/show_cases.py`
+rysuje wybrane kroje obok siebie — czerwony to rysunek projektanta, czarny to wynik FontPL
+(`python tools/show_cases.py out.png "Nimbus Roman Italic:ĄĘ" --mode ascii`).
+
 ## Granice
 
 * fonty zmienne (`fvar`, CFF2) — najpierw zrób instancję statyczną,
@@ -87,7 +98,8 @@ Wyniki dla aktualnych modeli: zob. sekcję „Wyniki” na końcu.
 fontpl/        pakiet: polish (litery), profile (pomiary kroju), donors (znaki z fontu),
                synth (modele rysowane), compose (składanie), writer (zapis tabel), fix (całość),
                inspect (diagnoza), corpus (wyszukiwanie fontów), render (podgląd, glify, SDF), cli
-tools/         benchmark.py, calibrate.py (scipy), measure_anchors.py, debugdraw.py
+tools/         benchmark.py, calibrate.py (scipy), measure_anchors.py, debugdraw.py,
+               show_cases.py (podgląd „projektant vs FontPL”)
 tests/         python -m unittest discover -s tests
 ```
 
@@ -102,19 +114,27 @@ co dorobione ponad literę bazową — miara surowa: przesunięcie kreski o 2% e
 
 | | FontPL | OgonekFix |
 |---|---|---|
-| IoU całej litery, font Latin-1 | **0,928** | 0,851 |
-| IoU samego znaku, font Latin-1 | **0,719** | 0,197¹ |
-| IoU samego znaku, font tylko ASCII | **0,613** | 0,168¹ |
+| IoU całej litery, font Latin-1 | **0,929** | 0,851 |
+| IoU samego znaku, font Latin-1 | **0,600** | 0,197¹ |
+| IoU samego znaku, font tylko ASCII | **0,553** | 0,168¹ |
 | zła szerokość `ą` (na 98) | **3** | 81 |
 | zła szerokość `Ą` / `Ę` | **4 / 3** | 68 / 71 |
 
 ¹ OgonekFix poszerza literę i przesuwa ją w prawo, więc „sam znak” zawiera u niego część
 przesuniętej litery — porównanie całej litery jest dla niego sprawiedliwsze.
 
-Mediany IoU samego znaku (Latin-1): kreski z fontu 0,63–0,77, kropki 0,70–0,73, rysowane ogonki
-0,53–0,57 (bezszeryfowe 0,62, szeryfowe 0,39), rysowane `ł` 0,34, `Ł` 0,42.
+Miara IoU została poprawiona: skia-pathops gubił pole w `union`, gdy operand miał wąski szew
+zostawiony przez odjęcie znaku od litery (wynik rzędu jednostek zamiast pola znaku). Poprzednie
+liczby w tym README były przez to zawyżone — niższe wartości teraz są uczciwe, a jakość
+jest lepsza: kursywa w ogonkach poprawiła się z 0,36 na 0,40 mediany.
+
+Mediany IoU samego znaku (Latin-1): kreski z fontu 0,66–0,79, kropki 0,70–0,73, rysowane ogonki
+0,54–0,57 (bezszeryfowe 0,55, szeryfowe 0,37, pochyłe 0,40), rysowane `ł` 0,36, `Ł` 0,46.
 
 Słabsze miejsca (do dalszej pracy): ogonki w krojach szeryfowych i kursywach (cienki, włosowy
-ogon trudno oddać modelem pędzla), kreska `ł` w krojach, w których projektant poszerza literę
-(39 z 98 — FontPL trzyma szerokość `l`). Najlepszy wynik daje zawsze bliźniak: pełna wersja tego
-samego kroju (`--blizniaki`) — wtedy litera jest dokładnie ta, którą narysował projektant.
+ogon trudno oddać modelem pędzla; w kursywie ogonek dodatkowo wyrasta z zawinięcia) — w 13%
+krojów pochyłych ogonek wychodzi poza akceptowalne (IoU < 0,10; przed kalibracją 19%),
+kreska `ł` w krojach, w których projektant poszerza literę (39 z 98 — FontPL trzyma szerokość
+`l`, bo tak robi większość), kreska rysowana z lustra grawisu (`kreska lustro U+0060`), gdy font
+nie ma żadnego akentu. Najlepszy wynik daje zawsze bliźniak: pełna wersja tego samego kroju
+(`--blizniaki`) — wtedy litera jest dokładnie ta, którą narysował projektant.
