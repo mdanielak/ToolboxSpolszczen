@@ -5,8 +5,8 @@ literami (``tools/calibrate.py``, ``tools/measure_anchors.py``):
 
 * litera z ogonkiem/kreską/kropką ma DOKŁADNIE szerokość litery bazowej -
   ogonek może wystawać poza nią (tak robią wszystkie zmierzone kroje),
-  kreska ``ł`` też wystaje w lewo (mediana 32 jednostki), ale komórka zostaje
-  szerokości ``l``: projektanci poszerzają ją tylko w 39 krojach na 98,
+  kreska ``ł`` też wystaje w lewo (71 krojów na 98, mediana 31 jednostek), ale komórka
+  zostaje szerokości ``l``: projektanci poszerzają ją tylko w 39 krojach na 98,
 * kreska nad minuskułą stoi na tej samej wysokości co w ``é``/``ó`` - nie
   "nad każdą literą osobno",
 * kropka ``ż`` to kropka znad ``i``: ten sam rozmiar i ta sama wysokość,

@@ -67,6 +67,7 @@ def main() -> None:
 
     whole = defaultdict(list)
     mark = defaultdict(list)
+    by_style = defaultdict(list)
     methods = defaultdict(lambda: defaultdict(int))
     advance_bad = defaultdict(int)
     shift = defaultdict(list)
@@ -82,6 +83,7 @@ def main() -> None:
             print(f"! {label}: {exc}")
             continue
         rp, tp = FontProfile(ref), FontProfile(test)
+        style = "pochyły" if abs(rp.slant) > 0.05 else ("szeryfowy" if rp.serif else "bezszeryfowy")
         for built in result.built:
             ch = built.letter.char
             real = rp.path(ch)
@@ -89,7 +91,9 @@ def main() -> None:
             ours = tp.path(ch)
             whole[ch].append(g.iou(ours, real))
             real_mark, our_mark = g.difference(real, base), g.difference(ours, base)
-            mark[ch].append(g.iou(our_mark, real_mark))
+            value = g.iou(our_mark, real_mark)
+            mark[ch].append(value)
+            by_style[style].append(value)
             rb, ob = g.bounds(real_mark), g.bounds(our_mark)
             if rb and ob:
                 k = 1000 / rp.upm
@@ -121,6 +125,15 @@ def main() -> None:
     if allm:
         print(f"średnio: IoU litery {statistics.mean(v for vs in whole.values() for v in vs):.4f}, "
               f"IoU znaku {statistics.mean(allm):.4f}")
+    if by_style:
+        print("w podziale na styl (IoU samego znaku):")
+        for style in ("bezszeryfowy", "szeryfowy", "pochyły"):
+            values = sorted(by_style.get(style, []))
+            if not values:
+                continue
+            bad = sum(1 for v in values if v < 0.1)
+            print(f"  {style:12s} n={len(values):3d}  mediana {statistics.median(values):.3f}  "
+                  f"poniżej 0,10: {bad} ({bad / len(values) * 100:.0f}%)")
     print("najgorsze:")
     for score, label, ch, source in sorted(worst)[:12]:
         print(f"  {score:.2f} {ch} {label} ({source})")

@@ -77,7 +77,9 @@ Plik po zapisie jest otwierany od nowa i sprawdzany.
 
 `tools/benchmark.py` usuwa polskie litery z krojów, które je mają (jak w fontach gier: zostaje samo
 ASCII albo Latin-1), odbudowuje je i porównuje z oryginałem projektanta (IoU konturów i szerokości).
-Wyniki dla aktualnych modeli: zob. sekcję „Wyniki” na końcu.
+Kończy się podziałem na style — jakość rysowanych znaków różni się o połowę między
+bezszeryfowymi, szeryfowymi i pochyłymi. Wyniki dla aktualnych modeli: zob. sekcję „Wyniki”
+na końcu.
 
 Miara IoU oczyszcza oba operandy z wąskich smug, które zostawia odjęcie znaku od litery bazowej
 (`C059 Bold`: kontur o polu 26 przy wypełnieniu 0,01). Bez tego skia-pathops liczy `union` tak, że
