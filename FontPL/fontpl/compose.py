@@ -1,15 +1,17 @@
 """Składanie polskiej litery: wybór źródła znaku, ustawienie, scalenie.
 
 Zasady ustawienia pochodzą z pomiarów 98 krojów z prawdziwymi polskimi
-literami (``tools/calibrate.py``):
+literami (``tools/calibrate.py``, ``tools/measure_anchors.py``):
 
 * litera z ogonkiem/kreską/kropką ma DOKŁADNIE szerokość litery bazowej -
   ogonek może wystawać poza nią (tak robią wszystkie zmierzone kroje),
+  wyjątek: ``ł``, którego kreska wyszłaby poza szerokość ``l`` - wtedy litera
+  jest poszerzana symetrycznie (tak robi 38 z 98 krojów; nie w krojach mono),
 * kreska nad minuskułą stoi na tej samej wysokości co w ``é``/``ó`` - nie
   "nad każdą literą osobno",
 * kropka ``ż`` to kropka znad ``i``: ten sam rozmiar i ta sama wysokość,
 * kropka ``Ż`` ma środek na wysokości środka kreski w ``Ó``,
-* kreska ``ł`` ma grubość belki poprzecznej ``H``, środek na ~55% wysokości.
+* kreska ``ł`` ma grubość belki poprzecznej ``H``.
 """
 
 from __future__ import annotations
@@ -36,6 +38,10 @@ ACUTE_SHIFT = {
 }
 DOT_SHIFT = {"z": 0.009, "e": 0.032, "c": 0.084, "g": 0.004,
              "Z": 0.007, "E": 0.030, "C": 0.090, "G": 0.082, "I": 0.004}
+# Przesunięcie zmierzone na dawcy (np. nad ``ó``) przenosimy na nową literę
+# z tą wagą: krój, który stawia kreski bardziej centralnie niż mediana, robi
+# to nad wszystkimi literami. 0 = same mediany, 1 = pełne przeniesienie.
+DONOR_SHIFT_WEIGHT = 0.5
 
 
 @dataclass(frozen=True)
@@ -63,11 +69,28 @@ class Composer:
         band = g.band_box(self.p.path(char), box.y0 + box.height * 0.6, box.y1 + 1)
         return (band or box).cx
 
-    def anchor(self, char: str, table: dict[str, float], height: float) -> float:
-        """Środek znaku nad literą na wysokości ``height`` (z poprawką kursywy)."""
+    def shift_of(self, char: str, table: dict[str, float]) -> float:
+        return table.get(char, sum(table.values()) / len(table))
+
+    def anchor(self, char: str, table: dict[str, float], height: float, extra: float = 0.0) -> float:
+        """Środek znaku nad literą na wysokości ``height`` (z poprawką kursywy).
+
+        ``extra`` - dodatkowe przesunięcie (ułamek szerokości litery), np. styl
+        kroju zmierzony na dawcy.
+        """
         box = self.p.box(char)
-        shift = table.get(char, sum(table.values()) / len(table))
+        shift = self.shift_of(char, table) + extra
         return self.top_center(char) + shift * box.width + self.p.slant * (height - box.y1)
+
+    def measured_shift(self, donor: donors.Donor, table: dict[str, float]) -> float:
+        """O ile projektant postawił znak dawcy inaczej niż mediana (ułamek szerokości)."""
+        base = donor.base
+        if not base or base not in table or not self.p.has(base):
+            return 0.0
+        src, box = self.p.box(base), donor.box
+        cx = box.cx - self.p.slant * (box.cy - src.y1)  # w osi pochylenia
+        measured = (cx - self.top_center(base)) / src.width
+        return measured - table[base]
 
     # --- budowa ---------------------------------------------------------------
 
@@ -85,7 +108,9 @@ class Composer:
         if self.p.pixel_unit:
             path = self._add_pixels(self.p.path(letter.base), mark)
         else:
-            path = g.union(self.p.path(letter.base), mark)
+            path = g.drop_slivers(g.union(self.p.path(letter.base), mark), (self.p.upm * 0.004) ** 2)
+            if letter.mark is Mark.STROKE:
+                path, advance = self._widen(letter, path, advance)
         return Built(letter, path, advance, base_glyph, method, source)
 
     # --- kreska -----------------------------------------------------------------
@@ -100,14 +125,19 @@ class Composer:
                 # ta sama wielkość liter: projektant trzyma wszystkie kreski na
                 # jednej wysokości; między wielkościami przenosimy odstęp
                 dy = 0.0 if same_case else (target.y1 - src.y1) - 0.25 * (box.y0 - src.y1)
+                extra = DONOR_SHIFT_WEIGHT * self.measured_shift(donor, ACUTE_SHIFT) if same_case else 0.0
             else:  # znak samodzielny: wysokość jak nad minuskułą
                 gap = max(box.y0 - self.p.x_height, self.p.upm * 0.04)
                 if upper:
                     gap *= 0.75
                 dy = target.y1 + gap - box.y0 if upper or box.y0 < self.p.x_height else 0.0
-            dx = self.anchor(base, ACUTE_SHIFT, box.cy + dy) - box.cx
+                extra = 0.0
+            dx = self.anchor(base, ACUTE_SHIFT, box.cy + dy, extra) - box.cx
             return g.translated(donor.path, dx, dy), "font", f"kreska {donor.source}"
-        return synth.acute(self.p, target, upper), "rysowany", "kreska rysowana"
+        gap, height = synth.acute_size(self.p, upper)
+        cy = target.y1 + gap + height / 2
+        center = (self.anchor(base, ACUTE_SHIFT, cy), cy)
+        return synth.acute(self.p, center, upper), "rysowany", "kreska rysowana"
 
     def _acute(self, letter: PolishLetter):
         return self._acute_placed(letter.base, letter.upper)
@@ -117,6 +147,7 @@ class Composer:
     def _dot(self, letter: PolishLetter):
         base, upper = letter.base, letter.upper
         target = self.p.box(base)
+        center_y = None
         if upper:  # kropka Ż: środek na wysokości środka kreski Ó (98 krojów)
             acute, _, _ = self._acute_placed(base, True)
             center_y = g.bounds(acute).cy
@@ -138,8 +169,9 @@ class Composer:
 
     def _ogonek(self, letter: PolishLetter):
         base = letter.base
-        root_x, root_y = synth.ogonek_root(self.p, base)
-        for donor in donors.ogoneks(self.p, self.skip):
+        model = synth.ogonek_model(self.p)
+        root_x, root_y = synth.ogonek_root(self.p, base, model)
+        for donor in donors.ogoneks(self.p, self.skip, letter.upper):
             box = donor.box
             # nasada dawcy: środek jego najwyższego pasa (tam stykał się z literą)
             top = g.band_box(donor.path, box.y1 - self.p.upm * 0.03, box.y1 + 1) or box
@@ -148,25 +180,45 @@ class Composer:
             mark = g.translated(donor.path, dx, dy)
             # mostek w górę, żeby ogonek zrósł się z literą o innym spodzie
             bridge = g.rect(top.x0 + dx, root_y - self.p.upm * 0.01,
-                            top.x1 + dx, root_y + self.p.upm * synth.OGONEK.merge)
+                            top.x1 + dx, root_y + self.p.upm * model.merge)
             mark = g.union(mark, g.intersection(bridge, g.translated(
                 g.rect(box.x0, box.y1 - self.p.upm * 0.03, box.x1, box.y1 + self.p.upm), dx, dy)))
             return mark, "font", f"ogonek {donor.source}"
-        return synth.ogonek(self.p, base), "rysowany", "ogonek rysowany"
+        return synth.ogonek(self.p, base, model), "rysowany", "ogonek rysowany"
 
     # --- przekreślenie ----------------------------------------------------------
 
     def _stroke(self, letter: PolishLetter):
         base = letter.base
+        model = synth.stroke_model(self.p)
         for donor in donors.strokes(self.p, self.skip):
-            src_l, src_r, src_y = synth.stem_span(self.p, donor.base)
-            dst_l, dst_r, dst_y = synth.stem_span(self.p, base)
+            src_l, src_r, _ = synth.stem_span(self.p, donor.base, model)
+            dst_l, dst_r, _ = synth.stem_span(self.p, base, model)
             dx = (dst_l + dst_r) / 2 - (src_l + src_r) / 2
             src_box, dst_box = self.p.box(donor.base), self.p.box(base)
             # wysokość przenosimy proporcjonalnie do wysokości litery
             cy = dst_box.y0 + (donor.box.cy - src_box.y0) / src_box.height * dst_box.height
             return g.translated(donor.path, dx, cy - donor.box.cy), "font", f"kreska {donor.source}"
-        return synth.stroke(self.p, base), "rysowany", "kreska rysowana"
+        return synth.stroke(self.p, base, model), "rysowany", "kreska rysowana"
+
+    def _widen(self, letter: PolishLetter, path: pathops.Path, advance: int) -> tuple[pathops.Path, int]:
+        """``ł``: kreska nie może wejść w sąsiednie litery - poszerz symetrycznie.
+
+        Wielka ``Ł`` zostaje (projektanci zostawiają ujemny lewy margines), kroje
+        mono też - zmiana szerokości rozbiłaby siatkę znaków.
+        """
+        if letter.upper or self.p.monospace:
+            return path, advance
+        base = self.p.box(letter.base)
+        box = g.bounds(path)
+        # kreska może wystawać najwyżej tyle, ile wystaje samo l (w kursywie l
+        # ma często ujemny margines - to zamysł projektanta, nie błąd)
+        need_l = max(0.0, min(base.x0, 0.0) - box.x0)
+        need_r = max(0.0, box.x1 - advance + min(advance - base.x1, 0.0))
+        if need_l < 1 and need_r < 1:
+            return path, advance
+        shift = round(need_l)
+        return g.translated(path, shift, 0), int(advance + shift + round(need_r))
 
     # --- bliźniak i fonty pikselowe ---------------------------------------------
 

@@ -157,6 +157,26 @@ def _box_inside(inner, outer) -> bool:
             and inner[2] <= outer[2] and inner[3] <= outer[3])
 
 
+def drop_slivers(path: pathops.Path, min_area: float) -> pathops.Path:
+    """Bez okruchów: konturów (także dziur) o polu mniejszym niż ``min_area``.
+
+    Suma litery i znaku potrafi zostawić dziurkę 1×1 jednostki tam, gdzie oba
+    kontury prawie się stykają. Taki zdegenerowany kontur psuje późniejsze
+    operacje logiczne (``fix_winding`` źle ustala kierunek) i bywa widoczny
+    w rasteryzacji jako kropka.
+    """
+    out = pathops.Path()
+    dropped = False
+    for contour in path.contours:
+        part = pathops.Path()
+        part.addPath(contour)
+        if abs(part.area) < min_area:
+            dropped = True
+            continue
+        out.addPath(part)
+    return clean(out) if dropped else path
+
+
 def pieces(path: pathops.Path, keep) -> pathops.Path:
     """Suma tych kawałków (obrys + jego dziury), dla których ``keep(Box)``."""
     out = pathops.Path()

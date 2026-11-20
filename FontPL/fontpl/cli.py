@@ -115,6 +115,9 @@ def cmd_glyphs(args) -> int:
     glyphs = render.export_glyphs(Path(args.font), Path(args.o), args.rozmiar, chars,
                                   sdf_spread=args.sdf, index=args.indeks)
     print(f"{len(glyphs)} glifów -> {args.o} (metryki: glyphs.json)")
+    missing = "".join(c for c in dict.fromkeys(chars) if c not in {g.char for g in glyphs})
+    if missing:
+        print(f"POMINIĘTO (font ich nie ma): {missing}")
     return 0
 
 

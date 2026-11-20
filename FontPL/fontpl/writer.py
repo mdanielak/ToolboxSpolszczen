@@ -213,6 +213,12 @@ def _inherit_gpos_kerning(font: TTFont, added: dict[str, str]) -> None:
             sub.PairSet = [sets[g] for g in glyphs]
             sub.PairSetCount = len(glyphs)
         elif sub.Format == 2:
+            if sub.ClassDef1 is None:
+                sub.ClassDef1 = otTables.ClassDef()
+                sub.ClassDef1.classDefs = {}
+            if sub.ClassDef2 is None:
+                sub.ClassDef2 = otTables.ClassDef()
+                sub.ClassDef2.classDefs = {}
             first, second = sub.ClassDef1.classDefs, sub.ClassDef2.classDefs
             covered = set(coverage)
             for base, news in by_base.items():

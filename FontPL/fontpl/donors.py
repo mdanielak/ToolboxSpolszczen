@@ -135,8 +135,17 @@ def tittles(profile: FontProfile) -> Iterator[Donor]:
             yield Donor(top, f"kropka znad {char}", char)
 
 
-def ogoneks(profile: FontProfile, skip: set[str]) -> Iterator[Donor]:
-    yield from _from_pairs(profile, OGONEK_PAIRS, _below, _sane_ogonek, skip)
+def ogoneks(profile: FontProfile, skip: set[str], upper: bool | None = None) -> Iterator[Donor]:
+    """Ogonki od najlepszego: z tej samej wielkości liter, z drugiej, samodzielne.
+
+    W części krojów ogonek pod wersalikiem jest większy niż pod minuskułą -
+    dawca tej samej wielkości daje właściwy rozmiar.
+    """
+    pairs = OGONEK_PAIRS
+    if upper is not None:
+        pairs = (tuple(p for p in OGONEK_PAIRS if p[0].isupper() == upper)
+                 + tuple(p for p in OGONEK_PAIRS if p[0].isupper() != upper))
+    yield from _from_pairs(profile, pairs, _below, _sane_ogonek, skip)
     yield from _standalone(profile, "̨˛", _sane_ogonek)
 
 

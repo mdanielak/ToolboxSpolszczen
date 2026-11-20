@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import logging
 import statistics
 import sys
 from collections import defaultdict
@@ -32,6 +33,8 @@ from fontpl.polish import ALL  # noqa: E402
 from fontpl.profile import FontProfile  # noqa: E402
 
 RANGES = {"ascii": range(0x20, 0x7F), "latin1": range(0x20, 0x100)}
+# subsetter ostrzega o każdej nieznanej tabeli (PCLT, FFTM...) - to szum
+logging.getLogger("fontTools.subset").setLevel(logging.ERROR)
 
 
 def stripped(font: TTFont, mode: str) -> TTFont:

@@ -133,15 +133,33 @@ class FontProfile:
 
         W 98 krojach z prawdziwym ``ł`` kreska jest grubości tej belki
         (mediana 1,03-1,05), a nie laski: w krojach kontrastowych to duża różnica.
+        Mierzymy w kilku miejscach i bierzemy medianę - pojedynczy przekrój
+        trafia czasem w okruch konturu (np. łączenie belki z laską).
         """
         box = self.box("H")
+        found = []
         if box:
-            for x in (box.cx, box.x0 + box.width * 0.45):
+            for frac in (0.35, 0.45, 0.5, 0.55, 0.65):
+                x = box.x0 + box.width * frac
                 inner = [s for s in g.v_spans(self.path("H"), x)
                          if s[0] > box.y0 + box.height * 0.15 and s[1] < box.y1 - box.height * 0.15]
                 if inner:
-                    return inner[0][1] - inner[0][0]
+                    found.append(max(b - a for a, b in inner))
+        if found:
+            found.sort()
+            bar = found[len(found) // 2]
+            # belka cieńsza niż 1/4 laski to raczej błąd pomiaru niż krój
+            return max(bar, self.cap_stem * 0.25)
         return self.stem * 0.85
+
+    @cached_property
+    def monospace(self) -> bool:
+        """Krój o stałej szerokości znaków (z ``post`` albo z szerokości ASCII)."""
+        if getattr(self.font.get("post"), "isFixedPitch", 0):
+            return True
+        widths = {self.advance(n) for c, n in self.cmap.items()
+                  if 0x21 <= c < 0x7F and n in self.glyph_set}
+        return len(widths) == 1
 
     @cached_property
     def pixel_unit(self) -> int | None:

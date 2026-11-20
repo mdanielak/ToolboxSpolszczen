@@ -1,6 +1,7 @@
 """Dopasowanie modeli rysowanych znaków do prawdziwych krojów (narzędzie deweloperskie).
 
-    python tools/calibrate.py FONT_DIR... --model ogonek|stroke [--limit 60] [--iters 600]
+    python tools/calibrate.py FONT_DIR... --model ogonek|stroke --style sans|serif|italic
+                              [--limit 60] [--iters 600]
 
 Bierze fonty, które mają narysowane ą ę Ą Ę (albo ł Ł), wycina z nich znak
 (litera ze znakiem minus litera bazowa) i szuka parametrów modelu, dla których
@@ -28,23 +29,35 @@ from fontpl.corpus import reference_fonts  # noqa: E402
 from fontpl.profile import FontProfile  # noqa: E402
 
 MODELS = {
-    # model: (pary, wycinanie znaku, funkcja rysująca, wartości startowe)
+    # model: (pary, wycinanie znaku, funkcja rysująca, wartości startowe wg stylu)
     "ogonek": ((("ą", "a"), ("ę", "e"), ("Ą", "A"), ("Ę", "E")),
                lambda rest, box: g.pieces(rest, lambda b: b.y0 < box.y0),
-               synth.ogonek, synth.OGONEK),
+               synth.ogonek,
+               {"all": synth.OGONEK, "sans": synth.OGONEK, "serif": synth.OGONEK_SERIF,
+                "italic": synth.OGONEK_ITALIC}),
     "stroke": ((("ł", "l"), ("Ł", "L")),
                lambda rest, box: rest,
-               synth.stroke, synth.STROKE),
+               synth.stroke,
+               {"all": synth.STROKE, "sans": synth.STROKE, "serif": synth.STROKE_SERIF,
+                "italic": synth.STROKE_ITALIC}),
 }
 SKIP_FIELDS = {"merge"}
 
 
-def samples(kind, paths, limit):
+def _style_of(profile) -> str:
+    if synth.is_italic(profile):
+        return "italic"
+    return "serif" if profile.serif else "sans"
+
+
+def samples(kind, paths, limit, style="all"):
     pairs, cut, _, _ = MODELS[kind]
     chars = "".join(pc for pc, _ in pairs)
     out = []
-    for font in reference_fonts(paths, chars, upright_only=True)[:limit]:
-        profile = FontProfile(font)
+    fonts = [(f, FontProfile(f)) for f in reference_fonts(paths, chars)]
+    # styl z konturów (pochylenie, szeryfy), nie z nazwy ani z post.italicAngle
+    fonts = [(f, p) for f, p in fonts if style == "all" or _style_of(p) == style]
+    for font, profile in fonts[:limit]:
         for pc, base in pairs:
             real = cut(g.difference(profile.path(pc), profile.path(base)), profile.box(base))
             if not g.is_empty(real):
@@ -60,10 +73,7 @@ _KIND = []
 
 def _init(kind, paths, limit, style="all"):
     _KIND.append(kind)
-    data = samples(kind, paths, limit)
-    if style != "all":
-        data = [d for d in data if d[0].serif == (style == "serif")]
-    _DATA.extend(data)
+    _DATA.extend(samples(kind, paths, limit, style))
 
 
 def _score_chunk(args):
@@ -91,8 +101,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("dirs", nargs="+")
     ap.add_argument("--model", choices=MODELS, default="ogonek")
-    ap.add_argument("--style", choices=("all", "sans", "serif"), default="all",
-                    help="tylko kroje bez szeryfów / z szeryfami")
+    ap.add_argument("--style", choices=("all", "sans", "serif", "italic"), default="all",
+                    help="tylko kroje proste bez szeryfów / proste z szeryfami / pochyłe")
     ap.add_argument("--start", help="punkt startowy: pola modelu jako k=v,k=v")
     ap.add_argument("--limit", type=int, default=60)
     ap.add_argument("--iters", type=int, default=600)
@@ -102,7 +112,7 @@ def main() -> None:
 
     parts = os.cpu_count() or 4
     pool = multiprocessing.Pool(parts, _init, (args.model, args.dirs, args.limit, args.style))
-    start = MODELS[args.model][3]
+    start = MODELS[args.model][3][args.style]
     if args.start:
         start = dataclasses.replace(start, **{k: float(v) for k, v in
                                               (kv.split("=") for kv in args.start.split(","))})

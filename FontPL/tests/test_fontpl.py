@@ -1,27 +1,35 @@
-"""Testy FontPL na syntetycznym foncie (bez fontów systemowych).
+"""Testy FontPL na syntetycznych fontach (bez fontów systemowych).
 
 Uruchom: python -m unittest discover -s tests
 """
 
 from __future__ import annotations
 
+import contextlib
 import io
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from fontTools.fontBuilder import FontBuilder
+import numpy as np
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTCollection, TTFont, newTable
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fontpl import geometry as g  # noqa: E402
+from fontpl import render  # noqa: E402
+from fontpl.cli import main as cli_main  # noqa: E402
 from fontpl.fix import Options, fix_face, fix_file  # noqa: E402
 from fontpl.inspect import State, report, status  # noqa: E402
 from fontpl.polish import ALL  # noqa: E402
+from fontpl.profile import FontProfile  # noqa: E402
+from fontpl.writer import FontWriteError  # noqa: E402
 
 UPM = 1000
 STEM = 90
@@ -65,24 +73,49 @@ SHAPES = {
     "grave": [[(100, 560), (180, 560), (120, 700), (40, 700)]],
 }
 CHARS = {c: c for c in "aceilnoszACEHLNOSZTv"} | {"`": "grave"}
+ACUTE_WEDGE = [[(250, 560), (330, 560), (420, 700), (340, 700)]]
+LSLASH_BAR = [[(0, 300), (0, 380), (210, 500), (210, 420)]]
 
 
-def build_font(cff: bool = False, fake_aogonek: bool = False, kerning: bool = True) -> TTFont:
-    order = [".notdef", "space"] + list(SHAPES)
+def build_font(cff: bool = False, fake_aogonek: bool = False, kerning: bool = True,
+               extra: dict | None = None, override: dict | None = None, fea: str = "",
+               advances: dict | None = None, fixed_pitch: bool = False, grave: bool = True,
+               slant: float = 0.0, grid: int = 0, family: str = "FontPL Test") -> TTFont:
+    """Font testowy. ``extra``: nazwa -> (znak, kontury); ``override``: nazwa -> kontury;
+    ``slant``: pochylenie x += slant*y; ``grid``: zaokrąglenie do siatki (font pikselowy)."""
+    shapes = {**SHAPES, **(override or {})}
+    chars = dict(CHARS)
+    if not grave:
+        del shapes["grave"], chars["`"]
+    for name, (char, contours) in (extra or {}).items():
+        shapes[name] = contours
+        chars[char] = name
+
+    def tr(pt):
+        x, y = pt[0] + slant * pt[1], pt[1]
+        if grid:
+            x, y = round(x / grid) * grid, round(y / grid) * grid
+        return (round(x), round(y))
+
+    shapes = {n: [[tr(p) for p in c] for c in cs] for n, cs in shapes.items()}
+    order = [".notdef", "space"] + list(shapes)
     fb = FontBuilder(UPM, isTTF=not cff)
     fb.setupGlyphOrder(order)
-    cmap = {ord(c): n for c, n in CHARS.items()} | {0x20: "space"}
+    cmap = {ord(c): n for c, n in chars.items()} | {0x20: "space"}
     if fake_aogonek:
         cmap[ord("ą")] = "a"  # atrapa: ą narysowane jak a
     fb.setupCharacterMap(cmap)
-    advances = {n: (UPM // 2 if n in (".notdef", "space") else 520 if n.islower() else 600)
-                for n in order}
+    adv = {n: (UPM // 2 if n in (".notdef", "space") else 520 if n[0].islower() else 600)
+           for n in order}
+    if fixed_pitch:
+        adv = dict.fromkeys(order, 600)
+    adv.update(advances or {})
     if cff:
         charstrings = {}
         for name in order:
-            pen = T2CharStringPen(advances[name], None)
+            pen = T2CharStringPen(adv[name], None)
             # CFF: obrys przeciwnie do zegara, otwory zgodnie
-            for contour in SHAPES.get(name, []):
+            for contour in shapes.get(name, []):
                 pts = contour[::-1]
                 pen.moveTo(pts[0])
                 for pt in pts[1:]:
@@ -92,28 +125,29 @@ def build_font(cff: bool = False, fake_aogonek: bool = False, kerning: bool = Tr
         fb.setupCFF("Test-Regular", {}, charstrings, {})
         metrics = {}
         for name in order:
-            xs = [x for c in SHAPES.get(name, []) for x, _ in c]
-            metrics[name] = (advances[name], min(xs) if xs else 0)
+            xs = [x for c in shapes.get(name, []) for x, _ in c]
+            metrics[name] = (adv[name], min(xs) if xs else 0)
     else:
         glyphs = {}
         for name in order:
             pen = TTGlyphPen(None)
-            for contour in SHAPES.get(name, []):
+            for contour in shapes.get(name, []):
                 pen.moveTo(contour[0])
                 for pt in contour[1:]:
                     pen.lineTo(pt)
                 pen.closePath()
             glyphs[name] = pen.glyph()
         fb.setupGlyf(glyphs)
-        metrics = {n: (advances[n], glyphs[n].xMin if hasattr(glyphs[n], "xMin") else 0) for n in order}
+        metrics = {n: (adv[n], glyphs[n].xMin if hasattr(glyphs[n], "xMin") else 0) for n in order}
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=900, descent=-300)
-    fb.setupNameTable({"familyName": "FontPL Test", "styleName": "Regular"})
+    fb.setupNameTable({"familyName": family, "styleName": "Regular"})
     fb.setupOS2(sTypoAscender=900, sTypoDescender=-300, usWinAscent=900, usWinDescent=300,
                 sxHeight=500, sCapHeight=700)
-    fb.setupPost()
-    if kerning:
-        addOpenTypeFeaturesFromString(fb.font, "feature kern { pos T a -80; pos a v -30; } kern;")
+    fb.setupPost(isFixedPitch=int(fixed_pitch))
+    features = ("feature kern { pos T a -80; pos a v -30; } kern;" if kerning else "") + fea
+    if features:
+        addOpenTypeFeaturesFromString(fb.font, features)
     buf = io.BytesIO()
     fb.save(buf)
     return TTFont(io.BytesIO(buf.getvalue()))
@@ -134,6 +168,31 @@ def pair_value(font: TTFont, left: str, right: str) -> int | None:
                     if rec.SecondGlyph == right:
                         return rec.Value1.XAdvance
     return None
+
+
+def class_pair_value(font: TTFont, left: str, right: str) -> int | None:
+    for lookup in font["GPOS"].table.LookupList.Lookup:
+        for sub in lookup.SubTable:
+            if sub.Format == 2 and left in sub.Coverage.glyphs:
+                c1 = sub.ClassDef1.classDefs.get(left, 0)
+                c2 = sub.ClassDef2.classDefs.get(right, 0)
+                value = sub.Class1Record[c1].Class2Record[c2].Value1
+                return getattr(value, "XAdvance", 0) if value else 0
+    return None
+
+
+def mark_of(font: TTFont, char: str, base: str) -> g.Box | None:
+    glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+    return g.bounds(g.difference(g.glyph_path(glyphs, cmap[ord(char)]),
+                                 g.glyph_path(glyphs, cmap[ord(base)])))
+
+
+def sources(result) -> dict[str, str]:
+    return {b.letter.char: b.source for b in result.built}
+
+
+def methods(result) -> dict[str, str]:
+    return {b.letter.char: b.method for b in result.built}
 
 
 class FixTests(unittest.TestCase):
@@ -167,30 +226,16 @@ class FixTests(unittest.TestCase):
         self.assertEqual(font.getBestCmap()[ord("a")], "a")
         self.assertEqual(g.bounds(g.glyph_path(font.getGlyphSet(), "a")), a_before)
 
-    def test_new_letters_inherit_kerning_of_base(self):
-        font = build_font()
-        fix_face(font, Options(chars="ą", twin_dirs=None))
-        font = roundtrip(font)
-        new = font.getBestCmap()[ord("ą")]
-        self.assertEqual(pair_value(font, "T", new), pair_value(font, "T", "a"))
-        self.assertEqual(pair_value(font, new, "v"), pair_value(font, "a", "v"))
-
     def test_marks_sit_where_they_belong(self):
         font = build_font()
         fix_face(font, Options(twin_dirs=None))
-        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
-
-        def mark(char, base):
-            return g.bounds(g.difference(g.glyph_path(glyphs, cmap[ord(char)]),
-                                         g.glyph_path(glyphs, cmap[ord(base)])))
-
-        self.assertGreater(mark("ć", "c").y0, 500)             # kreska nad literą
-        self.assertLess(mark("ą", "a").y0, -100)               # ogonek pod linią bazową
-        self.assertGreater(mark("ą", "a").cx, 260)             # po prawej stronie litery
-        dot = mark("ż", "z")
-        self.assertAlmostEqual(dot.cy, 645, delta=5)          # kropka ż = kropka i
-        bar = mark("ł", "l")
-        self.assertTrue(bar.y0 < 720 * 0.6 < bar.y1 + 60)      # kreska ł w połowie wysokości
+        self.assertGreater(mark_of(font, "ć", "c").y0, 500)     # kreska nad literą
+        self.assertLess(mark_of(font, "ą", "a").y0, -100)       # ogonek pod linią bazową
+        self.assertGreater(mark_of(font, "ą", "a").cx, 260)     # po prawej stronie litery
+        dot = mark_of(font, "ż", "z")
+        self.assertAlmostEqual(dot.cy, 645, delta=5)            # kropka ż = kropka i
+        bar = mark_of(font, "ł", "l")
+        self.assertTrue(bar.y0 < 720 * 0.6 < bar.y1 + 60)        # kreska ł w połowie wysokości
 
     def test_file_roundtrip_and_nothing_to_do(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -200,6 +245,266 @@ class FixTests(unittest.TestCase):
             again = fix_file(dst, Path(tmp) / "again.ttf", Options(twin_dirs=None))
             self.assertFalse(any(r.changed for r in again))
             self.assertFalse((Path(tmp) / "again.ttf").exists())
+
+    def test_variable_font_is_refused(self):
+        font = build_font()
+        font["fvar"] = newTable("fvar")
+        with self.assertRaises(FontWriteError):
+            fix_face(font, Options(twin_dirs=None))
+
+
+class DonorTests(unittest.TestCase):
+    """Skąd bierze się znak: z tego fontu, zanim cokolwiek zostanie narysowane."""
+
+    def test_acute_cut_from_eacute(self):
+        font = build_font(extra={"eacute": ("é", SHAPES["e"] + ACUTE_WEDGE)})
+        result = fix_face(font, Options(chars="ćń", twin_dirs=None))
+        self.assertEqual(sources(result), {"ć": "kreska z é", "ń": "kreska z é"})
+        # kształt kreski przeniesiony 1:1 (to ta sama kreska projektanta)
+        mark = mark_of(roundtrip(font), "ć", "c")
+        self.assertAlmostEqual(mark.width, 170, delta=2)
+        self.assertAlmostEqual(mark.height, 140, delta=2)
+        self.assertAlmostEqual(mark.y0, 560, delta=2)  # ta sama wysokość, co w é
+
+    def test_mirrored_grave_when_no_acute(self):
+        result = fix_face(build_font(), Options(chars="ó", twin_dirs=None))
+        self.assertEqual(sources(result), {"ó": "kreska lustro U+0060"})
+
+    def test_drawn_acute_when_font_has_nothing(self):
+        result = fix_face(build_font(grave=False), Options(chars="óÓ", twin_dirs=None))
+        self.assertEqual(methods(result), {"ó": "rysowany", "Ó": "rysowany"})
+
+    def test_dot_from_i_tittle(self):
+        result = fix_face(build_font(), Options(chars="ż", twin_dirs=None))
+        self.assertEqual(sources(result), {"ż": "kropka kropka znad i"})
+
+    def test_stroke_from_other_case(self):
+        font = build_font(extra={"lslash": ("ł", SHAPES["l"] + LSLASH_BAR)})
+        result = fix_face(font, Options(chars="Ł", twin_dirs=None))
+        self.assertEqual(sources(result), {"Ł": "kreska z ł"})
+
+    def test_ogonek_prefers_same_case_donor(self):
+        big = SHAPES["A"] + [[(450, 10), (540, 10), (540, -260), (450, -260)]]
+        small = SHAPES["a"] + [[(380, 10), (460, 10), (460, -120), (380, -120)]]
+        font = build_font(extra={"Aogonek": ("Ą", big), "aogonek": ("ą", small)})
+        result = fix_face(font, Options(chars="Ę", twin_dirs=None))
+        self.assertEqual(sources(result), {"Ę": "ogonek z Ą"})
+        self.assertLess(mark_of(roundtrip(font), "Ę", "E").y0, -250)
+
+
+class StyleTests(unittest.TestCase):
+    def test_italic_acute_follows_slant(self):
+        """Kursywa = pochylona wersja prostego kroju: kreska ma się przesunąć
+        dokładnie o pochylenie na swojej wysokości, nie o pochylenie od zera."""
+        slant = 0.2
+        upright, italic = build_font(grave=False), build_font(grave=False, slant=slant)
+        fix_face(upright, Options(chars="ć", twin_dirs=None))
+        fix_face(italic, Options(chars="ć", twin_dirs=None))
+        self.assertAlmostEqual(FontProfile(italic).slant, slant, delta=0.01)
+        up, it = mark_of(upright, "ć", "c"), mark_of(italic, "ć", "c")
+        self.assertAlmostEqual(it.cx, up.cx + slant * up.cy, delta=0.03 * UPM)
+
+    def test_italic_ogonek_grows_out_of_letter(self):
+        font = build_font(slant=0.2)
+        fix_face(font, Options(chars="ąę", twin_dirs=None))
+        font = roundtrip(font)
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        for char, base in (("ą", "a"), ("ę", "e")):
+            ours = g.glyph_path(glyphs, cmap[ord(char)])
+            plain = g.glyph_path(glyphs, cmap[ord(base)])
+            self.assertEqual(len(g.contours(ours)), len(g.contours(plain)), f"{char}: ogonek odklejony")
+            self.assertLess(g.bounds(ours).y0, -100)
+
+    def test_pixel_font_marks_on_grid_and_base_untouched(self):
+        font = build_font(grid=50)
+        profile = FontProfile(font)
+        self.assertEqual(profile.pixel_unit, 50)
+        fix_face(font, Options(twin_dirs=None))
+        font = roundtrip(font)
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        for char, base in (("ą", "a"), ("ć", "c"), ("ż", "z"), ("ł", "l"), ("Ó", "O")):
+            ours = g.glyph_path(glyphs, cmap[ord(char)])
+            plain = g.glyph_path(glyphs, cmap[ord(base)])
+            for verb, pts in ours.segments:
+                for x, y in pts:
+                    self.assertEqual((x % 50, y % 50), (0, 0), f"{char}: punkt poza siatką")
+            self.assertTrue(g.is_empty(g.difference(plain, ours)), f"{char}: zmieniona litera bazowa")
+            self.assertFalse(g.is_empty(g.difference(ours, plain)), f"{char}: brak znaku")
+
+    def test_narrow_l_gets_wider_lslash_but_not_in_monospace(self):
+        narrow = {"l": 210}
+        font = build_font(advances=narrow)
+        fix_face(font, Options(chars="ł", twin_dirs=None))
+        font = roundtrip(font)
+        name = font.getBestCmap()[ord("ł")]
+        box = g.bounds(g.glyph_path(font.getGlyphSet(), name))
+        width = font["hmtx"][name][0]
+        self.assertGreater(width, 210)
+        self.assertGreaterEqual(box.x0, -1)
+        self.assertLessEqual(box.x1, width + 1)
+
+        mono = build_font(fixed_pitch=True, override={"l": _rects((255, 0, 345, 720))})
+        fix_face(mono, Options(chars="ł", twin_dirs=None))
+        self.assertEqual(mono["hmtx"][mono.getBestCmap()[ord("ł")]][0], 600)
+
+
+class TwinTests(unittest.TestCase):
+    TAIL = [[(380, 10), (460, 10), (460, -200), (380, -200)]]
+
+    def _fix_with_twin(self, twin: TTFont) -> tuple:
+        with tempfile.TemporaryDirectory() as tmp:
+            twin.save(str(Path(tmp) / "twin.ttf"))
+            font = build_font()
+            result = fix_face(font, Options(chars="ą", twin_dirs=(tmp,)))
+        return font, result
+
+    def test_full_version_of_same_face_is_used(self):
+        twin = build_font(extra={"aogonek": ("ą", SHAPES["a"] + self.TAIL)})
+        font, result = self._fix_with_twin(twin)
+        self.assertEqual(methods(result), {"ą": "bliźniak"})
+        self.assertAlmostEqual(mark_of(roundtrip(font), "ą", "a").y0, -200, delta=1)
+
+    def test_different_drawing_of_base_is_not_mixed_in(self):
+        other_a = _ring(60, 0, 400, 300) + _rects((310, 0, 400, 500), (60, 410, 400, 500))
+        twin = build_font(override={"a": other_a},
+                          extra={"aogonek": ("ą", other_a + self.TAIL)})
+        _, result = self._fix_with_twin(twin)
+        self.assertNotEqual(methods(result)["ą"], "bliźniak")
+
+
+class WriterTests(unittest.TestCase):
+    def test_new_letters_inherit_kerning_of_base(self):
+        font = build_font()
+        fix_face(font, Options(chars="ą", twin_dirs=None))
+        font = roundtrip(font)
+        new = font.getBestCmap()[ord("ą")]
+        self.assertEqual(pair_value(font, "T", new), pair_value(font, "T", "a"))
+        self.assertEqual(pair_value(font, new, "v"), pair_value(font, "a", "v"))
+
+    def test_class_kerning_gdef_and_codepage(self):
+        fea = ("feature kern { @L = [T a]; @R = [a v]; pos @L @R -50; } kern;"
+               "table GDEF { GlyphClassDef [a c e i l n o s z A C E H L N O S Z T v],,,; } GDEF;")
+        font = build_font(kerning=False, fea=fea)
+        fix_face(font, Options(chars="ą", twin_dirs=None))
+        font = roundtrip(font)
+        new = font.getBestCmap()[ord("ą")]
+        self.assertEqual(class_pair_value(font, "T", new), -50)
+        self.assertEqual(class_pair_value(font, new, "v"), -50)
+        self.assertEqual(font["GDEF"].table.GlyphClassDef.classDefs[new], 1)
+        self.assertTrue(font["OS/2"].ulCodePageRange1 & (1 << 1))
+
+    def test_legacy_kern_table(self):
+        from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
+
+        font = build_font(kerning=False)
+        kern = newTable("kern")
+        kern.version = 0
+        sub = KernTable_format_0()
+        sub.version, sub.coverage, sub.kernTable = 0, 1, {("T", "a"): -70}
+        kern.kernTables = [sub]
+        font["kern"] = kern
+        font = roundtrip(font)
+        fix_face(font, Options(chars="ą", twin_dirs=None))
+        font = roundtrip(font)
+        new = font.getBestCmap()[ord("ą")]
+        self.assertEqual(font["kern"].kernTables[0].kernTable[("T", new)], -70)
+
+    def test_collection_and_woff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            collection = TTCollection()
+            collection.fonts = [build_font(), build_font(cff=True)]
+            collection.save(str(tmp / "c.ttc"))
+            results = fix_file(tmp / "c.ttc", tmp / "out.ttc", Options(twin_dirs=None))
+            self.assertEqual(len(results), 2)
+            for face in TTCollection(str(tmp / "out.ttc")).fonts:
+                self.assertTrue(all(s.ok for s in report(face)))
+
+            woff = build_font()
+            woff.flavor = "woff"
+            woff.save(str(tmp / "w.woff"))
+            fix_file(tmp / "w.woff", tmp / "out.woff", Options(twin_dirs=None))
+            again = TTFont(str(tmp / "out.woff"))
+            self.assertEqual(again.flavor, "woff")
+            self.assertTrue(all(s.ok for s in report(again)))
+
+
+class GeometryTests(unittest.TestCase):
+    def test_slivers_are_dropped_but_real_holes_kept(self):
+        path = g.union(g.rect(0, 0, 500, 500))
+        holes = g.difference(path, g.union(g.rect(100, 100, 400, 400), g.rect(450, 450, 451, 451)))
+        self.assertEqual(len(list(holes.contours)), 3)
+        cleaned = g.drop_slivers(holes, 4)
+        self.assertEqual(len(list(cleaned.contours)), 2)
+        self.assertAlmostEqual(g.area(cleaned), 500 * 500 - 300 * 300, delta=1)
+
+
+class RenderTests(unittest.TestCase):
+    def test_distance_transform_matches_brute_force(self):
+        rng = np.random.default_rng(0)
+        inside = rng.random((37, 41)) > 0.93
+        ys, xs = np.nonzero(inside)
+        yy, xx = np.mgrid[0:37, 0:41]
+        brute = np.min((yy[..., None] - ys) ** 2 + (xx[..., None] - xs) ** 2, axis=-1)
+        np.testing.assert_array_equal(render._edt_sq(inside), brute)
+        windowed = render._edt_sq(inside, limit=4)
+        near = brute <= 16
+        np.testing.assert_array_equal(windowed[near], brute[near])
+        self.assertTrue(np.all(windowed[~near] >= brute[~near]))
+
+    def test_sdf_convention(self):
+        cov = np.zeros((40, 40), dtype=np.float32)
+        cov[10:30, 10:30] = 1
+        field = render.sdf(cov, spread=4)
+        self.assertEqual(field[20, 20], 1.0)
+        self.assertEqual(field[0, 0], 0.0)
+        self.assertAlmostEqual(float(field[20, 10]), 0.5 + 0.5 / 8, delta=1e-6)  # pierwszy piksel w środku
+        self.assertAlmostEqual(float(field[20, 9]), 0.5 - 0.5 / 8, delta=1e-6)   # pierwszy na zewnątrz
+
+    def test_preview_and_glyph_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            build_font().save(str(tmp / "t.ttf"))
+            fix_file(tmp / "t.ttf", tmp / "pl.ttf", Options(twin_dirs=None))
+            png = render.preview(tmp / "pl.ttf", tmp / "p.png", before=tmp / "t.ttf")
+            with Image.open(png) as img:
+                self.assertGreaterEqual(img.width, 800)
+
+            glyphs = render.export_glyphs(tmp / "pl.ttf", tmp / "sdf", 32, "ąa", sdf_spread=4)
+            self.assertEqual([x.char for x in glyphs], ["ą", "a"])
+            meta = json.loads((tmp / "sdf" / "glyphs.json").read_text("utf-8"))
+            self.assertEqual(meta["sdf_spread"], 4)
+            with Image.open(tmp / "sdf" / glyphs[0].file) as im:
+                img = np.asarray(im)
+            self.assertEqual(img.shape, (glyphs[0].height, glyphs[0].width))
+            self.assertEqual(int(img[0, 0]), 0)  # margines = pole na zewnątrz
+
+            # znak, którego font nie ma, nie trafia do atlasu jako .notdef
+            skipped = render.export_glyphs(tmp / "t.ttf", tmp / "raw", 32, "ąa")
+            self.assertEqual([x.char for x in skipped], ["a"])
+
+
+class CliTests(unittest.TestCase):
+    def run_cli(self, *argv) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli_main(list(argv))
+        return code, out.getvalue()
+
+    def test_check_fix_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "t.ttf"
+            build_font().save(str(src))
+            code, out = self.run_cli("sprawdz", str(src))
+            self.assertEqual(code, 3)
+            self.assertIn("NIE", out)
+            code, out = self.run_cli("napraw", str(src), "-o", str(Path(tmp) / "pl"),
+                                     "--bez-blizniaka", "--podglad")
+            self.assertEqual(code, 0, out)
+            self.assertIn("NAPRAWA", out)
+            self.assertTrue((Path(tmp) / "pl" / "t.png").exists())
+            code, out = self.run_cli("sprawdz", str(Path(tmp) / "pl" / "t.ttf"))
+            self.assertEqual(code, 0, out)
 
 
 if __name__ == "__main__":

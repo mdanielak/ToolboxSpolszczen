@@ -1,10 +1,11 @@
 """Znaki diakrytyczne rysowane od zera - gdy font nie ma żadnego dawcy.
 
-Stałe nie są zgadywane: zostały dopasowane (``tools/calibrate.py``) do 98
+Stałe nie są zgadywane: zostały dopasowane (``tools/calibrate.py``) do
 krojów z prawdziwymi polskimi znakami tak, by kształt i położenie
 syntetycznego znaku jak najlepiej pokrywały się z narysowanym przez
-projektanta (miara: IoU konturów). Długości są w em, grubości względem laski
-albo belki kroju.
+projektanta (miara: IoU konturów). Osobne modele dla krojów bezszeryfowych,
+szeryfowych i pochyłych (kursywa/oblique). Długości są w em, grubości względem
+laski albo belki kroju.
 """
 
 from __future__ import annotations
@@ -17,13 +18,16 @@ import pathops
 from . import geometry as g
 from .profile import FontProfile
 
+# pochylenie (dx/dy), od którego krój traktujemy jako kursywę/oblique
+ITALIC_SLANT = 0.05
+
 
 # --- ogonek -----------------------------------------------------------------
 
 @dataclass(frozen=True)
 class OgonekModel:
     # zaczep: środek nasady = prawy koniec stopy litery - k * laska
-    # (mediany z 60 krojów, zmierzone wprost na prawdziwych ogonkach)
+    # (ujemne k: na prawo od stopy - w kursywie ogonek wyrasta z zawinięcia)
     attach_a: float = 0.805
     attach_e: float = 0.349
     attach_A: float = 0.728
@@ -48,18 +52,26 @@ class OgonekModel:
                 "A": self.attach_A, "E": self.attach_E}.get(base, self.attach_a)
 
 
-# kroje bezszeryfowe: 26 krojów, IoU 0,621 (tools/calibrate.py --style sans)
+# kroje bezszeryfowe proste (tools/calibrate.py --model ogonek --style sans)
 OGONEK = OgonekModel(attach_a=0.605, attach_e=0.231, attach_A=0.393, attach_E=0.575,
                      bulge=0.165, bend=0.151, bottom_x=0.004, depth=0.225, tip_x=0.059,
                      tip_rise=0.659, root=0.841, tip=0.740, swell=0.066, size_by_xheight=-0.005)
-# kroje szeryfowe: 25 krojów, IoU 0,389 (tools/calibrate.py --style serif) - zaczep przy szeryfie
+# kroje szeryfowe proste (--style serif) - zaczep przy szeryfie
 OGONEK_SERIF = OgonekModel(attach_a=0.839, attach_e=0.145, attach_A=0.642, attach_E=0.356,
                            bulge=0.201, bend=0.141, bottom_x=0.004, depth=0.194, tip_x=0.042,
                            tip_rise=0.510, root=1.024, tip=0.895, swell=0.075, size_by_xheight=-0.005)
+# kroje pochyłe (--style italic) - kształt rysowany prosto, potem pochylany
+OGONEK_ITALIC = OGONEK
 _STEPS = 32
 
 
+def is_italic(profile: FontProfile) -> bool:
+    return abs(profile.slant) > ITALIC_SLANT
+
+
 def ogonek_model(profile: FontProfile) -> OgonekModel:
+    if is_italic(profile):
+        return OGONEK_ITALIC
     return OGONEK_SERIF if profile.serif else OGONEK
 
 
@@ -77,11 +89,13 @@ def ogonek_root(profile: FontProfile, base: str,
     """Punkt nasady ogonka: (x, dolna krawędź litery w tym miejscu)."""
     model = model or ogonek_model(profile)
     left, right, _ = foot(profile, base)
+    box = profile.box(base)
     stem = profile.cap_stem if base.isupper() else profile.stem
     x = right - model.attach_k(base) * stem
-    x = min(max(x, left + min(stem, right - left) * 0.5), right)
+    # nie dalej niż do prawej krawędzi tuszu litery: ogonek musi z czegoś wyrastać
+    x = min(max(x, left + min(stem, right - left) * 0.5), max(right, box.x1 - stem * 0.25))
     below = g.v_spans(profile.path(base), x)
-    y = below[0][0] if below else profile.box(base).y0
+    y = below[0][0] if below else box.y0
     return x, y
 
 
@@ -131,11 +145,20 @@ class StrokeModel:
 
 
 STROKE = StrokeModel()
+STROKE_SERIF = STROKE
+STROKE_ITALIC = STROKE
+
+
+def stroke_model(profile: FontProfile) -> StrokeModel:
+    if is_italic(profile):
+        return STROKE_ITALIC
+    return STROKE_SERIF if profile.serif else STROKE
 
 
 def stem_span(profile: FontProfile, base: str,
-              model: StrokeModel = STROKE) -> tuple[float, float, float]:
+              model: StrokeModel | None = None) -> tuple[float, float, float]:
     """Laska ``l``/``L``: (lewa, prawa krawędź na wysokości kreski, wysokość)."""
+    model = model or stroke_model(profile)
     path, box = profile.path(base), profile.box(base)
     upper = base.isupper()
     y = box.y0 + box.height * (model.center_upper if upper else model.center)
@@ -144,8 +167,9 @@ def stem_span(profile: FontProfile, base: str,
     return spans[0][0], spans[0][1], y
 
 
-def stroke(profile: FontProfile, base: str, model: StrokeModel = STROKE) -> pathops.Path:
+def stroke(profile: FontProfile, base: str, model: StrokeModel | None = None) -> pathops.Path:
     """Ukośna kreska przez laskę, z pionowo ściętymi końcami."""
+    model = model or stroke_model(profile)
     upper = base.isupper()
     left_edge, right_edge, cy = stem_span(profile, base, model)
     width = right_edge - left_edge
@@ -162,19 +186,29 @@ def stroke(profile: FontProfile, base: str, model: StrokeModel = STROKE) -> path
 
 # --- kreska i kropka (ostateczność: font nie ma nawet ` ani kropki nad i) ---
 
-def acute(profile: FontProfile, base_box: g.Box, upper: bool) -> pathops.Path:
-    """Klinowata kreska nachylona ~50°, grubsza u góry, jak w typowym akcencie."""
+def acute_size(profile: FontProfile, upper: bool) -> tuple[float, float]:
+    """(odstęp od litery, wysokość) rysowanej kreski."""
     em = profile.upm
+    return em * (0.05 if upper else 0.075), em * (0.13 if upper else 0.17)
+
+
+def acute(profile: FontProfile, center: tuple[float, float], upper: bool) -> pathops.Path:
+    """Klinowata kreska nachylona ~50°, grubsza u góry, jak w typowym akcencie.
+
+    ``center`` to środek znaku - już z poprawką na kursywę (``Composer.anchor``);
+    kształt jest rysowany prosto i pochylany razem z krojem wokół tego środka.
+    """
     stem = profile.cap_stem if upper else profile.stem
-    gap = em * (0.05 if upper else 0.075)
-    height = em * (0.13 if upper else 0.17)
+    _, height = acute_size(profile, upper)
     run = height * 0.75
-    bottom = base_box.y1 + gap
-    cx = base_box.cx + run * 0.15 + profile.slant * (bottom + height / 2)
-    axis = [(cx - run / 2, bottom), (cx + run / 2, bottom + height)]
+    cx, cy = center
+    axis = [(cx - run / 2, cy - height / 2), (cx + run / 2, cy + height / 2)]
     wide, narrow = stem * 0.95, stem * 0.45
-    return g.stroke_along(g.cubic_points(axis[0], axis[0], axis[1], axis[1], 4),
-                          [narrow + (wide - narrow) * i / 4 for i in range(5)])
+    shape = g.stroke_along(g.cubic_points(axis[0], axis[0], axis[1], axis[1], 4),
+                           [narrow + (wide - narrow) * i / 4 for i in range(5)])
+    if profile.slant:
+        shape = g.sheared(shape, profile.slant, cy)
+    return shape
 
 
 def dot(profile: FontProfile, center: tuple[float, float], upper: bool) -> pathops.Path:

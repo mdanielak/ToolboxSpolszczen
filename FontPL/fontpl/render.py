@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .polish import ALL, SAMPLE
+from .polish import ALL, BY_CHAR, SAMPLE
 
 INK = (20, 20, 20)
 PAPER = (255, 255, 255)
@@ -59,7 +59,14 @@ def _present(path: Path, index: int, chars: str) -> set[str]:
 
     font = (TTCollection(str(path)).fonts[index] if path.suffix.lower() in (".ttc", ".otc")
             else TTFont(str(path)))
-    return {s.char for s in report(font, chars) if s.ok}
+    polish = "".join(c for c in dict.fromkeys(chars) if c in BY_CHAR)
+    have = {s.char for s in report(font, polish) if s.ok} if polish else set()
+    # pozostałe znaki (np. ASCII do atlasu): wystarczy, że są w cmap i nie są .notdef
+    cmap, order = font.getBestCmap() or {}, font.getGlyphOrder()
+    for c in chars:
+        if c not in BY_CHAR and cmap.get(ord(c)) not in (None, order[0], ".notdef"):
+            have.add(c)
+    return have
 
 
 def _letters_row(draw, path: Path, index: int, x: int, base: int, width: int) -> None:
@@ -80,13 +87,21 @@ def _letters_row(draw, path: Path, index: int, x: int, base: int, width: int) ->
             x += w + 6
 
 
+def _needed_width(path: Path, index: int, text: str) -> float:
+    """Szerokość najszerszego wiersza: litery albo zdanie w największym rozmiarze."""
+    letters = _font(path, LETTER_SIZE, index)
+    row = sum(max(letters.getlength(c), LETTER_SIZE * 0.5) + 6 for c in ALL)
+    return max(row, _font(path, max(SENTENCE_SIZES), index).getlength(text))
+
+
 def preview(font: Path, out: Path, before: Path | None = None, index: int = 0,
             text: str = SAMPLE) -> Path:
     """Arkusz do akceptacji: 18 liter z liniami pomocniczymi, potem zdanie próbne
     w rozmiarach typowych dla gier; z ``before`` - każdy wiersz "przed" i "po"."""
     variants = [("przed", before), ("po", font)] if before is not None else [("", font)]
     label = _label_font()
-    width, left = 1600, 90
+    left = 90
+    width = max(800, left + 40 + int(max(_needed_width(path, index, text) for _, path in variants)))
     row_h = int(LETTER_SIZE * 1.6)
     height = 40 + len(variants) * row_h + sum(max(s + 26, 40) for s in SENTENCE_SIZES) * len(variants) + 30
     img = Image.new("RGB", (width, height), PAPER)
@@ -129,29 +144,34 @@ class GlyphImage:
 def _mask(font: ImageFont.FreeTypeFont, char: str) -> tuple[np.ndarray, int, int]:
     """Maska znaku i położenie jej lewego-górnego rogu względem pióra na linii bazowej."""
     left, top, right, bottom = font.getbbox(char, anchor="ls")
-    w, h = max(right - left, 1), max(bottom - top, 1)
+    if right <= left or bottom <= top:  # glif bez tuszu (np. pusty kontur)
+        return np.zeros((1, 1), dtype=np.float32), 0, 0
+    w, h = right - left, bottom - top
     img = Image.new("L", (w, h), 0)
     ImageDraw.Draw(img).text((-left, -top), char, font=font, fill=255, anchor="ls")
     return np.asarray(img, dtype=np.float32) / 255.0, left, top
 
 
-def _edt_sq(inside: np.ndarray) -> np.ndarray:
+def _edt_sq(inside: np.ndarray, limit: float | None = None) -> np.ndarray:
     """Kwadrat odległości euklidesowej do najbliższego piksela ``inside``.
 
-    Dokładna, separowalna transformata (najpierw wiersze, potem kolumny);
-    minimum liczone wektorowo po wszystkich kandydatach w wierszu. Dla
-    rozmiarów glifów w atlasach (do ~1000 px po nadpróbkowaniu) to ułamek sekundy.
+    Separowalna transformata (najpierw wiersze, potem kolumny), liczona
+    przesunięciami całej tablicy - wektorowo w numpy, pamięć O(N²).
+    Z ``limit`` szukamy tylko w oknie ±``limit`` px: odległości do ``limit``
+    są dokładne, dalsze wychodzą >= prawdziwych (a SDF i tak je obcina),
+    więc koszt to O(N² · limit) zamiast O(N³).
     """
     big = 1e12
     f = np.where(inside, 0.0, big)
     for axis in (1, 0):
-        f = np.moveaxis(f, axis, -1)
-        n = f.shape[-1]
-        pos = np.arange(n, dtype=np.float64)
-        d2 = (pos[:, None] - pos[None, :]) ** 2  # [x, q]
-        out = np.empty_like(f)
-        for i in range(f.shape[0]):
-            out[i] = np.min(f[i][None, :] + d2, axis=1)
+        g = np.moveaxis(f, axis, -1)
+        n = g.shape[-1]
+        reach = n - 1 if limit is None else min(n - 1, int(np.ceil(limit)) + 1)
+        out = g.copy()
+        for k in range(1, reach + 1):
+            kk = float(k * k)
+            np.minimum(out[..., :-k], g[..., k:] + kk, out=out[..., :-k])
+            np.minimum(out[..., k:], g[..., :-k] + kk, out=out[..., k:])
         f = np.moveaxis(out, -1, axis)
     return f
 
@@ -160,8 +180,9 @@ def sdf(coverage: np.ndarray, spread: float) -> np.ndarray:
     """Pole odległości ze znakiem w konwencji TextMeshPro: 0.5 na krawędzi,
     1 w środku, 0 na zewnątrz, gradient na ``spread`` pikseli."""
     inside = coverage >= 0.5
-    d_out = np.sqrt(_edt_sq(inside))
-    d_in = np.sqrt(_edt_sq(~inside))
+    limit = spread + 2  # dalej wartość i tak jest obcięta do 0 albo 1
+    d_out = np.sqrt(_edt_sq(inside, limit))
+    d_in = np.sqrt(_edt_sq(~inside, limit))
     signed = np.where(inside, d_in - 0.5, -(d_out - 0.5))
     return np.clip(0.5 + signed / (2 * spread), 0.0, 1.0)
 
@@ -176,6 +197,10 @@ def export_glyphs(font_path: Path, out_dir: Path, size: int, chars: str = ALL,
     (odpowiednik "Padding" w TMP); bez - zwykłą maską z wygładzaniem.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
+    # znak spoza fontu FreeType narysowałby jako .notdef - to nie jest glif do atlasu
+    present = _present(font_path, index, chars)
+    skipped = [c for c in chars if c not in present]
+    chars = "".join(c for c in chars if c in present)
     pad = sdf_spread or 0
     scale = supersample if sdf_spread else 1
     font = _font(font_path, size * scale, index)
@@ -200,6 +225,6 @@ def export_glyphs(font_path: Path, out_dir: Path, size: int, chars: str = ALL,
         result.append(GlyphImage(char, name, pixels.shape[1], pixels.shape[0],
                                  round(bx), round(by), round(advance, 3), pad))
     meta = {"font": font_path.name, "size": size, "sdf_spread": sdf_spread,
-            "glyphs": [asdict(r) for r in result]}
+            "glyphs": [asdict(r) for r in result], "skipped": "".join(skipped)}
     (out_dir / "glyphs.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
     return result
