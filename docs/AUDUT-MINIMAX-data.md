@@ -213,6 +213,8 @@ błędy). Rozwiązanie jest uniwersalne dla gier Unity bez typetree i powinno ż
 
 Wszystkie cztery propozycje pomiarowe i przyspieszenie kalibracji zostały wdrożone.
 Poniżej wyniki — liczby są zmierzone, nie oszacowane.
+Szczegółowy dziennik wdrożenia (plik po pliku, komendy, decyzje, ślepe zaułki):
+[`AUDUT-MINIMAX-11-21-2026.md`](AUDUT-MINIMAX-11-21-2026.md).
 
 ### 5.1 Wspólna logika pomiaru (`fontpl/measure.py`)
 
