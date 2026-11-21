@@ -7,6 +7,8 @@ albo da się go pobrać. ``find_family`` szuka takiego bliźniaka.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -63,24 +65,111 @@ def has_real(font: TTFont, chars: str) -> bool:
     return all(s.ok for s in report(font, chars))
 
 
-def reference_fonts(dirs, chars: str, upright_only: bool = False) -> list[TTFont]:
-    """Po jednym foncie na (rodzina, styl), które mają prawdziwe ``chars``."""
-    seen: set[tuple[str, str]] = set()
+def reference_fonts(dirs, chars: str, upright_only: bool = False,
+                    use_cache: bool = True) -> list[TTFont]:
+    """Po jednym foncie na (rodzina, styl), które mają prawdziwe ``chars``.
+
+    Skan katalogu systemowego trwa ~10 s (otwarcie i sprawdzenie kilku tysięcy
+    plików). Lista pasujących plików jest zapamiętywana w ``FontPL/.cache``,
+    więc kolejne przebiegi (kalibracja, benchmark) startują wtedy od razu.
+    """
+    key = _cache_key(dirs, chars, upright_only)
+    paths = _cached_paths(key) if use_cache else None
+    if paths is None:
+        paths = _scan_reference_paths(dirs, chars, upright_only)
+        if use_cache:
+            _save_cache(key, paths)
     out: list[TTFont] = []
+    for path in paths:
+        for font in open_faces(Path(path)):
+            if usable(font, chars, upright_only):
+                out.append(font)
+    return out
+
+
+def usable(font: TTFont, chars: str, upright_only: bool = False) -> bool:
+    """Czy font nadaje się na wzorzec - i czy jest w stanie sprzed skanu.
+
+    ``has_real`` nie tylko sprawdza, czy font ma znaki: wywołuje ``report()``,
+    a ten rozładowuje tabelę ``glyf``. Bez tego font otwarty ponownie (np. z
+    cache) ma inne kontury niż ten sam font odczytany ze skanu - różnica
+    jednego punktu potrafi zostawić na styku sumy konturów cienką skrzepkę,
+    a wtedy ``union`` traci pole i IoU wychodzi większe od 1.
+    """
+    try:
+        if "fvar" in font or not has_real(font, chars):
+            return False
+        if upright_only and font["post"].italicAngle:
+            return False
+    except Exception:  # uszkodzone fonty pomijamy, to tylko wzorce
+        return False
+    return True
+
+
+def _scan_reference_paths(dirs, chars: str, upright_only: bool) -> list[str]:
+    seen: set[tuple[str, str]] = set()
+    out: list[str] = []
     for path in font_files(dirs):
         for font in open_faces(path):
+            if not usable(font, chars, upright_only):
+                continue
             try:
-                if "fvar" in font or not has_real(font, chars):
-                    continue
-                if upright_only and font["post"].italicAngle:
-                    continue
                 key = family_style(font)
-            except Exception:  # uszkodzone fonty pomijamy, to tylko wzorce
+            except Exception:
                 continue
             if key not in seen:
                 seen.add(key)
-                out.append(font)
+                out.append(str(path))
     return out
+
+
+# --- cache listy fontów wzorcowych -------------------------------------------
+
+CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
+
+
+def _cache_key(dirs, chars: str, upright_only: bool) -> str:
+    raw = json.dumps([sorted(str(d) for d in dirs), chars, upright_only])
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _cache_file(key: str) -> Path:
+    return CACHE_DIR / f"corpus-{key}.json"
+
+
+def _cached_paths(key: str) -> list[str] | None:
+    """Lista plików z cache, o ile pliki się nie zmieniły od skanu."""
+    path = _cache_file(key)
+    try:
+        data = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    out = []
+    for entry in data:
+        file = Path(entry["path"])
+        try:
+            stat = file.stat()
+        except OSError:
+            return None
+        if stat.st_mtime_ns != entry["mtime"] or stat.st_size != entry["size"]:
+            return None
+        out.append(str(file))
+    return out
+
+
+def _save_cache(key: str, paths: list[str]) -> None:
+    entries = []
+    for path in paths:
+        try:
+            stat = Path(path).stat()
+        except OSError:
+            continue
+        entries.append({"path": path, "mtime": stat.st_mtime_ns, "size": stat.st_size})
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        _cache_file(key).write_text(json.dumps(entries), "utf-8")
+    except OSError:
+        pass  # cache to optymalizacja - jej brak nie może nic psuć
 
 
 def _norm(text: str) -> str:

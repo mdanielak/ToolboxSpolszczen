@@ -13,3 +13,5 @@ __pycache__/
 /archiwum/
 /vendor/
 /FontPL/.venv/
+# cache listy fontów wzorcowych (odtwarzany automatycznie)
+/FontPL/.cache/
