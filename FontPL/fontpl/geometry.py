@@ -89,7 +89,15 @@ def intersection(a: pathops.Path, b: pathops.Path) -> pathops.Path:
 
 def iou(a: pathops.Path, b: pathops.Path) -> float:
     """Pole części wspólnej / pole sumy - 1.0 to identyczne kształty."""
-    a, b = drop_thin(a), drop_thin(b)
+    return iou_prepared(drop_thin(a), drop_thin(b))
+
+
+def iou_prepared(a: pathops.Path, b: pathops.Path) -> float:
+    """IoU dla operandów już oczyszczonych (``drop_thin``).
+
+    W kalibracji operand z projektanta jest stały przez tysiące wywołań —
+    oczyszczenie raz, potem tylko ta funkcja.
+    """
     total = area(union(a, b))
     return area(intersection(a, b)) / total if total else 1.0
 
@@ -192,13 +200,14 @@ def drop_thin(path: pathops.Path, max_ratio: float = 0.01,
     ``max_ratio`` - próg pola względem największego konturu,
     ``max_fill`` - próg wypełnienia prostokąta obrysu.
     """
+    contours = list(path.contours)
+    if len(contours) <= 1:  # jeden kontur nie ma czego z nim porównywać
+        return path
     parts = []
-    for contour in path.contours:
+    for contour in contours:
         part = pathops.Path()
         part.addPath(contour)
         parts.append(part)
-    if not parts:
-        return path
     biggest = max(abs(p.area) for p in parts)
     if biggest <= 0:
         return path
