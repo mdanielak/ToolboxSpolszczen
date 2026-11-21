@@ -6,6 +6,7 @@ Uruchom: python -m unittest discover -s tests
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import math
@@ -25,7 +26,10 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fontpl import geometry as g  # noqa: E402
+from fontpl import measure  # noqa: E402
+from fontpl import raster  # noqa: E402
 from fontpl import render  # noqa: E402
+from fontpl import synth  # noqa: E402
 from fontpl.cli import main as cli_main  # noqa: E402
 from fontpl.fix import Options, fix_face, fix_file  # noqa: E402
 from fontpl.inspect import State, report, status  # noqa: E402
@@ -557,6 +561,145 @@ class CliTests(unittest.TestCase):
             self.assertTrue((Path(tmp) / "pl" / "t.png").exists())
             code, out = self.run_cli("sprawdz", str(Path(tmp) / "pl" / "t.ttf"))
             self.assertEqual(code, 0, out)
+
+
+class ModelSelectionTests(unittest.TestCase):
+    """Dobór modelu znaku: szeryfowość decyduje, pochylenie tylko przechyla."""
+
+    FOOTED_T = _rects((20, 610, 520, 700), (225, 0, 315, 610), (170, 0, 370, 70))
+
+    def test_serif_detector_looks_at_the_foot_of_the_letter(self):
+        plain = FontProfile(build_font())
+        serif = FontProfile(build_font(override={"T": self.FOOTED_T}))
+        self.assertFalse(plain.serif)
+        self.assertTrue(serif.serif)
+
+    def test_serif_detector_works_for_slanted_fonts_too(self):
+        oblique = FontProfile(build_font(slant=0.2))
+        italic_serif = FontProfile(build_font(slant=0.2, override={"T": self.FOOTED_T}))
+        self.assertFalse(oblique.serif)
+        self.assertTrue(italic_serif.serif)
+
+    def test_ogonek_model_follows_serif_not_slant(self):
+        oblique = FontProfile(build_font(slant=0.2))
+        italic_serif = FontProfile(build_font(slant=0.2, override={"T": self.FOOTED_T}))
+        self.assertIs(synth.ogonek_model(oblique), synth.OGONEK)
+        self.assertIs(synth.ogonek_model(italic_serif), synth.OGONEK_ITALIC)
+        self.assertIs(synth.stroke_model(oblique), synth.STROKE_SANS)
+        self.assertIs(synth.stroke_model(italic_serif), synth.STROKE_ITALIC)
+
+    def test_hook_extends_the_ogonek_to_the_right(self):
+        profile = FontProfile(build_font(slant=0.2))
+        plain = synth.ogonek(profile, "a", synth.OGONEK_ITALIC)
+        hooked = synth.ogonek(profile, "a",
+                              dataclasses.replace(synth.OGONEK_ITALIC, hook_len=0.25,
+                                                  hook_rise=0.4, hook_thick=0.6, hook_tip=0.3))
+        self.assertGreater(g.bounds(hooked).x1, g.bounds(plain).x1)
+        self.assertGreater(g.bounds(hooked).width, g.bounds(plain).width)
+
+
+class RasterAndMeasureTests(unittest.TestCase):
+    def test_accent_mode_keeps_donors_but_drops_the_ogonek_acute(self):
+        chars = {chr(c) for c in measure.subset_codes("latin1", keep_accents=True)}
+        self.assertIn("é", chars)      # dawca kreski zostaje
+        self.assertNotIn("ó", chars)   # ale ó trzeba zbudować z innego dawcy
+        self.assertNotIn("Ó", chars)
+        self.assertEqual(set(measure.subset_codes("ascii")), set(range(0x20, 0x7F)))
+
+    def test_raster_metric_sees_the_mark_only(self):
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((300, -200, 400, -60)))})
+        data = raster.font_bytes(font)
+        mark = raster.mark_mask(data, "ą", "a")
+        full = raster.render_mask(data, "ą")
+        self.assertTrue(mark.any())
+        self.assertLess(int(mark.sum()), int(full.sum()))
+        self.assertAlmostEqual(raster.raster_iou(mark, mark), 1.0)
+        self.assertLess(raster.raster_iou(mark, raster.mark_mask(data, "o", "o")), 1.0)
+
+    def test_raster_frame_does_not_clip_the_ogonek(self):
+        """Ogonek poniżej linii bazowej musi zmieścić się w ramce.
+
+        Bez kotwiczenia do linii bazowej ramka ucinała ogonek i ``ą``
+        renderowało się piksel w piksel jak ``a`` (pusta maska znaku).
+        """
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((250, -300, 380, -120)))})
+        data = raster.font_bytes(font)
+        mark = raster.mark_mask(data, "ą", "a")
+        self.assertTrue(mark.any())
+        self.assertGreater(int(mark.sum()), 20)
+
+    def test_raster_and_vector_metrics_agree(self):
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((300, -200, 400, -60)))})
+        test, cases = measure.measure(font, "ascii", chars="ą")
+        self.assertEqual(len(cases), 1)
+        case = cases[0]
+        ref_data, our_data = raster.font_bytes(font), raster.font_bytes(test)
+        pixel = raster.raster_iou(
+            raster.mark_mask(our_data, "ą", "a"), raster.mark_mask(ref_data, "ą", "a"))
+        self.assertAlmostEqual(pixel, case.iou_mark, delta=0.25)
+
+
+class BandMeasureTests(unittest.TestCase):
+    """Miarę w paśmie optymalizuje kalibracja - musi być ciągła.
+
+    Bez niej wynik skacze o 0,1 przy zmianie parametru o 0,004: dwa
+    praktycznie identyczne modele dawały 0,344 i 0,453.
+    """
+    def test_band_measure_is_continuous_in_the_model_parameters(self):
+        profile = FontProfile(build_font())
+        model = synth.OGONEK
+        scores = []
+        for attach in (0.60, 0.604, 0.608):
+            changed = dataclasses.replace(model, attach_a=attach)
+            drawn = synth.ogonek(profile, "a", changed)
+            real = g.difference(profile.path("a"), profile.path("a"))
+            scores.append(measure.band_iou(drawn, g.difference(drawn, real)))
+        self.assertLess(max(scores) - min(scores), 0.05,
+                        f"miara w paśmie skacze: {scores}")
+
+    def test_band_measure_ignores_the_part_above_the_letter(self):
+        """Dodanie tuszu wysoko nad literą nie zmienia miary znaku."""
+        profile = FontProfile(build_font())
+        drawn = synth.ogonek(profile, "a", synth.OGONEK)
+        real = g.difference(drawn, g.rect(0, 0, 10, 10))
+        low = measure.band_iou(drawn, real)
+        high = measure.band_iou(g.union(drawn, g.rect(0, 900, 100, 950)), real)
+        self.assertAlmostEqual(low, high, delta=0.02)
+
+
+class SeamTests(unittest.TestCase):
+    """Suma litery bazowej i znaku nie może zostawiać skrzepek.
+
+    Skrzepka na styku konturów psuje nie tylko wygląd, ale i pomiar: przy
+    ``union`` skia gubi wtedy pole, a IoU wychodzi większe od 1. Skrzepki
+    pojawiały się, gdy font był otwarty ponownie (z cache korpusu) zamiast
+    odczytany ze skanu - wtedy tabela ``glyf`` nie była rozładowana.
+    """
+
+    OGONEK_BOX = (300, -200, 400, -60)
+
+    def test_built_letter_has_no_seam_slivers(self):
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects(self.OGONEK_BOX))})
+        fix_face(font, Options(chars="ą", twin_dirs=None))
+        font = roundtrip(font)
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        ours = g.glyph_path(glyphs, cmap[ord("ą")])
+        base = g.glyph_path(glyphs, cmap[ord("a")])
+        mark = g.difference(ours, base)
+        wanted = (self.OGONEK_BOX[2] - self.OGONEK_BOX[0]) * (self.OGONEK_BOX[3] - self.OGONEK_BOX[1])
+        self.assertLessEqual(len(list(mark.contours)), 2, "znak ma fragmenty litery bazowej")
+        self.assertLessEqual(g.area(mark), wanted * 1.1,
+                             "znak jest większy niż narysowany - skrzepki na styku")
+
+    def test_glyph_shape_does_not_depend_on_font_state(self):
+        """Kontury glifu nie zależą od tego, czy font był wcześniej zdiagnozowany."""
+        font = build_font()
+        cmap = font.getBestCmap()
+        before = g.glyph_path(font.getGlyphSet(), cmap[ord("a")])
+        report(font, ALL)
+        after = g.glyph_path(font.getGlyphSet(), cmap[ord("a")])
+        self.assertEqual(len(list(before.contours)), len(list(after.contours)))
+        self.assertAlmostEqual(g.area(before), g.area(after), delta=1.0)
 
 
 if __name__ == "__main__":
