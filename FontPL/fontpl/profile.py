@@ -113,19 +113,32 @@ class FontProfile:
 
     @cached_property
     def serif(self) -> bool:
-        """Krój szeryfowy: stopa lewej laski ``n``/``H`` wyraźnie szersza od laski.
+        """Krój szeryfowy: litera ma u dołu stopę wyraźnie szerszą od laski.
 
-        Nie ``l``/``I`` - w krojach mono mają one płytową stopkę także bez szeryfów.
+        Sprawdzamy ``T``: w kroju szeryfowym ma szeroką stopę, w bezszeryfowym
+        u dołu jest wąska jak w środku. Nie ``l``/``I`` - w krojach mono mają
+        one płytową stopkę także bez szeryfów. Nie ``n`` - w kursywie szeryf
+        jest skośny i poziomy przekrój nie łapie jego szerokości (wtedy
+        decyduje ``T``).
         """
-        for char in "nH":
+        for char in ("T", "n"):
             path, box = self.path(char), self.box(char)
-            stem = self._stem(char, 0.5)
-            if not box or not stem:
+            if not box or box.height <= 0:
                 continue
-            foot = g.h_spans(path, box.y0 + box.height * 0.02)
-            if foot:
-                return (foot[0][1] - foot[0][0]) > 1.6 * stem
+            mid = self._span_width(path, box, 0.5)
+            if not mid:
+                continue
+            for frac in (0.02, 0.06):
+                foot = self._span_width(path, box, frac)
+                if foot and foot > 1.5 * mid:
+                    return True
         return False
+
+    @staticmethod
+    def _span_width(path, box: g.Box, at: float) -> float:
+        """Szerokość lewego kawałka tuszu na danej wysokości (0 = brak)."""
+        spans = g.h_spans(path, box.y0 + box.height * at)
+        return (spans[0][1] - spans[0][0]) if spans else 0.0
 
     @cached_property
     def bar(self) -> float:
