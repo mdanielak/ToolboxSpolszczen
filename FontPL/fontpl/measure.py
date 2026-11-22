@@ -24,10 +24,11 @@ import io
 import logging
 from dataclasses import dataclass
 
+import numpy as np
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-from . import geometry as g
+from . import coverage as cov
 from . import synth
 from .corpus import family_style
 from .fix import Options, fix_face
@@ -41,7 +42,6 @@ RANGES = {"ascii": range(0x20, 0x7F), "latin1": range(0x20, 0x100)}
 # Litery z kreską, które w trybie "zostaw akcenty" mają zostać zbudowane
 # z innego dawcy - inaczej korekta ustawienia kreski z dawcy jest niewidoczna.
 ACUTE_FROM_DONOR = "óÓ"
-_FAR = 1e6
 
 
 def subset_codes(mode: str, keep_accents: bool = False) -> list[int]:
@@ -77,13 +77,13 @@ class Case:
     label: str          # "Rodzina Styl"
     char: str
     base: str
-    style: str          # bezszeryfowy / szeryfowy / pochylony szeryfowy
+    style: str          # bezszeryfowy / szeryfowy / szeryfowy pochyły (jak wiaderka modeli)
     method: str         # font / bliźniak / rysowany
     source: str         # skąd znak, np. "kreska z é"
     iou_letter: float   # IoU całej litery
-    iou_mark: float     # IoU samego znaku (surowsza miara)
-    iou_band: float = 0.0  # IoU znaku w paśmie (gładka miara, do kalibracji)
-    dx: float = 0.0     # przesunięcie znaku względem oryginału (‰ em)
+    iou_mark: float     # IoU samego znaku (litera minus litera bazowa projektanta)
+    iou_band: float = 0.0  # IoU całych liter w pasie, w którym leży znak
+    dx: float = 0.0     # przesunięcie środka masy znaku względem oryginału (‰ em)
     dy: float = 0.0
     width_ratio: float = 0.0
     height_ratio: float = 0.0
@@ -96,37 +96,61 @@ class Case:
         return self.iou_mark
 
 
+STYLE_LABELS = {"sans": "bezszeryfowy", "serif": "szeryfowy", "italic": "szeryfowy pochyły"}
+
+
 def style_of(profile: FontProfile) -> str:
-    """Podział jak w raporcie benchmarku."""
-    if abs(profile.slant) > synth.ITALIC_SLANT:
-        return "pochyły"
-    return "szeryfowy" if profile.serif else "bezszeryfowy"
+    """Podział raportu = podział modeli (``synth.style_bucket``)."""
+    return STYLE_LABELS[synth.style_bucket(profile)]
 
 
-def band_iou(drawn: object, real_mark: object) -> float:
-    """IoU znaku w paśmie, w którym znak naprawdę leży.
+@dataclass(frozen=True)
+class Scores:
+    letter: float
+    mark: float
+    band: float
+    dx: float = 0.0
+    dy: float = 0.0
+    width_ratio: float = 0.0
+    height_ratio: float = 0.0
 
-    Odejmowanie litery bazowej od narysowanego znaku daje wynik **skokowy**:
-    gdy narysowany ogonek wchodzi na literę, znika z niego cały kawałek, a
-    wynik skacze o 0,1 przy zmianie parametru o 0,004 (dwa praktycznie
-    identyczne modele dają 0,34 i 0,45). Kalibracja optymalizująca taką
-    miarę goni szum.
 
-    Dlatego mierzymy w paśmie: oba kształty przycinamy do pionowego zakresu
-    prawdziwego znaku (z małym marginesem) i porównujemy bez odejmowania
-    czegokolwiek. Wynik jest ciągły wobec parametrów modelu.
+def compare(real: np.ndarray, base: np.ndarray, ours: np.ndarray, upm: float,
+            res: int = cov.RES) -> Scores:
+    """Pomiar litery FontPL wobec litery projektanta - na pokryciu, bez booleanów.
+
+    ``real``, ``base``, ``ours`` to odcinki konturów (``coverage.glyph_edges``):
+    litera projektanta, jego litera bazowa i litera FontPL. Znak to
+    ``litera - litera bazowa projektanta`` po obu stronach, więc obie strony
+    odejmują to samo, a wspólne krawędzie znoszą się liczbowo.
+
+    Trzy miary:
+
+    * ``letter`` - IoU całych liter,
+    * ``mark`` - IoU samych znaków (surowa miara znaku),
+    * ``band`` - IoU całych liter w pasie wierszy, w którym leży prawdziwy znak
+      (margines 5% jego wysokości). Symetryczna: po obu stronach jest
+      i znak, i ta część litery bazowej, która wpada w pas.
     """
-    box = g.bounds(real_mark)
-    if box is None:
-        return 1.0
-    margin = max(box.height * 0.05, 1.0)
-    band = g.rect(-_FAR, box.y0 - margin, _FAR, box.y1 + margin)
-    a = g.intersection(drawn, band)
-    b = g.intersection(real_mark, band)
-    total = g.area(g.union(a, b))
-    if not total:
-        return 1.0
-    return g.area(g.intersection(a, b)) / total
+    step = upm / res
+    grid = cov.Grid.around([cov.edges_box(e) for e in (real, base, ours)], step, 2 * step)
+    c_real, c_base, c_ours = (cov.coverage(e, grid) for e in (real, base, ours))
+    m_real, m_ours = cov.minus(c_real, c_base), cov.minus(c_ours, c_base)
+    letter, mark = cov.iou(c_ours, c_real), cov.iou(m_ours, m_real)
+    rows = cov.mass_rows(m_real)
+    if rows is None:
+        return Scores(letter, mark, letter)
+    margin = max(1, int(round((rows[1] - rows[0]) * 0.05)))
+    r0, r1 = max(0, rows[0] - margin), rows[1] + margin
+    band = cov.iou(c_ours[r0:r1], c_real[r0:r1])
+    k = 1000 / res  # piksel -> promile em
+    a, b = cov.centroid(m_ours), cov.centroid(m_real)
+    if a is None or b is None:
+        return Scores(letter, mark, band)
+    wr, wo = cov.extent(m_real, 0), cov.extent(m_ours, 0)
+    hr, ho = cov.extent(m_real, 1), cov.extent(m_ours, 1)
+    return Scores(letter, mark, band, (a[0] - b[0]) * k, (a[1] - b[1]) * k,
+                  wo / wr if wr else 0.0, ho / hr if hr else 0.0)
 
 
 def measure(ref: TTFont, mode: str = "ascii", chars: str = ALL,
@@ -138,30 +162,57 @@ def measure(ref: TTFont, mode: str = "ascii", chars: str = ALL,
     test = stripped(ref, mode, keep_accents)
     result = fix_face(test, Options(chars=chars, twin_dirs=None))
     rp, tp = FontProfile(ref), FontProfile(test)
+    rg, tg = ref.getGlyphSet(), test.getGlyphSet()
     label = " ".join(family_style(ref))
     style = style_of(rp)
-    k = 1000 / rp.upm
     cases: list[Case] = []
     for built in result.built:
         ch, base = built.letter.char, built.letter.base
-        real, base_path, ours = rp.path(ch), rp.path(base), tp.path(ch)
-        real_mark = g.difference(real, base_path)
-        our_mark = g.difference(ours, base_path)
+        s = compare(cov.glyph_edges(rg, rp.glyph_name(ch)), cov.glyph_edges(rg, rp.glyph_name(base)),
+                    cov.glyph_edges(tg, tp.glyph_name(ch)), rp.upm)
         case = Case(label=label, char=ch, base=base, style=style,
                     method=built.method, source=built.source,
-                    iou_letter=g.iou(ours, real), iou_mark=g.iou(our_mark, real_mark),
-                    iou_band=band_iou(ours, real_mark),
+                    iou_letter=s.letter, iou_mark=s.mark, iou_band=s.band,
+                    dx=s.dx, dy=s.dy, width_ratio=s.width_ratio, height_ratio=s.height_ratio,
                     advance_ok=rp.advance(rp.glyph_name(ch)) == tp.advance(tp.glyph_name(ch)))
-        rb, ob = g.bounds(real_mark), g.bounds(our_mark)
-        if rb and ob:
-            case.dx = (ob.cx - rb.cx) * k
-            case.dy = (ob.cy - rb.cy) * k
-            case.width_ratio = ob.width / rb.width
-            case.height_ratio = ob.height / rb.height
         if keep_paths:
-            case.ref_path, case.our_path = real, ours
+            case.ref_path, case.our_path = rp.path(ch), tp.path(ch)
         cases.append(case)
     return test, cases
+
+
+class MarkTarget:
+    """Prawdziwy znak przygotowany do tysięcy porównań (kalibracja modeli).
+
+    Porównujemy ``(litera bazowa + narysowany znak) - litera bazowa`` z
+    ``litera projektanta - litera bazowa``: ta sama definicja znaku, co
+    ``compare().mark``, ale liczona tylko w pasie wierszy wokół znaku
+    (``margin_em`` w górę i w dół) i w niższej rozdzielczości. Część
+    narysowanego znaku schowana w literze nie jest ani nagradzana, ani karana -
+    tak jak u projektanta. Miara jest ciągła wobec parametrów modelu.
+    """
+
+    def __init__(self, real: np.ndarray, base: np.ndarray, upm: float, res: int = 500,
+                 margin_em: float = 0.15):
+        step = upm / res
+        full = cov.Grid.around([cov.edges_box(real), cov.edges_box(base)], step, upm * margin_em)
+        c_base = cov.coverage(base, full)
+        rows = cov.mass_rows(cov.minus(cov.coverage(real, full), c_base))
+        lo, hi = (rows if rows else (0, full.height))
+        y0 = full.y0 + lo * step - upm * margin_em
+        y1 = full.y0 + hi * step + upm * margin_em
+        self.grid = full.rows(y0, y1)
+        top = self.grid.y0 + self.grid.height * step
+        keep = (np.maximum(base[:, 1], base[:, 3]) >= self.grid.y0) & \
+               (np.minimum(base[:, 1], base[:, 3]) <= top)
+        self.base_edges = base[keep]
+        self.base = cov.coverage(self.base_edges, self.grid)
+        self.mark = cov.minus(cov.coverage(real, self.grid), self.base)
+
+    def score(self, drawn) -> float:
+        """IoU znaku dla narysowanego kształtu (``pathops.Path``, bez litery bazowej)."""
+        edges = np.vstack([self.base_edges, cov.path_edges(drawn)])
+        return cov.iou(cov.minus(cov.coverage(edges, self.grid), self.base), self.mark)
 
 
 def base_of(char: str) -> str:

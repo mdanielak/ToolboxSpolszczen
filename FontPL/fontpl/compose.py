@@ -20,11 +20,11 @@ from dataclasses import dataclass
 
 import pathops
 
+from . import accent_transfer as transfer
 from . import donors, synth
 from . import geometry as g
 from .polish import Mark, PolishLetter
 from .profile import FontProfile
-
 
 # Środek kreski względem ``Composer.top_center`` litery, jako ułamek jej
 # szerokości - mediany z 98 krojów (``tools/measure_anchors.py``). Kreska stoi
@@ -38,9 +38,14 @@ ACUTE_SHIFT = {
 }
 DOT_SHIFT = {"z": 0.009, "e": 0.032, "c": 0.084, "g": 0.004,
              "Z": 0.007, "E": 0.030, "C": 0.090, "G": 0.082, "I": 0.004}
-# Przesunięcie zmierzone na dawcy (np. nad ``ó``) przenosimy na nową literę
-# z tą wagą: krój, który stawia kreski bardziej centralnie niż mediana, robi
-# to nad wszystkimi literami. 0 = same mediany, 1 = pełne przeniesienie.
+# Kreskę przenoszoną z dawcy z literą bazową (``é`` -> ``ć``) ustawiamy wg
+# tabel z ``accent_transfer`` (``tools/fit_accent_transfer.py``): dla każdej
+# pary (dawca, cel) mediana położenia + część odchylenia dawcy od jego mediany,
+# mierzona względem ``top_center`` albo środka ramki - tego, który na części
+# kalibracyjnej korpusu przewidywał położenie lepiej. Odchylenie kroju od
+# mediany przenosi się między literami (np. É->Ó: korelacja +0,87 względem
+# środka ramki), ale nie dla każdej pary tak samo.
+# Dla par spoza tabeli: ``top_center`` i ta waga.
 DONOR_SHIFT_WEIGHT = 0.5
 
 
@@ -82,17 +87,38 @@ class Composer:
         shift = self.shift_of(char, table) + extra
         return self.top_center(char) + shift * box.width + self.p.slant * (height - box.y1)
 
-    def measured_shift(self, donor: donors.Donor, table: dict[str, float]) -> float:
-        """O ile projektant postawił znak dawcy inaczej niż mediana (ułamek szerokości)."""
-        base = donor.base
-        if not base or base not in table or not self.p.has(base):
-            return 0.0
-        src, box = self.p.box(base), donor.box
+    def _accent_ref(self, base: str, ref: str) -> float:
+        return self.top_center(base) if ref == "top" else self.p.box(base).cx
+
+    def transferred_x(self, donor: donors.Donor, base: str, height: float) -> float | None:
+        """Środek kreski nad ``base`` przeniesiony z dawcy (``None``: brak danych)."""
+        src_base = donor.base
+        if not src_base or not self.p.has(src_base):
+            return None
+        ref, weight = transfer.ACUTE_TRANSFER.get((src_base, base), ("top", DONOR_SHIFT_WEIGHT))
+        medians = transfer.ACUTE_TOP if ref == "top" else transfer.ACUTE_BOX
+        if src_base not in medians or base not in medians:
+            return None
+        src, box = self.p.box(src_base), donor.box
         cx = box.cx - self.p.slant * (box.cy - src.y1)  # w osi pochylenia
-        measured = (cx - self.top_center(base)) / src.width
-        return measured - table[base]
+        deviation = (cx - self._accent_ref(src_base, ref)) / src.width - medians[src_base]
+        target = self.p.box(base)
+        return (self._accent_ref(base, ref) + (medians[base] + weight * deviation) * target.width
+                + self.p.slant * (height - target.y1))
 
     # --- budowa ---------------------------------------------------------------
+
+    def mark(self, letter: PolishLetter) -> tuple[pathops.Path, str, str] | None:
+        """Sam znak (bez litery bazowej), już na swoim miejscu: (kontur, metoda, źródło).
+
+        Do składania liter poza konturami fontu - np. w atlasie TMP, gdzie
+        literę bazową bierzemy piksel w piksel z atlasu, a dorysowujemy tylko znak.
+        """
+        if self.p.glyph_name(letter.base) is None or self.p.box(letter.base) is None:
+            return None
+        make = {Mark.ACUTE: self._acute, Mark.DOT: self._dot,
+                Mark.OGONEK: self._ogonek, Mark.STROKE: self._stroke}[letter.mark]
+        return make(letter)
 
     def build(self, letter: PolishLetter) -> Built | None:
         base_glyph = self.p.glyph_name(letter.base)
@@ -123,14 +149,17 @@ class Composer:
                 # ta sama wielkość liter: projektant trzyma wszystkie kreski na
                 # jednej wysokości; między wielkościami przenosimy odstęp
                 dy = 0.0 if same_case else (target.y1 - src.y1) - 0.25 * (box.y0 - src.y1)
-                extra = DONOR_SHIFT_WEIGHT * self.measured_shift(donor, ACUTE_SHIFT) if same_case else 0.0
+                placed_x = self.transferred_x(donor, base, box.cy + dy) if same_case else None
             else:  # znak samodzielny: wysokość jak nad minuskułą
                 gap = max(box.y0 - self.p.x_height, self.p.upm * 0.04)
                 if upper:
                     gap *= 0.75
                 dy = target.y1 + gap - box.y0 if upper or box.y0 < self.p.x_height else 0.0
-                extra = 0.0
-            dx = self.anchor(base, ACUTE_SHIFT, box.cy + dy, extra) - box.cx
+                placed_x = None
+            if placed_x is not None:
+                dx = placed_x - box.cx
+            else:
+                dx = self.anchor(base, ACUTE_SHIFT, box.cy + dy) - box.cx
             return g.translated(donor.path, dx, dy), "font", f"kreska {donor.source}"
         gap, height = synth.acute_size(self.p, upper)
         cy = target.y1 + gap + height / 2

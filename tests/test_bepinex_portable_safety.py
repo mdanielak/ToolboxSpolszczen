@@ -158,5 +158,76 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(self.out.with_suffix('.zip.part').exists())
 
 
+README = ('Gra — spolszczenie\n\nZnane ograniczenia/decyzje\n- brak\n\n'
+          '-----\nAutor: Brodacz. Spolszczenie powstało przy użyciu AI.\n')
+
+
+@unittest.skipUnless(__import__('shutil').which('bash') and __import__('os').name != 'nt', 'bash (Linux)')
+class InstallerPackageTests(unittest.TestCase):
+    """Paczka BepInEx z instalatorem kopiującym: instalacja i odinstalowanie na sztucznej grze."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.runtime, self.plugin = self.root / 'runtime', self.root / 'plugin'
+        SafetyTests.write(self.runtime, 'BepInEx/core/BepInEx.dll', b'core 5.4')
+        SafetyTests.write(self.runtime, 'doorstop_config.ini', b'enabled=true')
+        SafetyTests.write(self.runtime, 'run_bepinex.sh', b'#!/bin/sh\nexec "$@"\n')
+        SafetyTests.write(self.plugin, 'MyMod/MyMod.dll', b'plugin PL')
+        self.readme = self.root / 'CZYTAJ_MNIE.txt'
+        self.readme.write_text(README, encoding='utf-8')
+        self.game = self.root / 'Gra żółć'
+        (self.game / 'ToolboxBepTest_Data').mkdir(parents=True)
+        (self.game / 'ToolboxBepTest.x86_64').write_bytes(b'game')
+        # inny mod już zainstalował BepInEx z własną konfiguracją
+        SafetyTests.write(self.game, 'doorstop_config.ini', b'user config')
+        SafetyTests.write(self.game, 'BepInEx/plugins/OtherMod.dll', b'other mod')
+
+    def build(self):
+        return builder.create_installer(
+            self.runtime, self.plugin, 'Gra', 'linux-x64-mono', self.root / 'dist/Gra_PL_1.0',
+            slug='gra-test', version='1.0', markers=['ToolboxBepTest.x86_64', 'ToolboxBepTest_Data'],
+            readme=self.readme, log=lambda *_: None)
+
+    def run_installer(self, release, uninstall=False):
+        import os
+        import subprocess
+        env = dict(os.environ, HOME=str(self.root / 'home'), TOOLBOX_NO_PAUSE='1')
+        script = release / ('odinstaluj.sh' if uninstall else 'instaluj.sh')
+        result = subprocess.run(['bash', str(script), '--game', str(self.game)], capture_output=True,
+                                text=True, encoding='utf-8', env=env, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_package_layout(self):
+        folder, archive, count = self.build()
+        self.assertEqual(count, 4)
+        names = sorted(p.name for p in folder.iterdir())
+        self.assertEqual(names, ['CZYTAJ_MNIE.txt', 'GameFiles', 'instaluj.bat', 'instaluj.ps1', 'instaluj.sh',
+                                 'manifest.json', 'odinstaluj.bat', 'odinstaluj.ps1', 'odinstaluj.sh'])
+        manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertIn('BepInEx/plugins/MyMod/MyMod.dll', manifest['files'])
+        with zipfile.ZipFile(archive) as z:
+            self.assertIn('Gra_PL_1.0/GameFiles/BepInEx/plugins/MyMod/MyMod.dll', z.namelist())
+
+    def test_install_backs_up_existing_bepinex_and_uninstall_restores_it(self):
+        folder, _archive, _ = self.build()
+        self.run_installer(folder)
+        self.assertEqual((self.game / 'BepInEx/plugins/MyMod/MyMod.dll').read_bytes(), b'plugin PL')
+        self.assertEqual((self.game / 'doorstop_config.ini').read_bytes(), b'enabled=true')
+        self.assertTrue(__import__('os').access(self.game / 'run_bepinex.sh', __import__('os').X_OK))
+        self.assertEqual((self.game / 'BepInEx/plugins/OtherMod.dll').read_bytes(), b'other mod')
+        self.run_installer(folder, uninstall=True)
+        self.assertEqual((self.game / 'doorstop_config.ini').read_bytes(), b'user config')
+        self.assertFalse((self.game / 'BepInEx/plugins/MyMod/MyMod.dll').exists())
+        self.assertFalse((self.game / 'run_bepinex.sh').exists())
+        self.assertEqual((self.game / 'BepInEx/plugins/OtherMod.dll').read_bytes(), b'other mod')
+
+    def test_safety_checks_still_apply(self):
+        SafetyTests.write(self.plugin, 'Other.bundle', b'game asset')
+        with self.assertRaisesRegex(ValueError, 'AssetBundle'):
+            self.build()
+
+
 if __name__ == '__main__':
     unittest.main()

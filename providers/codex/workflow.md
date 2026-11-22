@@ -22,19 +22,22 @@ z dokumentów i sprawdzonych ID, nie tłumacz ponownie gotowych fragmentów.
 
 ## Etapy i zgody
 
-game-recon → project-init → extract-text → glossary → font-check (fonts) →
-mała próba eksport→PL→import i akceptacja wyglądu fontu → translate (translator) →
-integracja i walidacja → review-text (reviewer) → decyzje użytkownika →
-nałożenie poprawek i ponowna walidacja/integracja → game-header-pl → package → learn-project.
+game-recon → project-init → extract-text → glossary → fontpl-v2 (fonts) →
+translate (translator) — kalibracja 5–10% gry (UI + początek gry) → import próbny →
+review-text (reviewer, tylko zakres kalibracji) → zmiany glosariusza i tabeli Postacie → bramka 1
+(akceptacja fontu, poprawek i wniosków kalibracji) → nałożenie → translate — reszta (ta sama sesja,
+z wnioskami) → integracja i walidacja → review-text (reviewer, od pierwszej nieprzejrzanej partii) → decyzje użytkownika →
+nałożenie poprawek i ponowna walidacja/integracja → game-header-pl → package → learn-project → ocen-spolszczenie-smart (reviewer; ocena 1–10 do docs/REVIEW-<data>.md).
 
-Review obejmuje cały przekład po zakończeniu tłumaczenia, przed finalnym wydaniem.
+Końcowe review obejmuje cały przekład po zakończeniu tłumaczenia (zakres kalibracji jest już
+przejrzany), przed finalnym wydaniem.
 Nie wymaga pełnego ponownego review po każdej poprawce: sprawdź zmienione miejsca
 i ich kontekst. Po raporcie czekaj na zbiorcze decyzje. Nie nakładaj automatycznie
 nawet propozycji zalecanych bez akceptacji rundy. Poprawki przyjęte nakładaj sam
 lub przez helpera przy jednoznacznym zakresie; znaczenie i nowe teksty pozostają
 zadaniem translatora. Samodzielne `$spolszcz-review` dotyczy tylko rundy review.
 
-Mała próbka i font wymagają jednorazowej akceptacji przed nowym pełnym przekładem.
+Kalibracja i font wymagają jednorazowej akceptacji (bramka 1) przed tłumaczeniem reszty gry.
 Udzielone zgody zachowują ważność po wznowieniu. Migracja gotowego spolszczenia
 używa migrate-bepinex, bez nowego tłumaczenia i powtarzania zaakceptowanej próbki;
 istotnie zmieniony wygląd fontu pokaż do oceny. Nie prowadź ponownej kontroli
@@ -67,6 +70,7 @@ i po wydaniu: etap, stabilne ID następnego zakresu, zgody, blokady, ścieżki,
 testy i następny krok. Bez raportu po każdej partii. Przy wznowieniu przeczytaj
 ANALIZA.md, glosariusz, POSTEP i status/diff; potwierdź stan danych i integracji.
 PL==EN ani mtime nie dowodzą ukończenia. Nie nadpisuj niepewnych wyników.
+`docs/POSTEP.md` trzymaj krótki: stan bieżący + 3 ostatnie wpisy; starsze wpisy przy zapisie przenieś do `docs/archiwum/POSTEP-<rok-miesiąc>.md`. Zapisuj w nim też stan kalibracji (zakres ID, review, bramka 1).
 
 ## Środowisko
 
@@ -76,7 +80,7 @@ możesz odczytać historyczny `.opencode/TOOLBOXSPOLSZCZEN.txt` lub
 `PROJEKTSPOLSZCZENAI.txt`. Wadliwy nowy wskaźnik zgłoś, nie omijaj go starym.
 Wiedza nowego toolboxa: `.agents/skills/game-recon/references/engines/` — najpierw
 `cases/INDEX.md` (silnik, tekst, fonty, seria); glosariusze serii: `.agents/skills/glossary/references/`.
-Opcjonalny wspólny `.venv`: Pillow/fontTools/UnityPy, requirements-tools.txt.
+Opcjonalny wspólny `.venv`: Pillow/fontTools/UnityPy/skia-pathops/numpy (FontPL), requirements-tools.txt.
 Wywołuj interpreter po pełnej ścieżce bez zmiany CWD; sprawdź wersje/importy.
 Nie zmieniaj współdzielonego środowiska bez zgody, nie używaj PYTHONPATH do
 mieszania środowisk. Zachowaj zgodny venv projektu. UnityPy zapisuj na kopii

@@ -14,12 +14,11 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fontpl import geometry as g  # noqa: E402
-from fontpl.compose import Composer  # noqa: E402
-from fontpl.corpus import reference_fonts  # noqa: E402
-from fontpl.donors import (  # noqa: E402
-    ACUTE_PAIRS_LOWER, ACUTE_PAIRS_UPPER, DOT_PAIRS_LOWER, DOT_PAIRS_UPPER)
-from fontpl.profile import FontProfile  # noqa: E402
+from fontpl import geometry as g
+from fontpl.compose import Composer
+from fontpl.corpus import reference_fonts
+from fontpl.donors import ACUTE_PAIRS_LOWER, ACUTE_PAIRS_UPPER, DOT_PAIRS_LOWER, DOT_PAIRS_UPPER
+from fontpl.profile import FontProfile
 
 PAIRS = ACUTE_PAIRS_LOWER + ACUTE_PAIRS_UPPER + DOT_PAIRS_LOWER + DOT_PAIRS_UPPER
 DOTTED = {c for c, _ in DOT_PAIRS_LOWER + DOT_PAIRS_UPPER}

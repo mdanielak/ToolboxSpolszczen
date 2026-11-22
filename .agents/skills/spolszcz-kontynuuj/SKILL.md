@@ -3,6 +3,8 @@ name: spolszcz-kontynuuj
 description: Wznów istniejące spolszczenie od pierwszego nieukończonego etapu bez powtarzania przekładu.
 ---
 
-Przeczytaj `.agents/workflow.md` (lub `.codex/workflow.md`), `ANALIZA.md`, glosariusz, `docs/POSTEP.md` i status/diff.
-Potwierdź stan po stabilnych ID, treści oraz wynikach integracji. Wznów pozostały
-zlecony zakres, zachowując dotychczasowe zgody. Jeśli sesja `translator` (`conversationId`) nadal trwa w bieżącej rozmowie, kontynuuj przez `send_message`; w nowej rozmowie powołaj jednego `translator` dla pozostałego zakresu. Nie twórz nowego projektu ani drugiego równoległego tłumacza. Załaduj tylko skill nieukończonego etapu.
+Przeczytaj `.agents/workflow.md` (lub `.codex/workflow.md`, `.claude/workflow.md`), `ANALIZA.md`, glosariusz, `docs/POSTEP.md` i status/diff.
+Potwierdź stan po stabilnych ID, treści oraz wynikach integracji. Sprawdź w `POSTEP.md` stan
+kalibracji (zakres ID, czy review kalibracji i bramka 1 są zakończone) — bez przejścia bramki 1
+nie tłumacz reszty gry. Wznów pozostały
+zlecony zakres, zachowując dotychczasowe zgody. Jeśli sesja `translator` nadal trwa w bieżącej rozmowie, kontynuuj ją (Antigravity: `send_message` do `conversationId`, Claude Code: `SendMessage` do tego agenta); w nowej rozmowie powołaj jednego `translator` dla pozostałego zakresu. Nie twórz nowego projektu ani drugiego równoległego tłumacza. Załaduj tylko skill nieukończonego etapu.

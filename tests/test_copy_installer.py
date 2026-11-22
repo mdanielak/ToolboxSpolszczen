@@ -29,6 +29,9 @@ def bash_usable():
     return os.name != 'nt' or 'git' in bash.casefold()
 
 
+VALID_README = ('Sztuczna paczka do testów.\n\nZnane ograniczenia/decyzje\n- brak\n\n'
+                '-----\nAutor: Brodacz. Spolszczenie powstało przy użyciu AI.\n')
+
 class Fixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='copy-installer-')
@@ -49,7 +52,7 @@ class Fixture(unittest.TestCase):
                            files=['Data/tekst PL.txt', 'Data/new.txt'],
                            version_check=['ToolboxTestGame.exe'])
         self.readme = self.root / 'readme.txt'
-        self.readme.write_text('Sztuczna paczka do testów.', encoding='utf-8')
+        self.readme.write_text(VALID_README, encoding='utf-8')
         self.home = self.root / 'home'
         self.home.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), TOOLBOX_NO_PAUSE='1', PYTHONIOENCODING='utf-8')
@@ -107,6 +110,27 @@ class BuildTests(Fixture):
             # Tylko suma pliku do sprawdzenia wersji, nie sumy payloadu.
             self.assertEqual(text.count(expected), 1)
         self.assertEqual((release / 'GameFiles/Data/tekst PL.txt').read_text(encoding='utf-8'), 'Zażółć gęślą jaźń')
+
+    def test_readme_rules_are_enforced(self):
+        """Stopka, sekcja „Znane ograniczenia/decyzje” i zwykły tekst - inaczej budowa odmawia."""
+        footer = '-----\nAutor: Brodacz. Spolszczenie powstało przy użyciu AI.\n'
+        for text in ('Opis.\n\nZnane ograniczenia/decyzje\n- brak\n',              # brak stopki
+                     'Opis.\n\n' + footer,                                        # brak sekcji
+                     '# Tytuł\n\nZnane ograniczenia/decyzje\n- brak\n\n' + footer,  # Markdown
+                     'Opis **ważny**.\n\nZnane ograniczenia/decyzje\n\n' + footer,
+                     VALID_README + 'dopisek\n'):                                  # coś po stopce
+            with self.subTest(text=text[:30]):
+                self.readme.write_text(text, encoding='utf-8')
+                self.build(ok=False)
+        self.readme.write_text(VALID_README, encoding='utf-8')
+        self.build()
+
+    def test_toolbox_template_passes_rules_once_filled(self):
+        template = (TEMPLATE.parent / 'CZYTAJ_MNIE.txt').read_text(encoding='utf-8')
+        import re
+        filled = re.sub(r'\{\{[^}]*\}\}', 'x', template)
+        self.readme.write_text(filled, encoding='utf-8')
+        self.build()
 
     def test_version_check_limits(self):
         self.config['version_check'] = ['ToolboxTestGame.exe', 'Data/tekst PL.txt', 'a', 'b']

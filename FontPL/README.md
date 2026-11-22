@@ -4,11 +4,14 @@ Dorabia brakujące polskie litery `ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ` w font
 znaki diakrytyczne bierze z tego samego fontu, a kiedy font nie ma od kogo ich wziąć, rysuje je
 modelem dopasowanym do 98 krojów z prawdziwymi polskimi literami.
 
-Obsługuje TTF, OTF (CFF), TTC/OTC, WOFF/WOFF2 oraz fonty pikselowe. Daje też podgląd do akceptacji
-i glify do atlasów (bitmapa albo SDF w konwencji TextMeshPro) z metrykami.
+Obsługuje TTF, OTF (CFF), TTC/OTC, WOFF/WOFF2 oraz fonty pikselowe. Daje też podgląd do akceptacji,
+glify do atlasów (bitmapa albo SDF w konwencji TextMeshPro) z metrykami i **wstawia litery wprost do
+statycznych atlasów TextMeshPro** w bundlach i plikach `.assets` Unity — także wtedy, gdy gra nie ma
+pliku fontu (litery składane w atlasie).
 
-W ToolboxSpolszczen jest dostępny jako skill `fontpl-v2` (na żądanie; domyślną ścieżką pozostaje
-`font-check`).
+W ToolboxSpolszczen to domyślny skill fontów `fontpl-v2` (najpierw sprawdza polskie znaki, generuje
+tylko brakujące; polecenia: `.agents/skills/fontpl-v2/references/fontpl.md`). Dawny skill bez FontPL
+to `font-deprecated` — tylko na wyraźne polecenie.
 
 ## Instalacja
 
@@ -19,6 +22,9 @@ python3 -m venv .venv
 ./.venv/bin/python -m pip install -r requirements.txt      # Windows: .venv\Scripts\python.exe
 ```
 
+W toolboxie wystarczy wspólny `.venv` (`requirements-tools.txt` ma `skia-pathops` i `numpy`);
+polecenia `tmp-*` wymagają `UnityPy` (też we wspólnym `.venv`).
+
 ## Użycie
 
 ```sh
@@ -26,7 +32,35 @@ python run_fontpl.py sprawdz FONT_LUB_KATALOG...          # co font naprawdę ma
 python run_fontpl.py napraw Font.ttf -o out --podglad       # dorób brakujące litery
 python run_fontpl.py podglad out/Font.ttf --przed Font.ttf -o podglad.png
 python run_fontpl.py glify out/Font.ttf --rozmiar 64 --sdf 8 -o atlas/
+
+# cała gra Unity: rekonesans i naprawa jednym poleceniem (oryginał tylko czytany)
+python run_fontpl.py unity-fonty "/ścieżka/do/gry"
+python run_fontpl.py unity-napraw "/ścieżka/do/gry" -o work/fonts/unity
+python run_fontpl.py katalog-aa aa/catalog.bin --bundle STARY.bundle=NOWY.bundle -o work/catalog.bin
+
+# TextMeshPro (Unity): oryginał tylko czytany, wynik w nowym pliku, od razu ponownie sprawdzany
+python run_fontpl.py tmp-lista Data/StreamingAssets/aa/*/*.bundle
+python run_fontpl.py tmp-wstaw X.bundle --ttf out/Font.ttf -o work/X.bundle --asset "Font SDF"
+python run_fontpl.py tmp-wstaw X.bundle -o work/X.bundle --asset "Font SDF"   # bez TTF: z atlasu
+python run_fontpl.py tmp-podglad work/X.bundle -o tmp.png --asset "Font SDF"
 ```
+
+`unity-fonty` przegląda całą grę (pliki główne razem, każdy bundle osobno; wynik bundli
+w cache): fonty z osadzonym TTF, atlasy TMP, ich użycia i brakujące litery. `unity-napraw`
+naprawia to na kopiach: TTF w zasobach `Font`, atlasy statyczne, katalog Addressables
+(CRC liczone jak w Unity — CRC32 rozpakowanych bloków, potwierdzone na 40/40 bundlach
+Windblown — i sprawdzane na oryginale przed zapisem), a wynik zapisuje w ścieżkach względem
+katalogu gry z podglądami i `FONT-raport.md`. Pliki `.assets` bez typetree wymagają pakietu
+`TypeTreeGeneratorAPI`; bez niego ich atlasy są tylko wykrywane.
+
+`tmp-wstaw` renderuje litery w konwencji TMP (prostokąt i metryki jak FreeType w punkcie
+próbkowania, SDF z rozpiętością padding + 1 — zgodność z atlasami z edytora ok. 3/255 na piksel),
+pakuje je w wolne miejsce atlasu, a gdy go brak — podwaja wysokość i poprawia `_TextureHeight`
+materiałów; dopisuje tablice glifów i znaków i dziedziczy kerning po literze bazowej. Bez `--ttf`
+litera bazowa zostaje piksel w piksel z atlasu, a FontPL dorysowuje tylko znak (kreskę i kropkę
+z dawców w atlasie, ogonek i kreskę `ł` z modelu na kroju odtworzonym z atlasu). Katalog
+Addressables (CRC/rozmiar bundla) trzeba zaktualizować osobno. Stary format TMP
+(`m_glyphInfoList`) jest tylko rozpoznawany.
 
 | `napraw` | |
 |---|---|
@@ -62,11 +96,15 @@ Zasady ustawienia, zmierzone na 98 krojach z prawdziwymi polskimi literami:
 * kreski nad minuskułami stoją na jednej wysokości, jak w `é`/`ó`; poziomo według tabeli dla
   każdej litery (nad `c` wyraźnie bardziej w prawo niż nad `o`, nad `N` prawie na środku),
 * przenosząc kreskę z litery dawcy (np. z `é` na `ć`) bierzemy pod uwagę, jak ten krój sam
-  ustawia kreski: krój stawiający je bardziej centralnie robi tak nad wszystkimi literami
-  (korelacja odchyleń 0,5–0,7 między literami w 98 krojach),
+  ustawia kreski: dla każdej pary (dawca, cel) mediana położenia + część odchylenia dawcy,
+  mierzona względem środka optycznego albo środka ramki litery — tego, który lepiej przewidywał
+  położenie na kalibracyjnej części korpusu (`fontpl/accent_transfer.py`,
+  `tools/fit_accent_transfer.py`; np. É→Ó: korelacja odchyleń +0,87 względem środka ramki),
 * kropka `ż` to kropka znad `i` — ten sam rozmiar i ta sama wysokość; kropka `Ż` ma środek
   na wysokości środka kreski `Ó`,
 * kreska `ł` ma grubość **poziomej belki** `H` (nie laski — w krojach kontrastowych to duża różnica),
+  a jej wysięg za laskę jest **stały w em** (`ł` ok. 0,095 em w każdą stronę, `Ł` ok. 0,1 em w lewo
+  i 0,18 em w prawo): w 98 krojach długość kreski nie zależy od grubości laski,
 * cedylla nigdy nie jest ogonkiem (zawija się w drugą stronę).
 
 Nowa litera dziedziczy kerning litery bazowej (GPOS i stara tabela `kern`) oraz klasę GDEF.
@@ -83,24 +121,25 @@ Kończy się podziałem na style — jakość rysowanych znaków różni się o 
 bezszeryfowymi, szeryfowymi i pochyłymi. Wyniki dla aktualnych modeli: zob. sekcję „Wyniki”
 na końcu.
 
-Miara IoU oczyszcza oba operandy z wąskich smug, które zostawia odjęcie znaku od litery bazowej
-(`C059 Bold`: kontur o polu 26 przy wypełnieniu 0,01). Bez tego skia-pathops liczy `union` tak, że
-pole wychodzi rzędu jednostek zamiast pola znaku, a IoU skacze powyżej 1.
-
-**Trzy miary, trzy dobre powody:**
+**Miara liczona na pokryciu, nie na geometrii boolowskiej** (`fontpl/coverage.py`). Kontury są
+rozkładane na odcinki i dla każdego wiersza siatki (1000 px/em) liczone są dokładne odcinki tuszu
+wg reguły nonzero — tej samej, której używają TrueType i CFF. „Znak” to `max(0, litera − litera
+bazowa)` na pokryciu: wspólne krawędzie znoszą się liczbowo, więc nie zostają szwy, a wynik nie
+może przekroczyć 1. Wcześniejsza miara na `union`/`difference` ze skia-pathops potrafiła zwrócić
+pole większe niż cała litera (zob. `docs/AUDYT-CLAUDE-2026-11-21.md`).
 
 | miara | co mierzy | po co |
 |---|---|---|
 | IoU litery | cała litera | główny wskaźnik jakości |
-| IoU znaku | litera minus litera bazowa | surowa miara samego znaku |
-| IoU paścia | znak w paśmie, w którym leży | **gładka** — po niej kalibrujemy |
+| IoU znaku | litera minus litera bazowa projektanta (po obu stronach) | surowa miara samego znaku |
+| IoU w pasie | całe litery w wierszach, w których leży znak | znak z kontekstem, symetrycznie |
 
-Miara „znak = litera minus litera bazowa” jest skokowa: gdy narysowany ogonek wchodzi na literę,
-znika z niego cały kawałek, a wynik skacze o 0,1 przy zmianie parametru modelu o 0,004 (dwa
-praktycznie identyczne modele dawały 0,344 i 0,453). Dlatego kalibracja optymalizuje **miarę
-w paśmie** (`fontpl/measure.py:band_iou`): oba kształty przycinane do pionowego zakresu
-prawdziwego znaku, bez odejmowania czegokolwiek. Ta sama zmiana parametru daje wtedy
-0,3288 → 0,3294 zamiast skoku.
+Kalibracja (`tools/calibrate.py`) optymalizuje IoU znaku liczone tą samą metodą
+(`measure.MarkTarget`) — miara jest ciągła wobec parametrów modelu. Domyślnie kalibruje tylko na
+części **`train`** korpusu: linie rysunku z `corpus.HOLDOUT` (Liberation Sans/Serif, P052, URW
+Gothic, Noto Serif, DejaVu Sans Mono, Z003 — 29 krojów) są **sprawdzianem**, którego modele nie
+widzą (`--split test` w benchmarku). Klony i warianty (FreeSans = Nimbus Sans, „Display”) trafiają
+do tej samej części.
 
 Narzędzia porównawcze (wszystkie korzystają z `fontpl/measure.py`, więc liczby opisują to samo):
 
@@ -115,11 +154,8 @@ python tools/show_cases.py out.png "Nimbus Roman Italic:ĄĘ"      # wybrane rę
 * `--zostaw-akcenty` zostawia w foncie akcenty z Latin-1, ale zabiera `ó`/`Ó` — wtedy te litery
   trzeba zbudować z innego dawcy kreski (np. z `é`) i widać, jak dobrze FontPL przenosi kreskę
   z dawcy na nową literę.
-* `tools/raster_check.py` liczy tę samą jakość **niezależnie**, na rastrze (FreeType/Pillow):
-  glify rasteryzowane do masek bitowych, porównywanych pikselami. Nie ma tu geometrii
-  boolowskiej, więc rozjazd z miarą wektorową oznacza problem w jednej z nich. Na pełnym
-  korpusie (98 krojów, 1764 pomiary): korelacja rangowa +0,920, średnia różnica −0,045 (raster
-  minimalnie pesymistyczny — cienka kreska bywa cieńsza niż piksel).
+* `tools/raster_check.py` liczy tę samą jakość **niezależnie** — rasteryzacją FreeType
+  (Pillow) gotowego fontu, czyli tak, jak zobaczy go gra.
 * `tools/show_cases.py --worst N` bierze N najgorszych przypadków z benchmarku; czerwony to
   rysunek projektanta, czarny to wynik FontPL.
 
@@ -128,7 +164,8 @@ python tools/show_cases.py out.png "Nimbus Roman Italic:ĄĘ"      # wybrane rę
 * fonty zmienne (`fvar`, CFF2) — najpierw zrób instancję statyczną,
 * font z 65 535 glifami nie przyjmie nowych,
 * nowe glify nie mają hintingu; tabele `hdmx`/`LTSH`/`DSIG` są usuwane (opcjonalne, nieaktualne po zmianie),
-* FontPL nie zapisuje zasobów silnika (bundle Unity, paki Unreal) — daje font i glify do atlasów.
+* z zasobów silników FontPL zapisuje tylko statyczne atlasy TextMeshPro (`tmp-wstaw`); paki innych
+  silników i katalogi Addressables — poza zakresem (font i glify do atlasów + lekcje silnika).
 
 ## Dla deweloperów
 
@@ -136,15 +173,20 @@ python tools/show_cases.py out.png "Nimbus Roman Italic:ĄĘ"      # wybrane rę
 fontpl/        pakiet: polish (litery), profile (pomiary kroju), donors (znaki z fontu),
                synth (modele rysowane), compose (składanie), writer (zapis tabel), fix (całość),
                inspect (diagnoza), corpus (wyszukiwanie fontów), render (podgląd, glify, SDF),
-               measure (wspólna logika pomiaru), raster (miara rastrowa), cli
-tools/         benchmark.py, raster_check.py, calibrate.py (scipy), measure_anchors.py,
-               debugdraw.py, show_cases.py (podgląd „projektant vs FontPL")
+               coverage (pole na pokryciu siatki), measure (wspólna logika pomiaru),
+               raster (miara FreeType), accent_transfer (tabele przenoszenia kreski),
+               tmp_atlas (atlas TextMeshPro bez Unity), unity_tmp (UnityPy),
+               unity_game (cała gra: rekonesans, naprawa), addressables (katalog, CRC), cli
+tools/         benchmark.py, raster_check.py, calibrate.py (scipy), fit_accent_transfer.py,
+               measure_anchors.py, debugdraw.py, show_cases.py (podgląd „projektant vs FontPL")
 tests/         python -m unittest discover -s tests
 ```
 
 Kalibracja modeli (`tools/calibrate.py`) ma cache listy fontów wzorcowych, wczesne zatrzymanie
-(`--patience`) i wybór celu (`--strata mean|trimmed|median`). Pełna kalibracja wszystkich
-sześciu modeli mieści się w kilkunastu minutach.
+(`--patience`), wybór celu (`--strata mean|trimmed|median`), podział `--split` i tryb `--eval`
+(ocena modelu bez optymalizacji — np. `--split test --eval --start k=v,...`). Nowy model wchodzi
+do `synth.py` tylko wtedy, gdy jest lepszy **na sprawdzianie**, nie na danych kalibracji.
+Lint: `ruff check .` (konfiguracja w `ruff.toml`); CI: `.github/workflows/fontpl.yml`.
 
 Pomysły podpatrzone w OgonekFix (bez kodu): cedylla ≠ ogonek, wykrywanie atrap, scalanie konturów,
 lustro grawisu jako kreska, pełna wersja kroju z systemu jako źródło.
@@ -152,59 +194,40 @@ lustro grawisu jako kreska, pełna wersja kroju z systemu jako źródło.
 ## Wyniki
 
 98 krojów z systemu (DejaVu, Liberation, Noto, URW/GhostScript, FreeFont), polskie litery usunięte
-i odbudowane. IoU: 1,0 = kontur identyczny z narysowanym przez projektanta. „Sam znak” to tylko to,
-co dorobione ponad literę bazową — miara surowa: przesunięcie kreski o 2% em obniża ją wyraźnie.
-„Paście” to ta sama miara w pasie, w którym znak leży — gładka, po niej kalibrujemy modele.
+i odbudowane, miara na pokryciu (21.11.2026). IoU: 1,0 = kontur identyczny z rysunkiem projektanta;
+„znak” to tylko to, co dorobione ponad literę bazową — miara surowa (przesunięcie kreski o 2% em
+obniża ją wyraźnie).
 
-| | FontPL | OgonekFix |
-|---|---|---|
-| IoU całej litery, font Latin-1 | **0,928** | 0,851 |
-| IoU samego znaku, font Latin-1 | **0,601** | 0,197¹ |
-| IoU samego znaku, font tylko ASCII | **0,554** | 0,168¹ |
-| zła szerokość `ą` (na 98) | **3** | 81 |
-| zła szerokość `Ą` / `Ę` | **4 / 3** | 68 / 71 |
+| tryb | IoU litery | IoU znaku (śr. / mediana) | poniżej 0,10 |
+|---|---|---|---|
+| ASCII (brak jakichkolwiek akcentów) | 0,923 | 0,557 / 0,577 | 47 z 1764 |
+| Latin-1 (`é`, `ó` w foncie) | 0,930 | 0,612 / 0,630 | 38 z 1568 |
+| Latin-1 bez `ó`/`Ó` (`--zostaw-akcenty`) | 0,961 | 0,718 / 0,759 | 8 z 980 |
 
-¹ OgonekFix poszerza literę i przesuwa ją w prawo, więc „sam znak” zawiera u niego część
-przesuniętej litery — porównanie całej litery jest dla niego sprawiedliwsze.
+Na **sprawdzianie** (29 krojów spoza kalibracji tabel i modeli): Latin-1 0,595 (mediana 0,616),
+`--zostaw-akcenty` 0,698 (0,719) — wobec 0,620 i 0,726 na części kalibracyjnej, więc tabele
+przenoszenia kreski nie są przeuczone.
 
-Zmiana od 20.11 (po naprawie detektora szeryfów i rekalibracji modeli) — liczby „przed” i „po”
-zmierzone tym samym kodem na tym samym korpusie:
+Mediana IoU znaku wg stylu (Latin-1): bezszeryfowe 0,689, szeryfowe 0,598, szeryfowe pochyłe 0,517.
+Najsłabsze są rysowane ogonki w kursywach szeryfowych i kreska `ł` w krojach, w których projektant
+stawia ją wyraźnie niżej lub wyżej niż mediana (rozrzut 0,05 wysokości `l`; wysokości nie
+przewiduje żadna zmierzona cecha kroju). Najlepszy wynik daje zawsze bliźniak — pełna wersja tego
+samego kroju (`--blizniaki`).
+
+Zmiana z 21.11 (przenoszenie kreski z dawcy wg tabeli par), ten sam kod pomiaru, cały korpus:
 
 | | przed | po |
 |---|---|---|
-| IoU znaku, ASCII | 0,5531 | **0,5544** |
-| IoU znaku, Latin-1 | 0,5995 | **0,6009** |
-| IoU paścia, ASCII | 0,4852 | **0,4899** |
-| litery poniżej 0,10 (ASCII, 1764 pomiarów) | 61 | **55** |
-| **ogonki** poniżej 0,10 (392 pomiarów) | 34 | **25** |
-| ogonki w paśmie | 0,357 | **0,379** |
+| IoU znaku, Latin-1 | 0,601 (mediana 0,620) | **0,612** (0,630) |
+| IoU znaku, `--zostaw-akcenty` | 0,691 (0,724) | **0,718** (0,759) |
+| `Ó` z dawcy `É` (sprawdzian) | 0,580 | **0,806** |
 
-Największy zysk to **mniej liter zepsutych**, nie wyższa średnia: ogonki w krojach pochylonych
-szeryfowych (Nimbus Roman, C059, Z003, Bookman) mają w projektancie ogonek-hak wyrastający
-z zawinięcia, a model pędzla rysował półksiężyc. Zasada doboru modelu (decyduje szeryfowość,
-nie pochylenie) i naprawiony detektor szeryfów (16 szeryfowych krojów kursywnych było traktowanych
-jak bezszeryfowe) obniżyły liczbę takich liter o 26%.
+Kreska `ł`/`Ł` (21.11, wieczór): wysięg w em zamiast w krotnościach laski. W krojach grubych
+kreska `ł` była o 59% za długa (teraz 1,02 długości projektanta). ASCII, IoU znaku na sprawdzianie:
+`ł` 0,173 → 0,237, `Ł` 0,483 → 0,513; na całym korpusie `ł` 0,367 → 0,395, `Ł` 0,455 → 0,509.
 
-Transfer kreski z dawcy (`--zostaw-akcenty`: w foncie zostają `é`/`ć`/`ń`, `ó` i `Ó` trzeba
-zbudować z innego dawcy): `ó` 0,791, `ń` 0,783, `ć` 0,752, `ź` 0,713, `ś` 0,736 — przenoszenie
-kreski działa dobrze. **Wielkie `Ó` wypada wyraźnie gorzej (0,529)**: kreska nad wersalem
-wymaga innego ustawienia niż nad minuskułą, a dawca `É` daje ją za nisko (−22 jednostki em
-względem projektanta). To nowa luka, do naprawy.
+Rekalibracja modeli ogonka i kreski `ł` na części treningowej dała wyniki gorsze na sprawdzianie —
+modele zostały bez zmian (szczegóły i ślepe zaułki: `docs/AUDYT-CLAUDE-2026-11-21.md`).
 
-Miara IoU została poprawiona: skia-pathops gubił pole w `union`, gdy operand miał wąski szew
-zostawiony przez odjęcie znaku od litery (wynik rzędu jednostek zamiast pola znaku). Poprzednie
-liczby w tym README były przez to zawyżone — niższe wartości teraz są uczciwe.
-
-Słabsze miejsca (do dalszej pracy): kreska `ł` w krojach, w których projektant poszerza literę
-(39 z 98 — FontPL trzyma szerokość `l`, bo tak robi większość), kreska rysowana z lustra grawisu
-(`kreska lustro U+0060`), gdy font nie ma żadnego akentu, oraz kroje, w których projektant
-narysował `ą` jako inną literę bazową (DejaVu Serif Italic, Noto Serif Italic) — to inna litera,
-nie znak dodany, i modelu da się to zrobić tylko przypadkiem. Najlepszy wynik daje zawsze
-bliźniak: pełna wersja tego samego kroju (`--blizniaki`) — wtedy litera jest dokładnie ta,
-którą narysował projektant.
-
-**Znane ograniczenie miary.** W 5 przypadkach na 1764 (wszystkie z kreską lustrowaną
-z U+0060) `difference` w skia-pathops zwraca pole większe niż cała litera, więc wynik jest
-fałszywie niski — np. `ó` w `Noto Serif Bold`: wektor 0,079, a raster (FreeType) 0,970, czyli
-litera jest poprawna. Tych 5 wyników w raportach jest zaniżonych; `tools/raster_check.py`
-pokazuje prawdziwy obraz.
+Porównanie z OgonekFix (miara z 20.11, operacje boolowskie): IoU całej litery Latin-1 0,928 vs
+0,851; zła szerokość `ą` 3 vs 81 na 98, `Ą`/`Ę` 4/3 vs 68/71 (OgonekFix poszerza literę).

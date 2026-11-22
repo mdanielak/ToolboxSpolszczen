@@ -7,6 +7,20 @@ description: Ustal spójne polskie terminy na podstawie wyciągniętego tekstu g
 
 Przejrzyj rzeczywisty tekst i utwórz translation/glossary.md jako tabelę EN | PL | Uwagi. Dodaj tylko powracające nazwy, terminy UI, mechaniki i charakterystyczne zwroty. Ustal zasady nazw własnych i ton dialogów. Nie buduj słownika zwykłych słów. Aktualizuj go podczas pracy, zachowując wcześniejsze decyzje.
 
+## Postacie
+
+Na początku glosariusza dodaj małą tabelę **Postacie** — tylko postacie, które mówią (zwykle 5–20):
+
+| Postać | Rodzaj | Do gracza / do innych | Ton | Odmiana |
+|---|---|---|---|---|
+| Ava | ż | ty / ty | luźny, ironiczny | Avy, Avie |
+| Kapitan Reed | m | pan / ty (do załogi) | oficjalny | Reeda |
+
+Ustal formy z rzeczywistego tekstu (sceny z udziałem postaci), nie z nazwy. To jedno źródło form
+zwracania się dla tłumacza i recenzenta. **Zmieniaj tabelę tylko po próbie kalibracyjnej** (decyzje
+z jej review). W trakcie tłumaczenia nowa postać to jeden dopisany wiersz — bez przerabiania
+istniejących; spór o istniejącą formę zgłoś do następnej bramki zamiast zmieniać tabelę.
+
 ## Glosariusze wcześniejszych gier
 
 Sprawdź w `../game-recon/references/engines/cases/INDEX.md` kolumny „Studio / seria”

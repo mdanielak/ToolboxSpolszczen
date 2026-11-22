@@ -63,12 +63,16 @@ Po wywołaniu `invoke_subagent` lub `send_message` orchestrator kończy turę i 
 przez system wiadomości Antigravity (bez pętli odpytujących `manage_subagents` i bez `sleep`).
 Jeden `translator` obsługuje kolejne partie we własnej sesji i może być wznawiany przez `send_message` po `conversationId`.
 
+## Kalibracja
+
+Tłumaczenie idzie w dwóch etapach: **kalibracja 5–10% gry** (UI + początek gry) → `review-text` tylko tego zakresu → aktualizacja glosariusza i tabeli **Postacie** (formy ty/pan, rodzaj, odmiana) → bramka 1 (font, poprawki i wnioski kalibracji) → reszta gry w tej samej sesji tłumacza, z wnioskami.
+
 ## Optymalizacja zużycia tokenów w Antigravity
 
 - **Progressive Disclosure skilli:** Antigravity wstrzykuje na starcie wyłącznie nazwy i krótkie opisy `description` skilli z `.agents/skills/*/SKILL.md`. Pełna treść `SKILL.md`, `.agents/workflow.md` oraz właściwy notes silnika są wczytywane dopiero na odpowiednim etapie.
 - **Pojedynczy krótki `AGENTS.md`:** brak duplikowania tych samych reguł w osobnym `GEMINI.md` oszczędza budżet reguł `always_on`.
 - **Izolacja ciężkiego rekonesansu w `research`:** przeszukiwanie dużych dekompilatów C#/IL lub setek plików zasobów można oddelegować do wbudowanego subagenta `research`, a do głównej sesji trafia wyłącznie zwięzła tabela dowodów.
-- **Bramki decyzyjne przez `ask_question`:** jednorazowa akceptacja próbki tłumaczenia/wyglądu fontu oraz wybór rozstrzygnięć dla `docs/REVIEW.md` korzystają z natywnego narzędzia wyboru `ask_question`, eliminując wielokrotne dopytywanie w czacie.
+- **Bramki decyzyjne przez `ask_question`:** bramka 1 po kalibracji (font, poprawki i wnioski z pierwszych 5–10% gry) oraz wybór rozstrzygnięć dla końcowego `docs/REVIEW.md` korzystają z natywnego narzędzia wyboru `ask_question`, eliminując wielokrotne dopytywanie w czacie.
 - **Podglądy w artefaktach:** zrzuty testowe fontów i podglądy headerów mogą być prezentowane w katalogu artefaktów (`<appDataDir>/brain/<conversation-id>`) w karuzeli (`carousel`), bez zaśmiecania repozytorium gry.
 - **Walidacja skryptem zamiast czytania całej tabeli przez model:**
 
@@ -78,12 +82,22 @@ python -B tools/review_tools.py validate 50
 python -B tools/review_tools.py validate 20 PIERWSZE_ID OSTATNIE_ID
 ```
 
+## Recenzja krzyżowa (inny model)
+
+Model, który tłumaczył, ma te same ślepe plamki przy recenzji. Najprostsza recenzja innym modelem:
+zainstaluj w tej samej grze drugi toolbox (instalatory `INSTALUJ-TOOLBOX-AGY` / `-CODEX` / `-CLAUDE`
+współistnieją w jednym katalogu gry i korzystają z tych samych plików projektu) i uruchom tam
+`/spolszcz-review` (pełny przegląd z propozycjami) albo `/ocen-spolszczenie-smart` (ocena na próbce).
+Np. tłumaczenie z Gemini Antigravity → recenzja w Claude Code. Raporty mają pole „Recenzent (model)”.
+
 ## Aktualizacja i przenoszenie
 
 Uruchom `INSTALUJ-TOOLBOX-AGY.ps1` / `.sh` z `--aktualizuj`. Zmieniane pliki narzędzi otrzymują backup
 w `.agents/toolbox-backup-*/`. Własna treść poza blokiem `AGENTS.md`, własne skille oraz lokalne
 notesy silników i cases pozostają nienaruszone. Zmiana ścieżki źródłowego toolboxa wymaga
 jawnego `--aktualizuj --zmien-zrodlo`.
+
+Wszystkie trzy toolboxy naraz: `INSTALUJ-TOOLBOX-ALL` (`--projekt`, opcjonalnie `--aktualizuj`). Aktualizacja wszystkich gier: `AKTUALIZUJ-WSZYSTKIE-GRY` (biblioteki Steam + `--katalog`; tylko obecne toolboxy, `--podglad` bez zmian) — patrz `README.md`, KROK 4.
 
 ## Testy
 

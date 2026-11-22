@@ -182,6 +182,13 @@ class AntigravityConfigurationTests(unittest.TestCase):
             self.assertFalse(role['EnableMCPTools'])
             self.assertTrue(role['SystemPrompt'])
 
+    def test_fonts_does_not_run_on_default_xhigh(self):
+        """Bez Effort Argon działa na najwyższym poziomie rozumowania (xhigh) -
+        w sesji Windblown to było ~1,1 mln tokenów wejścia na sam etap fontów."""
+        cfg = json.loads((ROOT / '.agents/subagents.json').read_text(encoding='utf-8'))
+        self.assertEqual(cfg['subagents']['fonts'].get('Effort'), 'medium')
+        self.assertIn('FontPL', cfg['subagents']['fonts']['SystemPrompt'])
+
     def test_workflow_contains_token_optimizations_and_native_tools(self):
         workflow = (ROOT / '.agents/workflow.md').read_text(encoding='utf-8')
         for marker in ('define_subagent', 'invoke_subagent', 'send_message',

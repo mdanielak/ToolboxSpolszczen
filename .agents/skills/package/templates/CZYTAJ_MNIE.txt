@@ -1,35 +1,58 @@
-{{TYTUŁ_GRY}} — spolszczenie {{WERSJA}}
+{{TYTUŁ_GRY}} — spolszczenie {{WERSJA_SPOLSZCZENIA}}
 
-{{KRÓTKI_OPIS_GRY_I_ZAKRES_1_2_ZDANIA}}
-Przygotowane dla wersji gry: {{WERSJA_GRY_I_SKLEP}}.
-{{ZNANE_OGRANICZENIA_LUB_USUŃ_LINIĘ}}
+{{OPIS_GRY}}
+
+CO ZAWIERA
+- {{ZAKRES_TŁUMACZENIA}}
+- {{POLSKIE_ZNAKI}}
+- {{DLC_LUB_DODATKI}}
+- {{JĘZYK_W_GRZE}}
+
+Przygotowano na wersji gry: {{SKLEP}}, {{WERSJA_GRY}}{{PLATFORMA}}.
+{{WYDANIE_TESTOWE}}
 
 INSTALACJA — WINDOWS
-1. Zamknij grę i rozpakuj całe archiwum w dowolnym miejscu.
+1. Zamknij grę. Rozpakuj całe archiwum do dowolnego folderu.
 2. Uruchom instaluj.bat. Instalator sam znajdzie grę (Steam, GOG, Epic).
-   Jeśli jej nie znajdzie, poprosi o folder gry — wklej ścieżkę albo przeciągnij
-   folder gry do okna instalatora i naciśnij Enter.
-3. {{JAK_WŁĄCZYĆ_POLSKI_JĘZYK_W_GRZE}}
+   Jeśli jej nie znajdzie, poprosi o folder gry — przeciągnij ten folder
+   do okna instalatora albo wklej ścieżkę i naciśnij Enter.
+3. Jeśli Windows ostrzeże przed uruchomieniem pliku, potwierdź uruchomienie
+   („Uruchom” albo „Więcej informacji” → „Uruchom mimo to”).
+4. {{URUCHOMIENIE_I_JĘZYK}}
 
-INSTALACJA — LINUX / STEAM DECK (tryb pulpitu)
-1. Zamknij grę i rozpakuj całe archiwum.
-2. W rozpakowanym folderze kliknij prawym przyciskiem → „Otwórz terminal tutaj”
-   i wpisz: ./instaluj.sh
-   (jeśli pojawi się „brak uprawnień”, najpierw wpisz: chmod +x *.sh)
-3. {{JAK_WŁĄCZYĆ_POLSKI_JĘZYK_W_GRZE}}
+INSTALACJA — {{LINUX_WARIANT}}
+1. Zamknij grę. Na Steam Decku przejdź do trybu pulpitu.
+   Rozpakuj całe archiwum do dowolnego folderu.
+2. W rozpakowanym folderze kliknij prawym przyciskiem myszy wolne miejsce,
+   wybierz „Otwórz terminal tutaj” i wpisz:
+   bash instaluj.sh
+   Instalator sam znajdzie grę, a jeśli jej nie znajdzie — zapyta o folder.
+3. {{OPCJE_URUCHAMIANIA}}
+4. {{URUCHOMIENIE_I_JĘZYK}}
 
 ODINSTALOWANIE
-Uruchom odinstaluj.bat (Windows) albo ./odinstaluj.sh (Linux / Steam Deck).
-Przywraca oryginalne pliki gry.
+Windows: uruchom odinstaluj.bat.
+Linux / Steam Deck: w folderze spolszczenia wpisz w terminalu: bash odinstaluj.sh
+Przywraca oryginalne pliki gry i usuwa pliki dodane przez spolszczenie.
+{{ODINSTALOWANIE_DODATKOWO}}
 
-PO AKTUALIZACJI GRY
-Aktualizacja może nadpisać spolszczenie — wtedy zainstaluj je ponownie.
-Jeśli instalator ostrzeże, że wersja gry jest inna, spolszczenie może działać
-nieprawidłowo; najlepiej poczekaj na nową wersję spolszczenia.
+NOWA WERSJA SPOLSZCZENIA LUB AKTUALIZACJA GRY
+Nową wersję spolszczenia zainstaluj tak samo — nie trzeba usuwać poprzedniej.
+{{PO_AKTUALIZACJI_GRY}}
 
-PROBLEMY
-Instalator zapisuje log (instalator-….log) w swoim folderze. Dołącz go do
-zgłoszenia problemu.
+Znane ograniczenia/decyzje
+- {{OGRANICZENIE_LUB_DECYZJA}}
+- {{GOG_EPIC}}
+
+GDY COŚ NIE DZIAŁA
+- Gra jest nadal po angielsku: {{ROZWIĄZANIE_JĘZYK}}
+- {{OSTRZEŻENIE_O_WERSJI}}
+- Zgłaszając problem, dołącz plik instalator-….log z folderu spolszczenia{{LOG_DODATKOWY}}.
+
+INFORMACJE
+To nieoficjalne spolszczenie, niezwiązane z twórcami ani wydawcą gry.
+Gra i jej materiały należą do ich właścicieli.
+{{KOMPONENTY}}
 
 -----
 Autor: Brodacz. Spolszczenie powstało przy użyciu AI.

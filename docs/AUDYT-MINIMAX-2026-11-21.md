@@ -1,11 +1,15 @@
 # Audyt wdrożenia — FontPL, 2026-11-21 (propozycje 1–4 i 12)
 
+> Ocena tego audytu, poprawiona miara i nowe wyniki: [`AUDYT-CLAUDE-2026-11-21.md`](AUDYT-CLAUDE-2026-11-21.md).
+> Numeracja „propozycji” w tym dokumencie jest przesunięta o jeden względem listy w
+> `AUDYT-MINIMAX-2026-11-20.md` (tu „1” = tam 2, tu „12” = tam 13).
+
 Dokument opisuje **dokładnie co zostało zrobione** w rundzie z 21.11.2026: plik po pliku,
 symbol po symbolu, z komendami, liczbami, decyzjami i ślepymi zaułkami. Nie jest to podsumowanie
-wyników (to jest w [`AUDUT-MINIMAX-data.md`](AUDUT-MINIMAX-data.md), sekcja 5) — tu jest dziennik
+wyników (to jest w [`AUDYT-MINIMAX-2026-11-20.md`](AUDYT-MINIMAX-2026-11-20.md), sekcja 5) — tu jest dziennik
 pracy: co, dlaczego, jak i czym to zmierzono.
 
-Poprzedni audyt (`AUDUT-MINIMAX-data.md`, 2026-11-20) ustalił stan wyjściowy i zaproponował
+Poprzedni audyt (`AUDYT-MINIMAX-2026-11-20.md`, 2026-11-20) ustalił stan wyjściowy i zaproponował
 poprawki. Ta runda wdrożyła propozycje **1, 2, 3, 4 i 12** oraz poprawiła w poprzednim
 audycie liczby, które okazały się nieaktualne (sekcja 5.2, 5.3, 5.5, 5.6).
 
@@ -29,7 +33,7 @@ Pliki objęte zmianą:
 * **nowe** — `FontPL/fontpl/measure.py`, `FontPL/fontpl/raster.py`, `FontPL/tools/raster_check.py`
 * **zmienione** — `.gitignore`, `FontPL/README.md`, `FontPL/fontpl/{corpus,geometry,profile,synth}.py`,
   `FontPL/tests/test_fontpl.py`, `FontPL/tools/{benchmark,calibrate,show_cases}.py`,
-  `docs/AUDUT-MINIMAX-data.md`
+  `docs/AUDYT-MINIMAX-2026-11-20.md`
 
 Środowisko: `FontPL/.venv` (fonttools 4.68, skia-pathops, numpy, Pillow 12.3, scipy 1.18),
 4 rdzenie, korpus referencyjny = 98 krojów z systemu (DejaVu, Liberation, Noto, URW/GhostScript,

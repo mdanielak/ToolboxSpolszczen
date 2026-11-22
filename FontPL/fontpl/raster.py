@@ -18,8 +18,8 @@ from __future__ import annotations
 import io
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
+from PIL import Image, ImageDraw, ImageFont
 
 DEFAULT_SIZE = 96   # pikseli na em
 

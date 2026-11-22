@@ -186,6 +186,9 @@ install() {
             fi
         fi
         mkdir -p -- "$(dirname -- "$target")" && cp -- "$source" "$target" || fail "Nie udało się skopiować: $name"
+        # skrypty startowe (np. run_bepinex.sh) muszą być wykonywalne; ZIP rozpakowany
+        # w menedżerze plików często gubi to prawo
+        [[ $name == *.sh ]] && { chmod +x -- "$target" || fail "Nie udało się nadać prawa uruchamiania: $name"; }
     done
 }
 

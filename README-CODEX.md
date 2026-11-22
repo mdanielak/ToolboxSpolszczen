@@ -69,7 +69,8 @@ kolejne partie we własnej sesji; nie ma równoległych tłumaczeń ani review p
 podczas trwającego przekładu. Etapy i przekazanie zadań opisuje `.codex/workflow.md`.
 Limit jest techniczny, a zakaz równoległego zapisu rodzica jest instrukcją procesu.
 
-Po małej próbie importu i fontu potrzebna jest jednorazowa akceptacja. Po całym
+Tłumaczenie idzie w dwóch etapach: **kalibracja 5–10% gry** (UI + początek gry) → `review-text` tylko tego zakresu → aktualizacja glosariusza i tabeli **Postacie** (formy ty/pan, rodzaj, odmiana) → bramka 1 (font, poprawki i wnioski kalibracji) → reszta gry w tej samej sesji tłumacza, z wnioskami.
+Po całym
 tłumaczeniu i integracji reviewer sprawdza sens/spójność, a skrypty format,
 placeholdery i tagi. Review zapisuje propozycje i czeka na zbiorcze decyzje;
 nie podmienia automatycznie PL. Finalna paczka powstaje po rozstrzygnięciu rundy.
@@ -105,6 +106,14 @@ Reguły tagów i placeholderów trzeba dostosować do gry. Wynik skryptu nie oce
 jakości językowej ani działania w runtime. Oszczędności tokenów nie zostały
 zmierzone na pełnym spolszczeniu; mniejszy kontekst to założenie projektu.
 
+## Recenzja krzyżowa (inny model)
+
+Model, który tłumaczył, ma te same ślepe plamki przy recenzji. Najprostsza recenzja innym modelem:
+zainstaluj w tej samej grze drugi toolbox (instalatory `INSTALUJ-TOOLBOX-AGY` / `-CODEX` / `-CLAUDE`
+współistnieją w jednym katalogu gry i korzystają z tych samych plików projektu) i uruchom tam
+`/spolszcz-review` (pełny przegląd z propozycjami) albo `/ocen-spolszczenie-smart` (ocena na próbce).
+Np. tłumaczenie z Gemini Antigravity → recenzja w Claude Code. Raporty mają pole „Recenzent (model)”.
+
 ## Aktualizacja i przenoszenie
 
 Uruchom ten sam instalator z `--aktualizuj`. Różniące się pliki narzędzi zostaną
@@ -113,6 +122,8 @@ blokiem `AGENTS.md`, własne dodatkowe skille/agenci i istniejące notesy silnik
 oraz cases pozostają. Nowe przypadki są dodawane. Nie usuwamy starych plików.
 Lokalne zmiany w zarządzanym configu/skillach też trafiają do backupu; jeżeli
 potrzebujesz ich dalej, scal je po aktualizacji. Aktualizacja nie przebudowuje PL.
+
+Wszystkie trzy toolboxy naraz: `INSTALUJ-TOOLBOX-ALL` (`--projekt`, opcjonalnie `--aktualizuj`). Aktualizacja wszystkich gier: `AKTUALIZUJ-WSZYSTKIE-GRY` (biblioteki Steam + `--katalog`; tylko obecne toolboxy, `--podglad` bez zmian) — patrz `README.md`, KROK 4.
 
 Zmiana ścieżki źródła wymaga jawnego `--aktualizuj --zmien-zrodlo`. Bez tych
 opcji odmowa następuje przed zapisem. Stara wersja OpenCode pozostaje obok;

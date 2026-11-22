@@ -4,6 +4,12 @@
     python -m fontpl napraw FONT... [-o KATALOG] [--znaki ąę] [--przebuduj]
     python -m fontpl podglad FONT [--przed ORYGINAŁ] -o podglad.png
     python -m fontpl glify FONT --rozmiar 64 [--sdf 8] -o KATALOG
+    python -m fontpl tmp-lista BUNDLE_LUB_ASSETS...
+    python -m fontpl tmp-wstaw BUNDLE --ttf Font_PL.ttf -o WYJŚCIE [--asset "Nazwa SDF"]
+    python -m fontpl tmp-podglad BUNDLE -o podglad.png
+    python -m fontpl unity-fonty KATALOG_GRY
+    python -m fontpl unity-napraw KATALOG_GRY -o work/fonts/unity
+    python -m fontpl katalog-aa catalog.bin --bundle STARY=NOWY -o WYJŚCIE
 """
 
 from __future__ import annotations
@@ -121,6 +127,167 @@ def cmd_glyphs(args) -> int:
     return 0
 
 
+# --- TextMeshPro (UnityPy) ---------------------------------------------------------
+
+def cmd_tmp_list(args) -> int:
+    from . import unity_tmp
+    chars = "".join(letter.char for letter in parse_chars(args.znaki))
+    incomplete = False
+    for path in args.pliki:
+        env = unity_tmp._unitypy().load(path)
+        found = unity_tmp.font_assets(env, Path(args.typetree_z) if args.typetree_z else None)
+        if not found:
+            print(f"BRAK TMP  {path}")
+            continue
+        for a in found:
+            t = a.tree
+            missing = a.missing(chars) if "m_CharacterTable" in t else "?"
+            incomplete |= bool(missing)
+            face = t.get("m_FaceInfo") or {}
+            print(f"{'OK' if not missing else 'BRAKUJE':9} {path} [{a.name}] {a.mode}, "
+                  f"atlas {t.get('m_AtlasWidth')}x{t.get('m_AtlasHeight')}, pt {face.get('m_PointSize')}, "
+                  f"padding {t.get('m_AtlasPadding')}, tryb {t.get('m_AtlasRenderMode')}, "
+                  f"źródłowy font: {'tak' if (t.get('m_SourceFontFile') or {}).get('m_PathID') else 'nie'}"
+                  + (f"\n            brakuje: {missing}" if missing else ""))
+    return 3 if incomplete else 0
+
+
+def cmd_tmp_patch(args) -> int:
+    from . import unity_tmp
+    chars = "".join(letter.char for letter in parse_chars(args.znaki)) if args.znaki else ALL
+    typetree = Path(args.typetree_z) if args.typetree_z else None
+    src, dst = Path(args.plik), Path(args.o)
+    try:
+        results = unity_tmp.patch_file(src, dst, Path(args.ttf) if args.ttf else None, args.asset or None, chars,
+                                       spread=args.spread, typetree_from=typetree, replace=args.przebuduj)
+    except (ValueError, OSError) as exc:
+        print(f"BŁĄD     {src}: {exc}")
+        return 1
+    for r in results:
+        rep = r.report
+        print(f"{'WSTAWIONO' if rep.added else 'BEZ ZMIAN':9} [{r.asset}] {''.join(rep.added)}"
+              + (f", kerning +{rep.kerning_pairs}" if rep.kerning_pairs else "")
+              + (f", atlas powiększony do {rep.grown_to[0]}x{rep.grown_to[1]} (materiałów: {r.materials})"
+                 if rep.grown_to else ""))
+        for char, source in rep.sources.items():
+            print(f"            {char}  {source}")
+        for char, why in rep.skipped:
+            print(f"            {char}  POMINIĘTO {why}")
+    missing = {name: m for name, m in unity_tmp.verify(dst, chars, typetree).items()
+               if not args.asset or name in args.asset}
+    bad = {name: m for name, m in missing.items() if m}
+    print(f"ZAPIS     {dst} (ponowny odczyt: " + ("OK" if not bad else f"brak {bad}") + ")")
+    print("            Addressables: zaktualizuj CRC/rozmiar bundla w katalogu (catalog.json/.bin) - "
+          "patrz lekcje silnika Unity.")
+    return 1 if bad else 0
+
+
+def cmd_tmp_preview(args) -> int:
+    from PIL import Image
+
+    from . import tmp_atlas, unity_tmp
+    env = unity_tmp._unitypy().load(args.plik)
+    assets = [a for a in unity_tmp.font_assets(env, Path(args.typetree_z) if args.typetree_z else None)
+              if not args.asset or a.name in args.asset]
+    if not assets:
+        print("nie znaleziono pasujących font assetów TMP")
+        return 1
+    rows = []
+    for a in assets:
+        atlas, _ = unity_tmp.atlas_image(a)
+        img = tmp_atlas.render_text(a.tree, atlas, args.tekst, scale=args.skala)
+        rows.append((a.name, 255 - img))
+    width = max(r[1].shape[1] for r in rows) + 20
+    sheet = Image.new("L", (width, sum(r[1].shape[0] + 24 for r in rows) + 10), 255)
+    y = 5
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(sheet)
+    for name, img in rows:
+        draw.text((10, y), name, fill=120)
+        sheet.paste(Image.fromarray(img), (10, y + 16))
+        y += img.shape[0] + 24
+    Path(args.o).parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(args.o)
+    print(args.o)
+    return 0
+
+
+# --- cała gra Unity ------------------------------------------------------------------------
+
+def cmd_unity_scan(args) -> int:
+    from . import unity_game
+    chars = "".join(letter.char for letter in parse_chars(args.znaki))
+    try:
+        result = unity_game.scan(Path(args.gra), chars, bundles=not args.bez_bundli)
+    except ValueError as exc:
+        print(f"BŁĄD     {exc}")
+        return 1
+    if args.json:
+        from dataclasses import asdict
+        print(json.dumps(asdict(result), ensure_ascii=False, indent=1))
+    else:
+        print(unity_game.render_scan(result))
+    incomplete = any(f.missing and not f.note for f in result.fonts) or any(
+        t.missing or not t.readable for t in result.tmp)
+    return 3 if incomplete else 0
+
+
+def cmd_unity_fix(args) -> int:
+    from . import unity_game
+    chars = "".join(letter.char for letter in parse_chars(args.znaki))
+    out = Path(args.o)
+    twins = None if args.bez_blizniaka else tuple(args.blizniaki or ())
+    try:
+        before, report = unity_game.fix_game(Path(args.gra), out, chars, bundles=not args.bez_bundli,
+                                             twin_dirs=twins, previews=not args.bez_podgladu,
+                                             only=tuple(args.tylko or ()), skip=tuple(args.pomin or ()))
+    except ValueError as exc:
+        print(f"BŁĄD     {exc}")
+        return 1
+    after = (unity_game.verify_output(out, report, chars, tuple(args.tylko or ()), tuple(args.pomin or ()))
+             if report.files else [])
+    (out / "FONT-raport.md").parent.mkdir(parents=True, exist_ok=True)
+    (out / "FONT-raport.md").write_text(unity_game.render_report(before, report, after), "utf-8")
+    for title, items in (("FONT", report.fonts), ("ATLAS", report.atlases), ("KATALOG", report.catalog),
+                         ("PLIK", report.files), ("PODGLĄD", report.previews), ("PROBLEM", report.problems)):
+        for item in items:
+            print(f"{title:9} {item}")
+    print(f"RAPORT    {out / 'FONT-raport.md'}")
+    if not report.files:
+        print("BEZ ZMIAN nic do naprawienia albo nic nie dało się naprawić (zob. PROBLEM)")
+    for problem in after:
+        print(f"ODCZYT    {problem}")
+    return 1 if after else 0
+
+
+def cmd_catalog(args) -> int:
+    from . import addressables
+    catalog = Path(args.katalog)
+    data = catalog.read_bytes()
+    for pair in args.bundle:
+        old, _, new = pair.partition("=")
+        if not new:
+            print(f"BŁĄD     --bundle wymaga postaci ORYGINAŁ=ZMIENIONY: {pair}")
+            return 1
+        old_p, new_p = Path(old), Path(new)
+        try:
+            data, change = addressables.update_catalog(catalog.name, data, old_p.name,
+                                                       old_p.read_bytes(), new_p.read_bytes())
+        except (ValueError, OSError) as exc:
+            print(f"BŁĄD     {exc}")
+            return 1
+        print(f"KATALOG   {change.bundle}: rozmiar {change.old_size} -> {change.new_size}, "
+              f"CRC {change.old_crc:08x} -> {change.new_crc:08x} ({change.note})")
+    out = Path(args.o)
+    if out.resolve() == catalog.resolve():
+        print("BŁĄD     zapis musi iść do innego pliku niż oryginalny katalog")
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    print(f"ZAPIS     {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # konsola Windows (cp1250) i polskie znaki
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -163,6 +330,61 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--znaki", help="domyślnie 18 polskich liter")
     p.add_argument("--indeks", type=int, default=0)
     p.set_defaults(func=cmd_glyphs)
+
+    p = sub.add_parser("tmp-lista", help="font assety TextMeshPro w pliku Unity i brakujące litery")
+    p.add_argument("pliki", nargs="+", help="bundle / .assets")
+    p.add_argument("--znaki", help="domyślnie 18 polskich liter")
+    p.add_argument("--typetree-z", metavar="PLIK", help="plik z typetree TMP (gdy .assets go nie ma)")
+    p.set_defaults(func=cmd_tmp_list)
+
+    p = sub.add_parser("tmp-wstaw", help="wstaw brakujące litery do statycznego atlasu TMP")
+    p.add_argument("plik", help="bundle / .assets z font assetem (czytany z miejsca, nienadpisywany)")
+    p.add_argument("--ttf", help="font z kompletem liter (np. po fontpl napraw); bez niego litery "
+                                 "są składane w atlasie: baza z atlasu + znak z FontPL")
+    p.add_argument("-o", required=True, metavar="WYJŚCIE", help="ścieżka zapisu zmienionego pliku")
+    p.add_argument("--asset", action="append", help="nazwa font assetu (domyślnie wszystkie)")
+    p.add_argument("--znaki", help="domyślnie 18 polskich liter")
+    p.add_argument("--spread", type=float, help="rozpiętość SDF w px (domyślnie padding + 1, jak TMP)")
+    p.add_argument("--przebuduj", action="store_true", help="zastąp także litery, które asset ma")
+    p.add_argument("--typetree-z", metavar="PLIK", help="plik z typetree TMP (gdy .assets go nie ma)")
+    p.set_defaults(func=cmd_tmp_patch)
+
+    p = sub.add_parser("tmp-podglad", help="napis złożony z atlasu TMP (to, co pokaże gra) do PNG")
+    p.add_argument("plik")
+    p.add_argument("-o", required=True, metavar="PLIK.png")
+    p.add_argument("--asset", action="append")
+    p.add_argument("--tekst", default=render.SAMPLE)
+    p.add_argument("--skala", type=float, default=1.0)
+    p.add_argument("--typetree-z", metavar="PLIK")
+    p.set_defaults(func=cmd_tmp_preview)
+
+    p = sub.add_parser("unity-fonty", help="rekonesans fontów całej gry Unity (fonty, atlasy TMP, użycia)")
+    p.add_argument("gra", help="katalog gry albo jej katalog *_Data")
+    p.add_argument("--znaki", help="domyślnie 18 polskich liter")
+    p.add_argument("--bez-bundli", action="store_true", help="pomiń bundle z StreamingAssets")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_unity_scan)
+
+    p = sub.add_parser("unity-napraw", help="napraw fonty gry Unity: TTF w zasobach Font, atlasy TMP, katalog")
+    p.add_argument("gra", help="katalog gry albo jej katalog *_Data (tylko czytany)")
+    p.add_argument("-o", required=True, metavar="KATALOG",
+                   help="wyjście: zmienione pliki w ścieżkach względem gry + FONT-raport.md + podglądy")
+    p.add_argument("--znaki", help="domyślnie 18 polskich liter")
+    p.add_argument("--bez-bundli", action="store_true")
+    p.add_argument("--blizniaki", action="append", metavar="KATALOG",
+                   help="gdzie szukać pełnej wersji kroju (domyślnie fonty systemowe)")
+    p.add_argument("--bez-blizniaka", action="store_true")
+    p.add_argument("--bez-podgladu", action="store_true")
+    p.add_argument("--tylko", action="append", metavar="NAZWA",
+                   help="napraw tylko fonty/atlasy o nazwie zawierającej NAZWA (wymusza też inne alfabety)")
+    p.add_argument("--pomin", action="append", metavar="NAZWA", help="pomiń fonty/atlasy o tej nazwie")
+    p.set_defaults(func=cmd_unity_fix)
+
+    p = sub.add_parser("katalog-aa", help="popraw CRC i rozmiar zmienionych bundli w katalogu Addressables")
+    p.add_argument("katalog", help="oryginalny catalog.bin / catalog.json gry (tylko czytany)")
+    p.add_argument("--bundle", action="append", required=True, metavar="ORYGINAŁ=ZMIENIONY")
+    p.add_argument("-o", required=True, metavar="WYJŚCIE")
+    p.set_defaults(func=cmd_catalog)
 
     args = ap.parse_args(argv)
     return args.func(args)

@@ -1,6 +1,6 @@
 # unity
 
-Przypadki poniżej opisują historyczne rozwiązania techniczne i dawne decyzje konkretnych projektów. Wzmianki o licencjach historycznych fontów **nie są nowym etapem audytu prawnego**: w bieżących projektach zgodę na prace lokalizacyjne traktuj jako udzieloną, zgodnie z `font-check` i `orchestrator`. Wykonuj poprawki polskich glifów zamiast ponawiać pytania o dokumenty.
+Przypadki poniżej opisują historyczne rozwiązania techniczne i dawne decyzje konkretnych projektów. Wzmianki o licencjach historycznych fontów **nie są nowym etapem audytu prawnego**: w bieżących projektach zgodę na prace lokalizacyjne traktuj jako udzieloną, zgodnie z `fontpl-v2` i `orchestrator`. Wykonuj poprawki polskich glifów zamiast ponawiać pytania o dokumenty.
 
 ## SIMULACRA 2 — pojemność atlasu a zgodność kroju (2026-10-15)
 
@@ -233,5 +233,7 @@ Szczegóły i dowody: [cases/enigma-of-fear.md](cases/enigma-of-fear.md). Unity 
 - `cases/pokemon-bd-udpre.md` — IL2CPP z narzędziami projektu (CLI eksport/import MSBT); fallback TMP z OTF.
 - `cases/the-seance-of-blake-manor.md` — Mono + BepInEx 5; Dialogue System; pułapki XUnity.
 - `cases/the-last-gas-station.md` — Unity 6 IL2CPP, I2 Localization (`data.unity3d`), `Ermilov-bold` z `FontPL v2` + `PixeloidMono` w trybie Dynamic + bundle Addressables.
+- `cases/windblown.md` — Unity 6 IL2CPP, Unity Localization (`19` tabel `StringTable` z `TypeTree` w bundlach Addressables 2.9.1), `LTMuseum-*` `FontPL v2` Hybrid SDF; pułapka dynamicznych TMP z `m_IsReadable=False` i `.resS` oraz krzyżowych `_MainTex` w materiałach.
 - `cases/gra-unity-webgl-1.md` — WebGL / UnityWebData1.0; MonoBehaviour bez typetree; TMP + fonty legacy.
 - `cases/milki-delivery.md` — Unity 6 Mono (Linux) + BepInEx 5; statyczny parser CLI metadanych DLL przy braku typetree; dynamiczne `TMP_FontAsset.CreateFontAsset` z własnych TTF/OTF.
+- `cases/the-pale-beyond.md` — Unity 2021.3.45f2 Mono + BepInEx 5; Ink JSON (`ThePaleBeyondAlphaScript`, 38 263) przez Harmony Prefix na `Ink.Runtime.Story(string)` + `DOMINICA-PL` (FontPL v2) i dynamiczne fallbacki TMP.

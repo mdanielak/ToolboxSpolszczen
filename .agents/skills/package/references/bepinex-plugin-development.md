@@ -26,7 +26,7 @@ Nie pytaj użytkownika o gotowy plugin, plik `.cs` ani o samodzielną kompilacj�
 1. Najpierw sprawdź zgodność DLL, metadane pluginu, lokalizację słownika i logów; statyczny skan lub kompilacja **nie dowodzą działania w grze**.
 2. Na kopii/testowej instalacji wczytaj plugin przez odpowiedni loader, uruchom grę i sprawdź log BepInEx, załadowanie własnego kodu, brak wyjątków, ekran menu, dialogi, zmiany scen, polskie glify i zapis/odczyt. Jeśli środowisko nie umożliwia uruchomienia, jawnie zapisz **test w grze: niewykonany**, nie publikuj jako w pełni potwierdzonego.
 3. Testuj warianty Windows Steam/GOG, Linux native i Proton osobno, o ile mają być wspierane. Nie zakładaj, że jedna nakładka ma identyczny bootstrap wszędzie. Jeśli plugin nie działa, popraw kod i ponów test; nie nazywaj pustego szablonu ukończonym pluginem.
-4. **Dopiero po kompilacji** przenieś DLL i dane do `work/BepInEx-plugin/` i użyj generatora nakładki ZIP z `bepinex-portable.md`. Wydany ZIP ma zawierać skompilowany plugin, a źródła + instrukcja odbudowy pozostać u autora.
+4. **Dopiero po kompilacji** przenieś DLL i dane do `work/BepInEx-plugin/` i użyj generatora paczki z instalatorem z `bepinex-portable.md`. Wydany ZIP ma zawierać skompilowany plugin, a źródła + instrukcja odbudowy pozostać u autora.
 
 ## 4. Kiedy naprawdę odejść od BepInEx
 

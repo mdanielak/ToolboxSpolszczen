@@ -20,14 +20,13 @@ from __future__ import annotations
 
 import copy
 
+import pathops
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables
-
-import pathops
 
 MAX_GLYPHS = 65535
 _KERN_MAX_PAIRS = 10920

@@ -9,8 +9,8 @@ do ruchu wskazówek zegara (konwencja PostScript/CFF). TrueType chce odwrotnie
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 import pathops
 from fontTools.pens.basePen import BasePen
@@ -98,8 +98,13 @@ def iou_prepared(a: pathops.Path, b: pathops.Path) -> float:
     W kalibracji operand z projektanta jest stały przez tysiące wywołań —
     oczyszczenie raz, potem tylko ta funkcja.
     """
-    total = area(union(a, b))
-    return area(intersection(a, b)) / total if total else 1.0
+    # bez ``union``: skia-pathops potrafił w nim zgubić pole (wynik > 1).
+    # |A u B| = |A| + |B| - |A n B|, a część wspólna nie może być większa
+    # od mniejszego operandu - inaczej operacja kłamie i wynik obcinamy.
+    inter, aa, ab = area(intersection(a, b)), area(a), area(b)
+    inter = min(inter, aa, ab)
+    total = aa + ab - inter
+    return inter / total if total > 0 else 1.0
 
 
 def transformed(path: pathops.Path, xx=1.0, xy=0.0, yx=0.0, yy=1.0,

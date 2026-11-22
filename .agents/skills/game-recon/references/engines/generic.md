@@ -17,7 +17,7 @@ Przypadek: [Eastward, Steam build 13400350 / Windows x64](cases/eastward.md), pr
 
 - Mapuj font od sceny/stylesheet przez indeks zasobów do rzeczywistego atlasu lub OTF. W Eastward atlas Pixel Operator i cztery kroje menu w ttf.g wymagały osobnych poprawek; obecność TTF lub poprawne ó nie dowodzi pokrycia PL.
 - Przy rozszerzaniu atlasu zachowaj stare piksele, współrzędne i metryki, sprawdź wolne miejsce oraz parę deskryptor–tekstura. Zweryfikuj ponowny odczyt po imporcie i pełną interpunkcję, nie tylko 18 liter PL; Comicoro w tym projekcie odrzucono przez braki ASCII.
-- OTF/CFF z 65 535 glifami nie pozwala zwyczajnie dopisać kolejnych. W trzech Noto tego buildu sprawdziło się użycie pustych, niekodowanych i niereferencjonowanych slotów; kontroluj również UVS/layout, słownik CFF i szerokości. Zachowaj dotychczasowe glify/tabele. Historyczne warunki dawnych fontów nie uruchamiają ponownej kontroli licencji w nowym projekcie — obowiązują zasady `font-check`. To nie uniwersalna zgoda na nadpisywanie CID.
+- OTF/CFF z 65 535 glifami nie pozwala zwyczajnie dopisać kolejnych. W trzech Noto tego buildu sprawdziło się użycie pustych, niekodowanych i niereferencjonowanych slotów; kontroluj również UVS/layout, słownik CFF i szerokości. Zachowaj dotychczasowe glify/tabele. Historyczne warunki dawnych fontów nie uruchamiają ponownej kontroli licencji w nowym projekcie — obowiązują zasady `fontpl-v2`. To nie uniwersalna zgoda na nadpisywanie CID.
 - Przy dokładaniu konturów CFF sprawdź kierunek wypełnienia. W Serif bbox „I” obejmował szeryfy: użycie go jako grubości kreski dało za ciężkie „ł”. Poprawkę oceń wizualnie i kontroluj advance/LSB, nie tylko obecność w cmap.
 - Widoczna litera może nadal rozcinać słowo: analizuj klasyfikator i shaper dokładnego buildu, niezależnie od pokrycia fontu. W Eastward statycznie wykazano brak 16 PL w klasie łacińskiej; patch PE przeszedł kontrole offline, lecz runtime pozostaje NIEPOTWIERDZONE. Nie przenoś kodu/adresów publicznego forka w ciemno.
 - Rozdziel akceptację renderu offline, screenshot użytkownika z konkretnej sceny i test nowej wersji w grze. Nie rozszerzaj jednego dowodu na wszystkie fonty, layout lub wydanie; tekst może być również bitmapą albo występować równocześnie w JSON i packed sceny.
@@ -69,6 +69,7 @@ Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x
 - `cases/axiom-verge.md` — MonoGame/FNA, XNB SpriteFont, tekst w ZIP w EXE.
 - `cases/day-of-the-tentacle-remastered.md` — Double Fine LPAK, ClassicLoc, credits binarne, MXT5.
 - `cases/shovel-knight.md` — silnik C++ Yacht Club, PAK + BMFont, błąd ycToUpper.
+- `cases/mina-the-hollower.md` — silnik C++ Yacht Club (nowszy): YCD `*.pak.yc`, arkusze STB, `.font.yc`, makra mówców z odmianą.
 - `cases/ion-fury.md` — EDuke32/Build: CON + DEF localization, fonty ART tilefont.
 - `cases/gra-flash-1.md` — Flash AS2 / SWF: FFDec, Ruffle, fonty osadzone.
 - `cases/metroid-dread.md` — Mercury Engine / SwitchRecomp: format BTXT, atlas fontu MTXT/DXT5 z NxSwizzle, LayeredFS mod.

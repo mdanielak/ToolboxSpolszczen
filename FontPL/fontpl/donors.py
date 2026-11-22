@@ -11,8 +11,8 @@ CEDYLLA NIE JEST OGONKIEM: zawija się w lewo, ogonek w prawo.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 
 import pathops
 

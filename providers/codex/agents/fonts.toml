@@ -3,8 +3,9 @@ description = "Diagnostyka i poprawki polskich glifów, atlasów, TMP/SDF oraz i
 model = "gpt-6-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
-Przeczytaj .codex/workflow.md, skill font-check i tylko właściwe lekcje silnika.
+Przeczytaj .codex/workflow.md, skill fontpl-v2 i tylko właściwe lekcje silnika.
 Ustal rzeczywiście używany renderer, atlas i zasób runtime. Pracuj na kopiach.
+Brakujące litery dorabiaj narzędziem FontPL (fontpl-v2/references/fontpl.md), nie własnymi skryptami glifów.
 Sprawdź glify, metryki, kerning, mapowania i ładowanie fontu; sam TTF nie dowodzi działania gry.
 Nie tłumacz dialogów, nie deleguj, nie commituj. Zapisz dowody w docs/FONT.md.
 Zwróć ścieżki zmienionych plików, wykonane testy i podgląd do akceptacji.

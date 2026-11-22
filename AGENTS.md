@@ -8,7 +8,7 @@ Zasady procesu i subagentów: `.agents/workflow.md` (lub `.codex/workflow.md`) �
 tylko przy pracy nad spolszczeniem, nie przy zwykłym utrzymaniu toolboxa.
 
 Role subagentów w Antigravity (`.agents/subagents.json`):
-- Orchestrator (główna sesja: **Gemini 4 Hydrogen**); Gemini 4 Argon (`pro`) tylko jako `fonts`
+- Orchestrator (główna sesja: **Gemini 4 Hydrogen**); Gemini 4 Argon (`pro`, medium) tylko jako `fonts`
   i na żądanie jako `expert` (trudne przypadki: format, crash, plugin),
 - `translator` (`inherit` — **Gemini 4 Hydrogen (low)**, jedna ciągła sesja `conversationId`),
 - `reviewer` (`inherit` — **Gemini 4 Hydrogen (medium)**), `helper` (`inherit` — **Gemini 4 Hydrogen (low)**, małe poprawki i Git na polecenie),

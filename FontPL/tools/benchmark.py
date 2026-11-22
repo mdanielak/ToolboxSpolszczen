@@ -10,6 +10,7 @@ litery, a wynik porównujemy z oryginałem projektanta:
 
 * IoU całej litery (1.0 = identyczna),
 * IoU samego znaku (to, co dorobione ponad literę bazową) - surowsza miara,
+* IoU w pasie znaku (całe litery w wierszach, w których leży znak),
 * zgodność szerokości (advance) z oryginałem.
 
 ``--zostaw-akcenty`` zostawia w foncie wszystkie akcenty z Latin-1, ale zabiera
@@ -27,10 +28,10 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fontpl import geometry as g  # noqa: E402
-from fontpl.corpus import family_style, reference_fonts  # noqa: E402
-from fontpl.measure import RANGES, measure  # noqa: E402
-from fontpl.polish import ALL  # noqa: E402
+from fontpl import geometry as g
+from fontpl.corpus import family_style, reference_fonts, select, split_of
+from fontpl.measure import RANGES, STYLE_LABELS, measure
+from fontpl.polish import ALL
 
 
 def main() -> None:
@@ -43,6 +44,8 @@ def main() -> None:
     ap.add_argument("--zostaw-akcenty", action="store_true",
                     help="zostaw akcenty z Latin-1, ale zabierz ó/Ó - mierzy "
                          "przenoszenie kreski z dawcy na inną literę")
+    ap.add_argument("--split", choices=("all", "train", "test"), default="all",
+                    help="część korpusu: train (kalibracja), test (sprawdzian), all")
     ap.add_argument("--zapisz-json", type=Path,
                     help="zapisz wszystkie pomiary do JSON (na potrzeby show_cases)")
     args = ap.parse_args()
@@ -57,7 +60,7 @@ def main() -> None:
     worst = []
     cells = []
     rows = []
-    fonts = reference_fonts(args.dirs, ALL)[:args.limit]
+    fonts = select(reference_fonts(args.dirs, ALL), args.split)[:args.limit]
     for ref in fonts:
         label = " ".join(family_style(ref))
         try:
@@ -79,7 +82,7 @@ def main() -> None:
             if not case.advance_ok:
                 advance_bad[ch] += 1
             worst.append((case.iou_mark, label, ch, case.source))
-            rows.append({"label": label, "char": ch, "base": case.base,
+            rows.append({"label": label, "split": split_of(ref), "char": ch, "base": case.base,
                          "style": case.style, "method": case.method, "source": case.source,
                          "iou_letter": case.iou_letter, "iou_mark": case.iou_mark,
                          "iou_band": case.iou_band,
@@ -93,7 +96,7 @@ def main() -> None:
                                (g.transformed(case.our_path, sc, 0, 0, sc), (20, 20, 20, 120))]))
 
     mode = "ascii+latin1(bez ó/Ó)" if args.zostaw_akcenty else args.mode
-    print(f"tryb {mode}, {len(fonts)} krojów")
+    print(f"tryb {mode}, część {args.split}, {len(fonts)} krojów")
     print("znak  IoU litery  IoU znaku (med / p10)  IoU paś.  zła szer.  dx    dy    "
           "szer. wys.  metody")
     for ch in args.chars:
@@ -114,12 +117,12 @@ def main() -> None:
               f"IoU znaku {statistics.mean(allm):.4f}, IoU paścia {statistics.mean(allb):.4f}")
     if by_style:
         print("w podziale na styl (IoU samego znaku):")
-        for style in ("bezszeryfowy", "szeryfowy", "pochyły"):
+        for style in STYLE_LABELS.values():
             values = sorted(by_style.get(style, []))
             if not values:
                 continue
             bad = sum(1 for v in values if v < 0.1)
-            print(f"  {style:12s} n={len(values):3d}  mediana {statistics.median(values):.3f}  "
+            print(f"  {style:17s} n={len(values):3d}  mediana {statistics.median(values):.3f}  "
                   f"poniżej 0,10: {bad} ({bad / len(values) * 100:.0f}%)")
     print("najgorsze:")
     for score, label, ch, source in sorted(worst)[:12]:

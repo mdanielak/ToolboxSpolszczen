@@ -9,7 +9,7 @@
 3. **Agent sam tworzy plugin od zera:** wykonaj `bepinex-plugin-development.md` (analiza → kod C# → kompilacja → weryfikacja). Plugin i zasoby lokalizacji powinny być w `BepInEx/plugins/`. Jeśli projekt używa patchowania assetów, a użytkownik zlecił przejście z delt na BepInEx, wykonaj także `../../migrate-bepinex/SKILL.md`: zachowaj stare wydanie, odtwórz dane PL i opracuj hooki. Nie odmawiaj samej próby migracji tylko dlatego, że starszy instalator działa.
 4. Nie dołączaj oryginalnych EXE/assetów gry ani binarnych fontów spoza zakresu uprawnień projektu. Zachowaj NOTICE/licencje BepInEx i zależności jeśli wymagane. Założenie zgody na prace lokalne eliminuje tylko powtarzalne pytania i audyty, nie techniczne testowanie paczki ani warunki dystrybucji.
 
-## Generator nakładki (Python tylko u autora)
+## Generator paczki z instalatorem (Python tylko u autora)
 
 **Najpierw napisz i zbuduj plugin** według `bepinex-plugin-development.md`.
 Sam pusty `BaseUnityPlugin` i poprawny ZIP nie są funkcjonalnym spolszczeniem.
@@ -34,11 +34,20 @@ Dla Linux wymagany `run_bepinex.sh` w dystrybucji; źródła Windows i Linux nie
 
 ```bash
 mkdir -p package/installer package/dist
-cp "<toolbox>/.agents/skills/package/templates/bepinex-portable/build.py" package/installer/build.py
-python3 package/installer/build.py --bepinex work/BepInEx-runtime \
-  --plugin work/BepInEx-plugin --title "Tytuł Gry" \
-  --platform win-x64-mono --output package/dist/TytulGry_PL_RC1.zip
+cp -r "<toolbox>/.agents/skills/package/templates/bepinex-portable" \
+      "<toolbox>/.agents/skills/package/templates/copy-installer" package/installer/
+python3 package/installer/bepinex-portable/build.py --bepinex work/BepInEx-runtime \
+  --plugin work/BepInEx-plugin --title "Tytuł Gry" --platform win-x64-mono \
+  --slug tytul-gry --version 1.0.0-rc1 --markers "TytulGry.exe" "TytulGry_Data" \
+  --readme package/CZYTAJ_MNIE.txt --output package/dist/TytulGry_PL_1.0.0-rc1
 ```
+
+Wynik: folder i ZIP jak przy instalatorze kopiującym — `GameFiles/` (nakładka),
+`instaluj`/`odinstaluj` w BAT, PS1 i SH, `CZYTAJ_MNIE.txt`, `manifest.json` (sumy plików).
+Instalator kopiuje nakładkę do gry, robi kopię każdego nadpisywanego pliku (także
+`doorstop_config.ini`/`winhttp.dll` po innym modzie), nadaje `+x` skryptom `.sh`
+(`run_bepinex.sh`) i odinstalowuje, przywracając kopie. Wersji gry nie sprawdza.
+`--markers`: pliki/foldery charakterystyczne dla tej gry (EXE i `*_Data`), nie ogólne.
 
 ### Własne AssetBundle PL — wyłącznie po jawnym dopuszczeniu
 
@@ -52,13 +61,13 @@ Jeżeli plugin **rzeczywiście potrzebuje własnego AssetBundle** (np. atlasu SD
 
 Generator odrzuca kolizje nazw między runtime, pluginem i generowanymi `CZYTAJ_MNIE.txt` / `manifest.json`, również przy różnicy wielkości liter na Windows oraz konflikcie plik/katalog. Nie nadpisuje istniejącego ZIP ani `.zip.part`; aby ponowić przerwaną budowę, agent ustala pochodzenie pliku roboczego, a potem usuwa/zmienia jego nazwę **wyłącznie świadomie**. Po błędzie nowej budowy sprząta tylko plik roboczy utworzony przez tę budowę. Końcowy ZIP jest publikowany bez nadpisywania cudzego pliku.
 
-Obsługiwane deklaracje: `win-x86-mono`, `win-x64-mono`, `win-x64-il2cpp`, `linux-x64-mono`, `linux-x64-il2cpp`. Ta deklaracja nie dowodzi poprawności architektury; agent ma ją potwierdzić z konkretnej dystrybucji. ZIP zawiera nakładkę do rozpakowania w katalogu gry, CZYTAJ_MNIE, `manifest.json` z hashami payloadu; osobny `.build.log` zostaje u autora. ZIP nie powinien zawierać folderu `GameFiles/` ani kopii EXE gry.
+Obsługiwane deklaracje: `win-x86-mono`, `win-x64-mono`, `win-x64-il2cpp`, `linux-x64-mono`, `linux-x64-il2cpp`. Ta deklaracja nie dowodzi poprawności architektury; agent ma ją potwierdzić z konkretnej dystrybucji. Paczka nie zawiera kopii EXE ani zasobów gry. Tryb `--nakladka-zip` (bez instalatora, do ręcznego rozpakowania) tylko na wyraźne życzenie użytkownika.
 
 ## Minimalne sprawdzenie
 
 - Test jednostkowy kompozycji/ZIP (w tym lista wszystkich plików, brak symlinków, konfliktów nazw z uwzględnieniem Windows, ochrony `.zip.part`, ograniczeń AssetBundle i przypadkowych EXE).
 - Próba uruchomienia z właściwą wersją gry: sprawdź log BepInEx, załadowanie pluginu, wszystkie polskie glify (TMP/font/atlas), dialogi i menu; osobno Steam/GOG i Proton, jeśli wydanie je obejmuje.
 - Nie twierdź, że „portable = zero konfiguracji”: Linux i Proton mogą wymagać launch options; dodaj je do CZYTAJ_MNIE konkretnej gry.
-- Przy kolejnej wersji sprawdź kolizje z innymi modami. Portable ZIP nie ma automatycznej deinstalacji ani backupu. Podaj sposób bezpiecznego cofnięcia i nie każ usuwać całego `BepInEx`.
+- Przy kolejnej wersji sprawdź kolizje z innymi modami. Odinstalowanie przywraca pliki sprzed instalacji i usuwa dodane; nie każ graczowi usuwać całego `BepInEx`.
 
 **Fallback:** jeśli hook niemożliwy lub niestabilny, przejdź do delty na oryginalnych plikach albo istniejącego sprawdzonego instalatora. Zapisz techniczny powód w `docs/PAKOWANIE.md`.

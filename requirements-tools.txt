@@ -3,3 +3,8 @@
 Pillow>=10,<13
 fonttools>=4.50,<5
 UnityPy>=1.10,<2
+# FontPL (dorabianie polskich liter, font-check/references/fontpl.md)
+skia-pathops>=0.8,<1
+numpy>=1.24
+# odczyt MonoBehaviour z plików Unity bez typetree (FontPL unity-*, ekstrakcja tekstu)
+TypeTreeGeneratorAPI>=0.0.10,<0.1

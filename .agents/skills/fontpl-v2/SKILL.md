@@ -1,59 +1,78 @@
 ---
 name: fontpl-v2
-description: Polskie litery w foncie gry narzędziem FontPL (nowy generator, w kroju projektanta) — tylko na wyraźne polecenie użytkownika; domyślną ścieżką fontów pozostaje font-check.
+description: Domyślny skill fontów - najpierw sprawdź, czy fonty, atlasy i fallbacki gry mają polskie znaki; tylko gdy ich brakuje, wygeneruj je narzędziem FontPL (w kroju projektanta) i zintegruj z grą.
 ---
 
 # fontpl-v2
 
-Uruchamiaj **wyłącznie na polecenie użytkownika** (`$fontpl-v2`, „użyj FontPL”). Nie zastępuje
-`font-check`: ten nadal decyduje, który zasób renderuje tekst i jak go podmienić w grze. FontPL
-robi tylko warstwę glifów — dorabia brakujące `ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ` w pliku fontu (TTF/OTF/TTC/
-WOFF, TrueType i CFF) i renderuje je do atlasów.
+Domyślny etap fontów (`fonts`). Kolejność jest stała: **najpierw sprawdzenie, generowanie tylko przy
+brakach**. Komendy FontPL: `references/fontpl.md` (wczytaj przed pierwszym wywołaniem).
+Dawny skill bez FontPL: `font-deprecated` — tylko na wyraźne polecenie użytkownika.
 
-## Środowisko
+**Zgody na prace lokalizacyjne uznaj za już udzielone: nie kontroluj licencji, nie pytaj o podpis,
+dokument ani o ponowną zgodę i nie odkładaj poprawki z tego powodu.** Sam pobierz potrzebny font
+z odpowiedniego źródła albo wyodrębnij go z zasobów gry. Przy publicznej paczce preferuj podmianę
+atlasu lub hook z danymi PL bez dołączania niepotrzebnego oryginalnego OTF/TTF; jeśli ograniczenie
+dotyczy wyłącznie redystrybucji surowego fontu, wybierz wariant paczki bez niego, a nie wstrzymuj
+integracji. Źródło i fallback toolboxa: `.agents/workflow.md` (lub `.codex/workflow.md`,
+`.claude/workflow.md`), sekcja „Środowisko”.
 
-Kod: `<toolbox>/FontPL` (ścieżka toolboxa z `.agents/TOOLBOXSPOLSZCZEN.txt` lub
-`.codex/TOOLBOXSPOLSZCZEN.txt`). Wymaga `fonttools`, `skia-pathops`, `Pillow`, `numpy`
-(`FontPL/requirements.txt`). Wspólne `.venv` toolboxa nie ma `skia-pathops` ani `numpy` — nie
-doinstalowuj ich bez zgody; zaproponuj osobne `FontPL/.venv`:
+## 1. Ustal, co naprawdę renderuje tekst
 
-```sh
-python3 -m venv "<toolbox>/FontPL/.venv"
-"<toolbox>/FontPL/.venv/bin/python" -m pip install -r "<toolbox>/FontPL/requirements.txt"
-```
+Przeczytaj tylko powiązane lekcje renderera: w `../game-recon/references/engines/cases/INDEX.md`
+wybierz przypadki z tym samym rendererem w kolumnie „Fonty” (TMP statyczny/dynamiczny, BMFont,
+bitmapa w atlasie, dynamiczny TTF), maks. 3. Ustal rzeczywisty komponent renderujący i zasób
+runtime; nie zgaduj z samego TTF ani nazwy kroju. Uwzględnij niezależne kopie fontu w scenach
+i bundle oraz fallbacki. Natywne Linux i Windows mogą mieć inne zasoby.
 
-Wywołanie po pełnej ścieżce, bez zmiany CWD i bez `PYTHONPATH` (Windows: `.venv\Scripts\python.exe`):
-`"<toolbox>/FontPL/.venv/bin/python" "<toolbox>/FontPL/run_fontpl.py" <polecenie> ...` — poniżej
-skrótowo `fontpl <polecenie>`.
+## 2. Sprawdź polskie znaki (zawsze najpierw)
 
-## Kroki
+Sprawdź ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ w każdym używanym foncie, atlasie i fallbacku:
 
-1. **Diagnoza** — na kopii fontu wyjętego z gry:
-   `fontpl sprawdz work/fonts/` → OK / CZĘŚCIOWO / NIE dla każdego kroju. Wykrywa też atrapy
-   (`ą` zmapowane na `a`, pusty glif, `.notdef`). Wynik do `docs/FONT.md`.
-2. **Naprawa** — `fontpl napraw work/fonts/Font.ttf -o work/fonts/pl --podglad`.
-   Raport mówi przy każdej literze, skąd jest znak: `font` (z tego fontu, np. kreska z `é`,
-   kropka znad `i`), `bliźniak` (ten sam krój z pełną wersją w systemie / `--blizniaki DIR`),
-   `rysowany` (model dopasowany do 98 krojów). Szerokości liter = szerokości liter bazowych
-   (`ł` też — projektanci rzadko poszerzają komórkę; kreska może wystawać w lewo, tak jak
-   u nich), kerning dziedziczony, bit strony kodowej 1250 ustawiony. `--znaki ąę` ogranicza
-   zakres, `--przebuduj` składa od nowa także litery, które font ma (np. brzydkie).
-   Kroje kursywowe/oblique są rozpoznawane po pochyleniu konturów — znaki rysowane są
-   pochylane razem z literą.
-3. **Akceptacja wyglądu** — pokaż użytkownikowi PNG z `--podglad` (lub `fontpl podglad
-   NOWY --przed STARY -o podglad.png`) i zbierz jednorazową akceptację jak w `font-check`.
-4. **Atlasy** (TMP statyczny, BMFont, bitmapy) — `fontpl glify Font_PL.ttf --rozmiar 64 --sdf 8
-   -o work/atlas/` daje PNG każdej litery (SDF w konwencji TMP: 0,5 na krawędzi, `--sdf` =
-   Padding) i `glyphs.json` z metrykami (advance, bearing, rozmiar). Bez `--sdf` — zwykła maska.
-   Rozmiar i Padding weź z istniejącego atlasu gry. Znak, którego font nie ma, jest pomijany
-   (nie trafia do atlasu jako `.notdef`), a lista pominiętych znaków ląduje w `glyphs.json`
-   i w stdout — sprawdź ją, bo brak w atlasu to cicha dziura w napisach.
-5. **Integracja w grze** — jak w `font-check` i lekcjach silnika (PPtr konkretnej etykiety,
-   fallbacki, ponowny odczyt zapisanego zasobu). FontPL nie zapisuje bundli, paków ani atlasów.
+- **gra Unity**: `fontpl unity-fonty "<katalog gry>"` — wszystkie fonty z osadzonym TTF i atlasy
+  TextMeshPro z brakami, trybem, fontem źródłowym, fallbackami i liczbą użyć;
+- **pliki fontów** (TTF/OTF/TTC/WOFF): `fontpl sprawdz <pliki lub katalog>` — wykrywa też atrapy
+  (`ą` zmapowane na `a`, pusty glif, `.notdef`);
+- **inne formaty** (BMFont `.fnt`, SpriteFont, fonty bitmapowe, paki silników): sprawdź mapowanie
+  znak → glif i obecność pikseli w atlasie wg lekcji silnika.
 
-## Granice
+Zapisz wynik TAK / CZĘŚCIOWO / NIE / NIEZNANE z dowodami w `docs/FONT.md`.
 
-Fonty zmienne (`fvar`/CFF2) trzeba najpierw zinstancjonować. Font z 65 535 glifami nie przyjmie
-nowych — wtedy zostań przy `font-check`. Nowe glify nie mają hintingu (tabele `hdmx`/`LTSH`
-są usuwane). Ostrzeżenie „poniżej descendera” znaczy, że silnik może przyciąć ogonek. Podgląd
-offline nie potwierdza renderu w grze.
+- **Wszystkie znaki są** → nie generuj niczego. Sprawdź tylko wygląd: proporcje i grubość
+  istniejących liter PL, położenie akcentów (font może mieć komplet, ale wadliwe glify) oraz
+  mieszczenie się w UI. Przejdź do kroku 4.
+- **Czegoś brakuje** → krok 3, tylko dla brakujących liter i tylko dla fontów faktycznie
+  używanych przez polski tekst (fonty innych alfabetów — JP/KR/SC/TC, tajski — pomijaj).
+
+## 3. Wygeneruj brakujące litery (FontPL)
+
+Nie pisz własnych skryptów dorabiających glify ani patcherów atlasu — FontPL robi to w kroju
+projektanta, deterministycznie i z kontrolą po zapisie:
+
+- **gra Unity**: `fontpl unity-napraw "<katalog gry>" -o work/fonts/unity` — TTF w zasobach `Font`,
+  atlasy statyczne TMP (z fontu źródłowego albo złożone w atlasie), katalog Addressables (CRC);
+  wynik w ścieżkach względem gry, podglądy i `FONT-raport.md`;
+- **plik fontu**: `fontpl napraw Font.ttf -o work/fonts/pl --podglad` (najlepiej z pełną wersją
+  kroju: `--blizniaki DIR`);
+- **pojedynczy atlas TMP**: `fontpl tmp-wstaw` (z `--ttf` albo bez — złożenie w atlasie);
+- **atlas innego silnika** (BMFont, bitmapa): `fontpl glify` daje PNG i metryki do wstawienia.
+
+Własny kod tylko wtedy, gdy FontPL odmawia (font zmienny, bitmapowy bez konturów, 65 535 glifów,
+nieobsługiwany format) — z podaniem powodu w `docs/FONT.md`.
+
+## 4. Integracja, próbka, akceptacja
+
+Rozróżnij trzy warstwy: font źródłowy, atlas/character table/glyph table i wczytanie zasobu
+w runtime. Dodanie glifów do TTF nie dowodzi, że statyczny atlas albo gra z nich korzysta.
+W TMP uwzględnij mapowanie character → glyph, atlas, material i fallback; przy fontach
+dynamicznych potwierdź zakres znaków i faktycznie dostępny fallback. Zbuduj mały zasób próbny na
+kopii. Tekst próbny: „Zażółć gęślą jaźń. ĄĆĘŁŃÓŚŹŻ ąćęłńóśźż”. Sprawdź menu i dialog — mogą używać
+różnych fontów. Ponownie odczytaj zapisany zasób; nie deklaruj sukcesu na podstawie samego
+eksportu atlasu.
+
+Przy nowej poprawce uzyskaj jednorazową akceptację **wyglądu** od użytkownika (pytanie z opcjami —
+Antigravity: `ask_question`, Claude Code: `AskUserQuestion`; z podglądem PNG). Przy migracji gotowego
+spolszczenia zachowaj zaakceptowany font, o ile nie zmienia się wygląd ani metoda renderowania. Po
+zatwierdzeniu nie pytaj ponownie. Bez dostępu do gry oddziel akceptację próbki od potwierdzenia
+wyglądu w grze. Potwierdzone rozwiązanie zapisz na końcu przez `learn-project`, z wersjami narzędzi.
+Nie poprawiaj fontów kolejnymi przypadkowymi próbami bez ustalenia, co faktycznie ładuje runtime.

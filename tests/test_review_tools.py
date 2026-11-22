@@ -415,5 +415,93 @@ class ReviewToolsTest(unittest.TestCase):
             self.assertIn(str(copy), str(caught.exception))
 
 
+ARCHIVER = SCRIPT.parent / 'archiwizuj_review.py'
+
+
+class ArchiveReviewTest(unittest.TestCase):
+    """archiwizuj_review.py przenosi tylko zamknięte rundy i nie psuje table/apply."""
+
+    def setUp(self):
+        TEST_TMP.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=TEST_TMP)
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for directory in ('tools', 'docs', 'translation/en', 'translation/pl'):
+            (self.root / directory).mkdir(parents=True)
+        shutil.copyfile(SCRIPT, self.root / 'tools/review_tools.py')
+        shutil.copyfile(ARCHIVER, self.root / 'tools/archiwizuj_review.py')
+        ReviewToolsTest.write_json(self.root / 'translation/en/strings.json', {'a': 'Go', 'b': 'Stop', 'c': 'Run'})
+        ReviewToolsTest.write_json(self.root / 'translation/pl/strings.json', {'a': 'Idź', 'b': 'Stój', 'c': 'Biec'})
+        for number, row in ((1, ['a', 'Idź', 'Idź!', 'zalecana', 'ton']),
+                            (2, ['b', 'Stój', 'Stój!', 'zalecana', 'ton']),
+                            (3, ['c', 'Biec', 'Biegnij', 'do decyzji', 'tryb']),
+                            (4, ['b', 'Stój', 'Stop', 'odrzucona', 'kalka'])):
+            ReviewToolsTest.write_json(self.root / f'docs/review-fix{number:02d}.json', [row])
+        self.review = self.root / 'docs/REVIEW.md'
+        self.review.write_text(
+            '# Przegląd EN↔PL\n\n## Stan\n\nRunda 3 otwarta.\n\n'
+            '<!-- tabela: docs/review-fix04.json nałożone -->\n<!-- /tabela -->\n\n## Wnioski z review\n\n- kalki\n\n'
+            '## Partia 1\n\n<!-- tabela: docs/review-fix01.json nałożone -->\n<!-- /tabela -->\n\n'
+            '### Uwagi\n\nnotatka partii 1\n\n'
+            '## Partia 2\n\n<!-- tabela: docs/review-fix02.json nałożone -->\n<!-- /tabela -->\n\n'
+            '## Partia 3\n\n<!-- tabela: docs/review-fix03.json -->\n<!-- /tabela -->\n',
+            encoding='utf-8')
+
+    def tool(self, *args):
+        env = dict(os.environ, TMPDIR=str(TEST_TMP), PYTHONDONTWRITEBYTECODE='1')
+        return subprocess.run([sys.executable, '-B', *args], capture_output=True, text=True,
+                              env=env, cwd=self.root, check=False)
+
+    def open_table(self):
+        text = self.review.read_text(encoding='utf-8')
+        start = text.index('<!-- tabela: docs/review-fix03.json -->')
+        return text[start:text.index('<!-- /tabela -->', start)]
+
+    def test_preview_writes_nothing(self):
+        before = self.review.read_bytes()
+        result = self.tool('tools/archiwizuj_review.py')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('sekcji do archiwum: 3', result.stdout)
+        self.assertEqual(self.review.read_bytes(), before)
+        self.assertFalse((self.root / 'docs/archiwum').exists())
+
+    def test_moves_closed_rounds_and_keeps_open_table(self):
+        self.assertEqual(self.tool('tools/review_tools.py', 'table').returncode, 0)
+        open_before = self.open_table()
+        result = self.tool('tools/archiwizuj_review.py', '--wykonaj', '--data', '2026-11-22')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.review.read_text(encoding='utf-8')
+        archive = (self.root / 'docs/archiwum/REVIEW-2026-11-22.md').read_text(encoding='utf-8')
+        for kept in ('## Stan', '## Wnioski z review', '## Partia 3', '## Archiwum review',
+                     '`docs/review-fix05.json`', 'Tabela `docs/review-fix04.json` (nałożona)'):
+            self.assertIn(kept, text)
+        for moved in ('## Partia 1', 'notatka partii 1', '## Partia 2'):
+            self.assertNotIn(moved, text)
+            self.assertIn(moved, archive)
+        self.assertIn('docs/archiwum/review/review-fix01.json nałożone', archive)
+        self.assertIn('docs/archiwum/review/review-fix04.json nałożone', archive)
+        self.assertNotIn('nałożone -->', text)  # w REVIEW.md zostają tylko otwarte tabele
+        self.assertTrue((self.root / 'docs/archiwum/review/review-fix02.json').is_file())
+        self.assertFalse((self.root / 'docs/review-fix01.json').exists())
+        self.assertTrue((self.root / 'docs/review-fix03.json').is_file())
+        table = self.tool('tools/review_tools.py', 'table')
+        self.assertEqual(table.returncode, 0, table.stderr)
+        self.assertEqual(self.open_table(), open_before)
+
+    def test_second_run_extends_index(self):
+        self.tool('tools/archiwizuj_review.py', '--wykonaj', '--data', '2026-11-22')
+        text = self.review.read_text(encoding='utf-8')
+        text = text.replace('<!-- tabela: docs/review-fix03.json -->',
+                            '<!-- tabela: docs/review-fix03.json nałożone -->')
+        self.review.write_text(text, encoding='utf-8')
+        result = self.tool('tools/archiwizuj_review.py', '--wykonaj', '--data', '2026-11-23')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.review.read_text(encoding='utf-8')
+        self.assertEqual(text.count('## Archiwum review'), 1)
+        self.assertIn('REVIEW-2026-11-22.md', text)
+        self.assertIn('REVIEW-2026-11-23.md', text)
+        self.assertNotIn('## Partia 3', text)
+
+
 if __name__ == '__main__':
     unittest.main()

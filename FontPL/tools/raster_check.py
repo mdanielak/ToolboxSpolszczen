@@ -21,10 +21,10 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fontpl import raster  # noqa: E402
-from fontpl.corpus import family_style, reference_fonts  # noqa: E402
-from fontpl.measure import RANGES, measure  # noqa: E402
-from fontpl.polish import ALL  # noqa: E402
+from fontpl import raster
+from fontpl.corpus import family_style, reference_fonts
+from fontpl.measure import RANGES, measure
+from fontpl.polish import ALL
 
 
 def spearman(xs: list[float], ys: list[float]) -> float:

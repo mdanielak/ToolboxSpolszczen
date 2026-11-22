@@ -11,8 +11,8 @@ import hashlib
 import json
 import os
 import sys
-from pathlib import Path
 from collections.abc import Iterable, Iterator
+from pathlib import Path
 
 from fontTools.ttLib import TTCollection, TTFont, TTLibError
 
@@ -123,6 +123,46 @@ def _scan_reference_paths(dirs, chars: str, upright_only: bool) -> list[str]:
     return out
 
 
+# --- podział korpusu: kalibracja vs sprawdzian ---------------------------------
+
+# Rodziny o wspólnym rysunku: klon to nie jest niezależny krój. FreeSans to
+# Nimbus Sans, FreeSerif to Nimbus Roman, warianty "Display"/"Narrow" to ten
+# sam rysunek. Dzielimy korpus według linii rysunku, inaczej sprawdzian
+# zawierałby kopie krojów, na których model był dopasowany.
+_LINEAGE = (
+    ("freesans", "nimbussans"), ("nimbussans", "nimbussans"),
+    ("freeserif", "nimbusroman"), ("nimbusroman", "nimbusroman"),
+    ("freemono", "nimbusmono"), ("nimbusmono", "nimbusmono"),
+    ("notosansmono", "notomono"), ("notomono", "notomono"),
+    ("notosans", "notosans"), ("notoserif", "notoserif"),
+    ("dejavusansmono", "dejavusansmono"), ("dejavusans", "dejavusans"),
+    ("dejavuserif", "dejavuserif"),
+)
+# Linie odłożone na sprawdzian (ok. 30% krojów, wszystkie trzy wiaderka stylu).
+# Kalibracja ich nie widzi - liczby na nich mówią, jak modele uogólniają się
+# na nieznane kroje, a nie jak dobrze zapamiętały korpus.
+HOLDOUT = frozenset({"liberationsans", "liberationserif", "p052", "urwgothic",
+                     "notoserif", "dejavusansmono", "z003"})
+
+
+def lineage(font: TTFont) -> str:
+    """Linia rysunku kroju (klony i warianty szerokości razem)."""
+    family = _norm(family_style(font)[0])
+    for prefix, line in _LINEAGE:
+        if family.startswith(prefix):
+            return line
+    return family
+
+
+def split_of(font: TTFont) -> str:
+    """``test`` dla linii odłożonych na sprawdzian, inaczej ``train``."""
+    return "test" if lineage(font) in HOLDOUT else "train"
+
+
+def select(fonts: list[TTFont], split: str = "all") -> list[TTFont]:
+    return fonts if split == "all" else [f for f in fonts if split_of(f) == split]
+
+
 # --- cache listy fontów wzorcowych -------------------------------------------
 
 CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
@@ -176,13 +216,62 @@ def _norm(text: str) -> str:
     return "".join(ch for ch in text.lower() if ch.isalnum())
 
 
+def _faces_of(path: Path) -> list[list[str]]:
+    out = []
+    for face in open_faces(path):
+        try:
+            out.append(list(family_style(face)))
+        except Exception:
+            out.append(["", ""])
+    return out
+
+
+def name_index(dirs) -> list[tuple[str, int, str, str]]:
+    """(plik, indeks kroju, rodzina, styl) dla wszystkich fontów w ``dirs``.
+
+    Czyta tylko tabelę ``name``. Wynik jest zapamiętany w ``FontPL/.cache``
+    i odświeżany per plik (mtime i rozmiar) - bez ładowania konturów.
+    """
+    key = hashlib.sha1(json.dumps(sorted(str(d) for d in dirs)).encode("utf-8")).hexdigest()[:16]
+    cache = CACHE_DIR / f"names-{key}.json"
+    try:
+        old = {e["path"]: e for e in json.loads(cache.read_text("utf-8"))}
+    except (OSError, ValueError):
+        old = {}
+    entries, changed = [], False
+    for path in font_files(dirs):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        entry = old.get(str(path))
+        if entry is None or entry["mtime"] != stat.st_mtime_ns or entry["size"] != stat.st_size:
+            entry = {"path": str(path), "mtime": stat.st_mtime_ns, "size": stat.st_size,
+                     "faces": _faces_of(path)}
+            changed = True
+        entries.append(entry)
+    if changed or len(entries) != len(old):
+        try:
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps(entries), "utf-8")
+        except OSError:
+            pass
+    return [(e["path"], i, fam, sty) for e in entries for i, (fam, sty) in enumerate(e["faces"])]
+
+
 def find_family(font: TTFont, chars: str, dirs=None) -> TTFont | None:
-    """Ten sam krój i styl z kompletem ``chars`` - dokładne dopasowanie nazw."""
+    """Ten sam krój i styl z kompletem ``chars`` - dokładne dopasowanie nazw.
+
+    Najpierw dopasowanie po nazwach (indeks z cache), dopiero trafienia są
+    otwierane i sprawdzane - bez ładowania wszystkich fontów systemu do pamięci.
+    """
     family, style = map(_norm, family_style(font))
     if not family:
         return None
-    for candidate in reference_fonts(dirs or system_font_dirs(), chars):
-        c_family, c_style = map(_norm, family_style(candidate))
-        if c_family == family and c_style == style:
-            return candidate
+    for path, index, c_family, c_style in name_index(dirs or system_font_dirs()):
+        if _norm(c_family) != family or _norm(c_style) != style:
+            continue
+        faces = open_faces(Path(path))
+        if index < len(faces) and usable(faces[index], chars):
+            return faces[index]
     return None

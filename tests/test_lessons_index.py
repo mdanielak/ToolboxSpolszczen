@@ -57,7 +57,7 @@ class LessonsIndexTests(unittest.TestCase):
                     self.assertEqual(row[6], '—')
 
     def test_skills_point_to_index(self):
-        for skill in ('game-recon', 'glossary', 'font-check', 'learn-project'):
+        for skill in ('game-recon', 'glossary', 'fontpl-v2', 'font-deprecated', 'learn-project'):
             with self.subTest(skill=skill):
                 self.assertIn('INDEX.md', (ROOT / f'.agents/skills/{skill}/SKILL.md').read_text(encoding='utf-8'))
 

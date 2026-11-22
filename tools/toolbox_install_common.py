@@ -1,4 +1,4 @@
-"""Wspolny rdzen instalatorow toolboxa (Codex, Antigravity). Python 3.11+, stdlib.
+"""Wspolny rdzen instalatorow toolboxa (Codex, Antigravity, Claude Code). Python 3.11+, stdlib.
 
 Kazdy instalator opisuje roznice w obiekcie Profile; tu jest cala logika:
 kontrola sciezek, wskaznik zrodla, manifest, ochrona lokalnych plikow,
@@ -34,6 +34,8 @@ class Profile:
     extra_files: Callable      # source -> {sciezka_w_projekcie: bajty}
     finish_hint: str
     manifest_extra: dict = field(default_factory=dict)
+    skills_target: Path = SKILLS   # gdzie w projekcie trafiaja skille (Claude: .claude/skills)
+    agents_doc: Path = AGENTS_MD   # plik z blokiem instrukcji (Claude: CLAUDE.md)
 
 
 def check_path(path):
@@ -123,7 +125,9 @@ def install(profile, project, *, source, update=False, change_source=False, writ
         raise ValueError('Projekt i toolbox musza byc oddzielnymi drzewami')
     for name in profile.project_dirs:
         check_path(project / name)
-    for special in (profile.manifest, profile.pointer, profile.protected, AGENTS_MD):
+    agents_doc = profile.agents_doc
+    engine_prefix = (profile.skills_target / 'game-recon/references/engines').as_posix() + '/'
+    for special in (profile.manifest, profile.pointer, profile.protected, agents_doc):
         check_path(project / special)
     old_manifest = None
     if (project / profile.manifest).exists():
@@ -135,9 +139,9 @@ def install(profile, project, *, source, update=False, change_source=False, writ
         if previous != str(source) and not (update and change_source):
             raise ValueError(f'Inne zrodlo: {previous}; nowe: {source}. '
                              'Uzyj --aktualizuj --zmien-zrodlo po sprawdzeniu sciezek.')
-    payload = tree_files(source / SKILLS, SKILLS)
+    payload = tree_files(source / SKILLS, profile.skills_target)
     payload.update(profile.extra_files(source))
-    agents = project / AGENTS_MD
+    agents = project / agents_doc
     if agents.exists() and not agents.is_file():
         raise ValueError(f'Konflikt plik/katalog: {agents}')
     agents_src = source / profile.agents_source
@@ -146,7 +150,7 @@ def install(profile, project, *, source, update=False, change_source=False, writ
     check_path(agents_src)
     instruction = agents_src.read_text(encoding='utf-8')
     existing_agents = agents.read_text(encoding='utf-8') if agents.exists() else ''
-    payload[AGENTS_MD] = agent_document(existing_agents, instruction).encode('utf-8')
+    payload[agents_doc] = agent_document(existing_agents, instruction).encode('utf-8')
     payload[profile.pointer] = (str(source) + '\n').encode('utf-8')
     changes, skipped, preserved = {}, [], []
     installed = (old_manifest or {}).get('engine_hashes', {})
@@ -155,7 +159,7 @@ def install(profile, project, *, source, update=False, change_source=False, writ
         destination = project / relative
         check_path(destination)
         key = relative.as_posix()
-        is_engine = key.startswith(ENGINE)
+        is_engine = key.startswith(engine_prefix)
         if is_engine:
             engine_hashes[key] = digest(data)
         if destination.exists():
@@ -177,7 +181,7 @@ def install(profile, project, *, source, update=False, change_source=False, writ
             if relative == profile.protected and old_manifest is None:
                 raise ValueError(f'Zastano wlasny {profile.protected.as_posix()}. Scal ustawienia '
                                  'recznie z toolboxem; instalator nie nadpisuje obcej konfiguracji.')
-            if relative not in (AGENTS_MD, profile.pointer) and not update:
+            if relative not in (agents_doc, profile.pointer) and not update:
                 preserved.append(str(relative))
                 if is_engine:
                     engine_hashes[key] = installed.get(key, digest(current))

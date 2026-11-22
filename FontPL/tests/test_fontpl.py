@@ -25,17 +25,22 @@ from fontTools.ttLib import TTCollection, TTFont, newTable
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fontpl import geometry as g  # noqa: E402
-from fontpl import measure  # noqa: E402
-from fontpl import raster  # noqa: E402
-from fontpl import render  # noqa: E402
-from fontpl import synth  # noqa: E402
-from fontpl.cli import main as cli_main  # noqa: E402
-from fontpl.fix import Options, fix_face, fix_file  # noqa: E402
-from fontpl.inspect import State, report, status  # noqa: E402
-from fontpl.polish import ALL  # noqa: E402
-from fontpl.profile import FontProfile  # noqa: E402
-from fontpl.writer import FontWriteError  # noqa: E402
+from fontpl import coverage as cov
+from fontpl import geometry as g
+from fontpl import (
+    measure,
+    raster,
+    render,
+    synth,
+    tmp_atlas,
+)
+from fontpl.cli import main as cli_main
+from fontpl.fix import Options, fix_face, fix_file
+from fontpl.inspect import State, report, status
+from fontpl.measure import MarkTarget
+from fontpl.polish import ALL
+from fontpl.profile import FontProfile
+from fontpl.writer import FontWriteError
 
 UPM = 1000
 STEM = 90
@@ -354,7 +359,7 @@ class StyleTests(unittest.TestCase):
         for char, base in (("ą", "a"), ("ć", "c"), ("ż", "z"), ("ł", "l"), ("Ó", "O")):
             ours = g.glyph_path(glyphs, cmap[ord(char)])
             plain = g.glyph_path(glyphs, cmap[ord(base)])
-            for verb, pts in ours.segments:
+            for _verb, pts in ours.segments:
                 for x, y in pts:
                     self.assertEqual((x % 50, y % 50), (0, 0), f"{char}: punkt poza siatką")
             self.assertTrue(g.is_empty(g.difference(plain, ours)), f"{char}: zmieniona litera bazowa")
@@ -588,15 +593,6 @@ class ModelSelectionTests(unittest.TestCase):
         self.assertIs(synth.stroke_model(oblique), synth.STROKE_SANS)
         self.assertIs(synth.stroke_model(italic_serif), synth.STROKE_ITALIC)
 
-    def test_hook_extends_the_ogonek_to_the_right(self):
-        profile = FontProfile(build_font(slant=0.2))
-        plain = synth.ogonek(profile, "a", synth.OGONEK_ITALIC)
-        hooked = synth.ogonek(profile, "a",
-                              dataclasses.replace(synth.OGONEK_ITALIC, hook_len=0.25,
-                                                  hook_rise=0.4, hook_thick=0.6, hook_tip=0.3))
-        self.assertGreater(g.bounds(hooked).x1, g.bounds(plain).x1)
-        self.assertGreater(g.bounds(hooked).width, g.bounds(plain).width)
-
 
 class RasterAndMeasureTests(unittest.TestCase):
     def test_accent_mode_keeps_donors_but_drops_the_ogonek_acute(self):
@@ -639,32 +635,108 @@ class RasterAndMeasureTests(unittest.TestCase):
         self.assertAlmostEqual(pixel, case.iou_mark, delta=0.25)
 
 
-class BandMeasureTests(unittest.TestCase):
-    """Miarę w paśmie optymalizuje kalibracja - musi być ciągła.
+class CoverageTests(unittest.TestCase):
+    """Miara na pokryciu siatki: pola bez geometrii boolowskiej."""
 
-    Bez niej wynik skacze o 0,1 przy zmianie parametru o 0,004: dwa
-    praktycznie identyczne modele dawały 0,344 i 0,453.
-    """
-    def test_band_measure_is_continuous_in_the_model_parameters(self):
-        profile = FontProfile(build_font())
-        model = synth.OGONEK
-        scores = []
-        for attach in (0.60, 0.604, 0.608):
-            changed = dataclasses.replace(model, attach_a=attach)
-            drawn = synth.ogonek(profile, "a", changed)
-            real = g.difference(profile.path("a"), profile.path("a"))
-            scores.append(measure.band_iou(drawn, g.difference(drawn, real)))
-        self.assertLess(max(scores) - min(scores), 0.05,
-                        f"miara w paśmie skacze: {scores}")
+    def cover(self, path, step=1.0):
+        grid = cov.Grid.around([path.bounds], step, 3 * step)
+        return cov.coverage(cov.path_edges(path), grid), grid
 
-    def test_band_measure_ignores_the_part_above_the_letter(self):
-        """Dodanie tuszu wysoko nad literą nie zmienia miary znaku."""
-        profile = FontProfile(build_font())
-        drawn = synth.ogonek(profile, "a", synth.OGONEK)
-        real = g.difference(drawn, g.rect(0, 0, 10, 10))
-        low = measure.band_iou(drawn, real)
-        high = measure.band_iou(g.union(drawn, g.rect(0, 900, 100, 950)), real)
-        self.assertAlmostEqual(low, high, delta=0.02)
+    def test_area_is_exact_for_off_grid_rectangle(self):
+        c, _ = self.cover(g.rect(10.3, 20.7, 110.3, 70.7))
+        self.assertAlmostEqual(c.sum(), 100 * 50, delta=0.5)
+
+    def test_area_of_disc_and_ring(self):
+        disc = _disc(200, 200, 150)
+        c, grid = self.cover(disc)
+        self.assertAlmostEqual(c.sum(), g.area(disc), delta=g.area(disc) * 0.002)
+        ring = g.difference(disc, _disc(200, 200, 80))
+        c, _ = self.cover(ring)
+        self.assertAlmostEqual(c.sum(), g.area(ring), delta=g.area(ring) * 0.003)
+
+    def test_overlapping_shapes_sum_like_union(self):
+        a, b = g.rect(0, 0, 100, 100), _disc(100, 100, 60)
+        grid = cov.Grid.around([a.bounds, b.bounds], 1.0, 3)
+        both = cov.coverage(np.vstack([cov.path_edges(a), cov.path_edges(b)]), grid)
+        self.assertAlmostEqual(both.sum(), g.area(g.union(a, b)), delta=30)
+
+    def test_subtracting_the_base_leaves_no_seam(self):
+        """Wspólne krawędzie litery i znaku znoszą się - zostaje dokładnie znak."""
+        base = g.rect(0, 0, 300, 500)
+        mark = g.rect(200, -150, 260, 10)       # wchodzi 10 jednostek w literę
+        letter = g.union(base, mark)
+        grid = cov.Grid.around([letter.bounds], 1.0, 3)
+        only = cov.minus(cov.coverage(cov.path_edges(letter), grid),
+                         cov.coverage(cov.path_edges(base), grid))
+        self.assertAlmostEqual(only.sum(), 60 * 150, delta=1.0)
+
+    def test_iou_of_identical_and_shifted_shapes(self):
+        a = g.rect(0, 0, 100, 100)
+        grid = cov.Grid.around([(0, 0, 200, 100)], 1.0, 2)
+        ca = cov.coverage(cov.path_edges(a), grid)
+        cb = cov.coverage(cov.path_edges(g.translated(a, 50, 0)), grid)
+        self.assertAlmostEqual(cov.iou(ca, ca), 1.0)
+        self.assertAlmostEqual(cov.iou(ca, cb), 50 / 150, delta=0.01)
+
+    def test_vector_iou_never_exceeds_one(self):
+        a = g.rect(0, 0, 100, 100)
+        self.assertLessEqual(g.iou(a, g.translated(a, 0.3, 0)), 1.0)
+        self.assertAlmostEqual(g.iou(a, a), 1.0)
+
+
+class MeasureTests(unittest.TestCase):
+    def test_same_letter_scores_one_everywhere(self):
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((300, -200, 400, -60)))})
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        real = cov.glyph_edges(glyphs, cmap[ord("ą")])
+        base = cov.glyph_edges(glyphs, cmap[ord("a")])
+        s = measure.compare(real, base, real, UPM)
+        self.assertAlmostEqual(s.letter, 1.0)
+        self.assertAlmostEqual(s.mark, 1.0)
+        self.assertAlmostEqual(s.band, 1.0)
+        self.assertAlmostEqual(s.dx, 0.0)
+
+    def test_band_ignores_ink_far_from_the_mark(self):
+        """Tusz wysoko nad literą zmienia IoU litery, ale nie IoU w pasie znaku."""
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((300, -200, 400, -60)))})
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        real = cov.glyph_edges(glyphs, cmap[ord("ą")])
+        base = cov.glyph_edges(glyphs, cmap[ord("a")])
+        noisy = np.vstack([real, cov.path_edges(g.rect(0, 900, 100, 950))])
+        s = measure.compare(real, base, noisy, UPM)
+        self.assertLess(s.letter, 1.0)
+        self.assertAlmostEqual(s.band, 1.0)
+        self.assertLess(s.mark, 1.0)  # dodatkowy tusz nie jest literą bazową - to część znaku
+
+    def test_mark_target_is_continuous_in_the_model_parameters(self):
+        """Kalibracja optymalizuje ``MarkTarget`` - mała zmiana parametru, mała zmiana wyniku.
+
+        Stara miara (``difference`` w skia-pathops) skakała o 0,1 przy zmianie
+        parametru o 0,004.
+        """
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((300, -200, 400, -60)))})
+        profile = FontProfile(font)
+        glyphs = font.getGlyphSet()
+        target = MarkTarget(cov.glyph_edges(glyphs, profile.glyph_name("ą")),
+                            cov.glyph_edges(glyphs, profile.glyph_name("a")), UPM)
+        scores = [target.score(synth.ogonek(profile, "a",
+                                            dataclasses.replace(synth.OGONEK, attach_a=k)))
+                  for k in np.linspace(0.60, 0.62, 6)]
+        steps = np.abs(np.diff(scores))
+        self.assertLess(steps.max(), 0.01, f"miara skacze: {scores}")
+        self.assertGreater(max(scores), 0.0)
+
+    def test_mark_target_ignores_the_part_hidden_in_the_letter(self):
+        """Część znaku schowana w literze ani nie pomaga, ani nie szkodzi."""
+        font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects((300, -200, 400, 0)))})
+        profile = FontProfile(font)
+        glyphs = font.getGlyphSet()
+        target = MarkTarget(cov.glyph_edges(glyphs, profile.glyph_name("ą")),
+                            cov.glyph_edges(glyphs, profile.glyph_name("a")), UPM)
+        exact = target.score(g.rect(300, -200, 400, 0))
+        hidden = target.score(g.rect(300, -200, 400, 40))   # 40 jednostek w literze
+        self.assertAlmostEqual(exact, 1.0, delta=0.01)
+        self.assertAlmostEqual(hidden, exact, delta=0.01)
 
 
 class SeamTests(unittest.TestCase):
@@ -700,6 +772,234 @@ class SeamTests(unittest.TestCase):
         after = g.glyph_path(font.getGlyphSet(), cmap[ord("a")])
         self.assertEqual(len(list(before.contours)), len(list(after.contours)))
         self.assertAlmostEqual(g.area(before), g.area(after), delta=1.0)
+
+
+class TmpAtlasTests(unittest.TestCase):
+    """Statyczny atlas TMP: kafelki, pakowanie, rozrost, kerning - bez Unity."""
+
+    def asset(self, w=256, h=256, pad=5, free=None):
+        return {"m_Name": "Test SDF", "m_AtlasWidth": w, "m_AtlasHeight": h, "m_AtlasPadding": pad,
+                "m_AtlasRenderMode": 4165, "m_FaceInfo": {"m_PointSize": 40.0, "m_AscentLine": 36.0,
+                                                          "m_DescentLine": -10.0},
+                "m_GlyphTable": [{"m_Index": 1, "m_Metrics": {"m_Width": 20.0, "m_Height": 12.0,
+                                                               "m_HorizontalBearingX": 1.0,
+                                                               "m_HorizontalBearingY": 12.0,
+                                                               "m_HorizontalAdvance": 22.0},
+                                  "m_GlyphRect": {"m_X": 5, "m_Y": 5, "m_Width": 20, "m_Height": 12},
+                                  "m_Scale": 1.0, "m_AtlasIndex": 0, "m_ClassDefinitionType": 0}],
+                "m_CharacterTable": [{"m_ElementType": 1, "m_Unicode": ord("a"), "m_GlyphIndex": 1,
+                                      "m_Scale": 1.0}],
+                "m_UsedGlyphRects": [{"m_X": 0, "m_Y": 0, "m_Width": 30, "m_Height": 22}],
+                "m_FreeGlyphRects": free if free is not None else
+                [{"m_X": 30, "m_Y": 0, "m_Width": w - 30, "m_Height": h},
+                 {"m_X": 0, "m_Y": 22, "m_Width": w, "m_Height": h - 22}],
+                "m_FontFeatureTable": {"m_GlyphPairAdjustmentRecords": [{
+                    "m_FirstAdjustmentRecord": {"m_GlyphIndex": 1, "m_GlyphValueRecord": {"m_XAdvance": -2.0}},
+                    "m_SecondAdjustmentRecord": {"m_GlyphIndex": 1, "m_GlyphValueRecord": {"m_XAdvance": 0.0}},
+                    "m_FeatureLookupFlags": 0}]}}
+
+    @staticmethod
+    def polish_font():
+        font = build_font()
+        fix_face(font, Options(chars="ąę", twin_dirs=None))
+        return roundtrip(font)
+
+    def atlas(self, t):
+        img = np.zeros((t["m_AtlasHeight"], t["m_AtlasWidth"]), dtype=np.uint8)
+        img[-22:, :30] = 200   # glif "a" w lewym dolnym rogu (Y od dołu)
+        return img
+
+    def test_tiles_follow_tmp_conventions(self):
+        font = build_font()
+        tile = tmp_atlas.render_tiles(font, "a", 40.0, 5)[0]
+        self.assertEqual(tile.image.shape, (tile.rect_h + 10, tile.rect_w + 10))
+        self.assertGreater(tile.image[5 + tile.rect_h // 2].max(), 128)   # środek laski: wnętrze (> 0,5)
+        self.assertLess(tile.image[0, 0], 30)                            # róg marginesu: tło
+        m = tile.metrics
+        self.assertAlmostEqual(m["m_HorizontalAdvance"] * 64 % 1, 0)      # 26.6 jak FreeType
+        hinted = tmp_atlas.render_tiles(font, "a", 40.0, 5, render_mode=4169)[0]
+        self.assertEqual(hinted.metrics["m_Width"], float(hinted.rect_w))
+
+    def test_patch_fills_free_space_without_touching_existing_glyphs(self):
+        t = self.asset()
+        before = self.atlas(t)
+        tiles = tmp_atlas.render_tiles(self.polish_font(), "ąę", 40.0, 5)
+        after, report = tmp_atlas.patch(t, before, tiles)
+        self.assertEqual(sorted(report.added), ["ą", "ę"])
+        self.assertIsNone(report.grown_to)
+        np.testing.assert_array_equal(after[-22:, :30], before[-22:, :30])
+        boxes = t["m_UsedGlyphRects"]
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                self.assertFalse(tmp_atlas._intersects(a, b), (a, b))
+        self.assertEqual([c["m_Unicode"] for c in t["m_CharacterTable"]],
+                         sorted(c["m_Unicode"] for c in t["m_CharacterTable"]))
+        # ą dziedziczy kerning po a (jako pierwszy i drugi glif pary)
+        self.assertEqual(report.kerning_pairs, 3)
+
+    def test_full_atlas_grows_and_keeps_coordinates(self):
+        t = self.asset(w=64, h=64, free=[])
+        before = self.atlas(t)
+        tiles = tmp_atlas.render_tiles(self.polish_font(), "ą", 40.0, 5)
+        after, report = tmp_atlas.patch(t, before, tiles)
+        self.assertEqual(report.grown_to, (64, 128))
+        self.assertEqual(t["m_AtlasHeight"], 128)
+        np.testing.assert_array_equal(after[-64:], np.maximum(before, after[-64:]) * (before > 0)
+                                      + after[-64:] * (before == 0))
+        rect = t["m_GlyphTable"][-1]["m_GlyphRect"]
+        self.assertGreaterEqual(rect["m_Y"], 64)   # nowy glif w dobudowanej górnej części
+
+    def test_letters_composed_in_atlas_keep_the_base_pixel_exact(self):
+        """Bez fontu źródłowego: baza z atlasu bez zmian, dorysowany tylko znak."""
+        font = build_font()
+        t = self.asset(w=512, h=512, free=[{"m_X": 0, "m_Y": 0, "m_Width": 512, "m_Height": 512}])
+        t["m_GlyphTable"], t["m_CharacterTable"], t["m_UsedGlyphRects"] = [], [], []
+        t["m_FontFeatureTable"] = {"m_GlyphPairAdjustmentRecords": []}
+        have = "".join(c for c in "acelnoszHi" if font.getBestCmap().get(ord(c)))
+        atlas, _ = tmp_atlas.patch(t, np.zeros((512, 512), dtype=np.uint8),
+                                   tmp_atlas.render_tiles(font, have, 40.0, 5))
+        tiles, sources = tmp_atlas.tiles_from_atlas(t, atlas, "ąćż")
+        self.assertEqual(sorted(tl.char for tl in tiles), ["ą", "ć", "ż"])
+        self.assertTrue(all(sources.values()))
+        glyphs = {g["m_Index"]: g for g in t["m_GlyphTable"]}
+        for tile in tiles:
+            base = glyphs[tmp_atlas.characters(t)[ord({"ą": "a", "ć": "c", "ż": "z"}[tile.char])]]
+            base_tile = tmp_atlas.glyph_tile(t, atlas, base)
+            # nowy kafelek zawiera kafelek bazy (maksimum pól) - nigdzie nie jest od niego "słabszy"
+            found = False
+            for oy in range(tile.image.shape[0] - base_tile.shape[0] + 1):
+                for ox in range(tile.image.shape[1] - base_tile.shape[1] + 1):
+                    region = tile.image[oy:oy + base_tile.shape[0], ox:ox + base_tile.shape[1]]
+                    if (region >= base_tile).all() and (region == base_tile).mean() > 0.6:
+                        found = True
+            self.assertTrue(found, tile.char)
+            self.assertGreater(tile.image.sum(), base_tile.sum())   # doszedł znak
+
+    def test_existing_letters_are_skipped_and_preview_renders(self):
+        t = self.asset()
+        tiles = tmp_atlas.render_tiles(self.polish_font(), "aą", 40.0, 5)
+        after, report = tmp_atlas.patch(t, self.atlas(t), tiles)
+        self.assertEqual(report.added, ["ą"])
+        self.assertEqual(report.skipped, [("a", "asset już ma ten znak")])
+        image = tmp_atlas.render_text(t, after, "ąa")
+        self.assertGreater(int(image.max()), 200)
+
+
+def _unityfs(blocks: list[bytes], version: int = 6) -> bytes:
+    """Syntetyczny bundle UnityFS bez kompresji (do testu CRC)."""
+    import struct
+    info = b"\0" * 16 + struct.pack(">i", len(blocks))
+    info += b"".join(struct.pack(">IIH", len(b), len(b), 0) for b in blocks) + struct.pack(">i", 0)
+    head = b"UnityFS\0" + struct.pack(">I", version) + b"5.x.x\0" + b"2021.3.1f1\0"
+    body = b"".join(blocks)
+    head += struct.pack(">qIII", 0, len(info), len(info), 0)
+    if version >= 7:
+        head += b"\0" * ((16 - len(head) % 16) % 16)
+    return head + info + body
+
+
+class AddressablesTests(unittest.TestCase):
+    def test_bundle_crc_is_crc32_of_uncompressed_blocks(self):
+        import zlib
+
+        from fontpl import addressables as ad
+        blocks = [b"pierwszy blok", b"drugi" * 100]
+        for version in (6, 7):
+            self.assertEqual(ad.bundle_crc(_unityfs(blocks, version)), zlib.crc32(b"".join(blocks)))
+
+    def test_catalog_bin_gets_new_crc_and_size(self):
+        import struct
+
+        from fontpl import addressables as ad
+        old, new = _unityfs([b"stary"]), _unityfs([b"nowy, dluzszy blok"])
+        name = "abc123.bundle"
+        entry = (b"prefix\\" + name.encode() + b" \0\0\0" + b"0" * 32 + b"\1\0\0\0\2\0\0\0"
+                 + struct.pack("<I", ad.bundle_crc(old)) + struct.pack("<I", len(old)) + b"tail")
+        out, change = ad.update_catalog("catalog.bin", entry, name, old, new)
+        self.assertEqual(len(out), len(entry))
+        self.assertEqual(change.new_crc, ad.bundle_crc(new))
+        self.assertIn(struct.pack("<II", ad.bundle_crc(new), len(new)), out)
+
+    def test_catalog_bin_disables_crc_when_method_does_not_match(self):
+        import struct
+
+        from fontpl import addressables as ad
+        old, new = _unityfs([b"stary"]), _unityfs([b"nowy"])
+        entry = b"x.bundle" + b"\0" * 8 + struct.pack("<II", 12345, len(old))
+        _out, change = ad.update_catalog("catalog.bin", entry, "x.bundle", old, new)
+        self.assertEqual(change.new_crc, 0)
+        self.assertIn("UWAGA", change.note)
+
+    @staticmethod
+    def _json_catalog(old: bytes, crc: int):
+        import base64
+        obj = ('{"m_Hash":"aa","m_Crc":' + str(crc) + ',"m_Timeout":0,"m_BundleName":"b1","m_AssetLoadMode":0,'
+               '"m_BundleSize":' + str(len(old)) + ',"m_UseCrcForCachedBundles":false}')
+        extra = b"\x07\x05bin" + obj.encode("utf-16-le") + b"\x01"   # nieparzysta długość jak w grze
+        return extra, json.dumps({"m_ExtraDataString": base64.b64encode(extra).decode(), "inne": [1]}).encode()
+
+    def _patched(self, old: bytes, new: bytes):
+        import base64
+
+        from fontpl import addressables as ad
+        extra, catalog = self._json_catalog(old, ad.bundle_crc(old))
+        out, change = ad.update_catalog("catalog.json", catalog, "b1.bundle", old, new)
+        data = json.loads(out)
+        new_extra = base64.b64decode(data["m_ExtraDataString"])
+        self.assertEqual(len(new_extra), len(extra))               # przesunięcia w katalogu bez zmian
+        self.assertEqual(data["inne"], [1])
+        return json.loads(new_extra[5:-1].decode("utf-16-le")), change
+
+    def test_catalog_json_keeps_lengths_and_valid_json(self):
+        from fontpl import addressables as ad
+
+        def bundle_with_crc_digits(digits: int, seed: str) -> bytes:
+            n = 0
+            while len(str(ad.bundle_crc(b := _unityfs([f"{seed}{n}".encode()])))) != digits:
+                n += 1
+            return b
+        old, new = bundle_with_crc_digits(10, "stary"), bundle_with_crc_digits(9, "nowy")
+        parsed, change = self._patched(old, new)
+        self.assertEqual((parsed["m_Crc"], parsed["m_BundleSize"]), (ad.bundle_crc(new), len(new)))
+        self.assertNotIn("UWAGA", change.note)
+
+    def test_catalog_json_disables_crc_only_when_it_does_not_fit(self):
+        from fontpl import addressables as ad
+        n = 0
+        while len(str(ad.bundle_crc(old := _unityfs([f"s{n}".encode()])))) != 9:
+            n += 1
+        while len(str(ad.bundle_crc(new := _unityfs([f"n{n}".encode()])))) != 10:
+            n += 1
+        parsed, change = self._patched(old, new)
+        self.assertEqual((parsed["m_Crc"], parsed["m_BundleSize"]), (0, len(new)))
+        self.assertIn("UWAGA", change.note)
+
+
+class UnityGameTests(unittest.TestCase):
+    def test_fonts_of_other_scripts_are_skipped_by_default(self):
+        from fontpl.unity_game import _wanted
+        for name in ("NotoSansJP-Bold SDF", "Noto Sans SC", "NotoSansThai-Regular SDF", "NotoSansKR SDF"):
+            self.assertFalse(_wanted(name, (), ()), name)
+            self.assertTrue(_wanted(name, ("NotoSansJP", "Noto Sans SC", "Thai", "KR"), ()), name)
+        for name in ("LTMuseum-Bold SDF", "SofiaSansSemiCondensed-Bold SDF", "DOMINICA", "LiberationSans SDF"):
+            self.assertTrue(_wanted(name, (), ()), name)
+        self.assertFalse(_wanted("LiberationSans SDF", (), ("Liberation",)))
+
+
+class StrokeLengthTests(unittest.TestCase):
+    def test_lslash_protrusion_does_not_grow_with_stem(self):
+        """W 98 krojach długość kreski ł nie zależy od grubości laski - w krojach grubych
+        model proporcjonalny dawał kreskę o 59% za długą (za szerokie ł)."""
+        reach = []
+        for stem in (60, 180):   # laska cienka i bardzo gruba
+            font = build_font(override={"l": _rects((200, 0, 200 + stem, 760))})
+            profile = FontProfile(font)
+            left, right, _ = synth.stem_span(profile, "l")
+            box = g.bounds(synth.stroke(profile, "l"))
+            reach.append(((left - box.x0) / UPM, (box.x1 - right) / UPM))
+        self.assertAlmostEqual(reach[0][0], reach[1][0], delta=0.002)
+        self.assertAlmostEqual(reach[0][1], reach[1][1], delta=0.002)
+        self.assertAlmostEqual(reach[0][0], synth.STROKE_SANS.left, delta=0.002)
 
 
 if __name__ == "__main__":

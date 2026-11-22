@@ -49,11 +49,30 @@ def sha(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+README_FOOTER = '-----\nAutor: Brodacz. Spolszczenie powstało przy użyciu AI.'
+
+
+def check_readme(text):
+    """Zasady z references/czytaj-mnie.md, które da się sprawdzić automatycznie."""
+    if not text.replace('\r\n', '\n').rstrip().endswith(README_FOOTER):
+        raise ValueError('CZYTAJ_MNIE musi kończyć się stopką: ' + README_FOOTER.replace('\n', ' / '))
+    if 'Znane ograniczenia/decyzje' not in text:
+        raise ValueError('CZYTAJ_MNIE: brak sekcji „Znane ograniczenia/decyzje”')
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith('#') or '**' in line or '`' in line:
+            raise ValueError(f'CZYTAJ_MNIE, wiersz {number}: Markdown w zwykłym tekście dla gracza: {line.strip()}')
+
+
 def ps(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def build(config, payload, readme, output, originals=None, log=print):
+RESERVED_ROOT = {'gamefiles', 'czytaj_mnie.txt', 'instaluj.sh', 'instaluj.ps1', 'instaluj.bat',
+                 'odinstaluj.sh', 'odinstaluj.ps1', 'odinstaluj.bat'}
+
+
+def build(config, payload, readme, output, originals=None, log=print, extra_root_files=None):
+    """``extra_root_files``: {nazwa: bajty} dołożone obok instalatora (np. manifest.json)."""
     log(f'Odczyt konfiguracji: {config}')
     cfg = json.loads(config.read_text(encoding='utf-8'))
     if not isinstance(cfg, dict):
@@ -88,6 +107,10 @@ def build(config, payload, readme, output, originals=None, log=print):
     names = cfg['files']
     if any(a.casefold().startswith(b.casefold() + '/') for a in names for b in names if a != b):
         raise ValueError('Kolizja pliku i katalogu w files')
+    extra_root_files = dict(extra_root_files or {})
+    for name in extra_root_files:
+        if '/' in relative(name) or name.casefold() in RESERVED_ROOT:
+            raise ValueError(f'Dodatkowy plik paczki koliduje z instalatorem: {name}')
     output = output.absolute()
     archive = output.with_name(output.name + '.zip')
     if output.exists() or output.is_symlink() or archive.exists() or archive.is_symlink():
@@ -96,6 +119,7 @@ def build(config, payload, readme, output, originals=None, log=print):
     instructions = readme.read_text(encoding='utf-8-sig')
     if not instructions.strip() or '{{' in instructions or '@@' in instructions:
         raise ValueError('Uzupełnij CZYTAJ_MNIE przed budową')
+    check_readme(instructions)
     # Wyłącznie jawne files; pozostałe wyniki integracji nie trafiają do ZIP.
     sources = [(name, safe_source(payload, name)) for name in names]
     expected = []
@@ -114,7 +138,7 @@ def build(config, payload, readme, output, originals=None, log=print):
             log(f'[{index}/{len(sources)}] Pakuję: {name}...')
             dest = root / 'GameFiles' / name
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest)
+            shutil.copy(src, dest)  # z prawami (np. wykonywalny run_bepinex.sh)
             log(f'[{index}/{len(sources)}] Spakowano: {name}')
         log('Przygotowuję instalatory Windows i Linux (bez Pythona u gracza).')
         lists = {'files': names, 'markers': cfg['markers'], 'check_files': checks, 'check_hashes': expected}
@@ -135,6 +159,8 @@ def build(config, payload, readme, output, originals=None, log=print):
                    + 'if not defined TOOLBOX_NO_PAUSE pause\r\nexit /b %result%\r\n')
             (root / (name + '.bat')).write_bytes(bat.encode('ascii'))
         (root / 'CZYTAJ_MNIE.txt').write_text(instructions, encoding='utf-8')
+        for name, data in extra_root_files.items():
+            (root / name).write_bytes(data)
         for name in ('instaluj.sh', 'odinstaluj.sh'):
             (root / name).chmod(0o755)
         zip_path = Path(temp) / archive.name

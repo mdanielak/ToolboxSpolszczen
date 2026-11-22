@@ -1,5 +1,7 @@
 # Audyt — stan danych i prac (MiniMax, 2026-11-20)
 
+> Ocena tego audytu i nowa miara: [`AUDYT-CLAUDE-2026-11-21.md`](AUDYT-CLAUDE-2026-11-21.md).
+
 Audyt wykonany na repozytorium `ToolboxSpolszczen` (gałąź `master`, HEAD `79a7176` w chwili
 rozpoczęcia) oraz na powiązanym projekcie gry
 `…/steamapps/common/Milki Delivery/MilkiDelivery_PolishTranslation` (HEAD `0686112`).
@@ -71,6 +73,9 @@ Kod przywrócony do reguły „szerokość litery bazowej”; usunięto też `pr
 miał tylko tego jednego użytkownika.
 
 ### 2.3 Modele rysowane przeliczone dla 98 krojów
+
+> **Nieaktualne.** Liczby z tej sekcji policzono skażoną miarą (skokowe `difference`,
+> artefakt cache korpusu) - zob. sekcję 5.6 i [`AUDYT-CLAUDE-2026-11-21.md`](AUDYT-CLAUDE-2026-11-21.md).
 
 `tools/calibrate.py` (scipy, Nelder-Mead, 400 iteracji × 2 rundy):
 
@@ -214,7 +219,7 @@ błędy). Rozwiązanie jest uniwersalne dla gier Unity bez typetree i powinno ż
 Wszystkie cztery propozycje pomiarowe i przyspieszenie kalibracji zostały wdrożone.
 Poniżej wyniki — liczby są zmierzone, nie oszacowane.
 Szczegółowy dziennik wdrożenia (plik po pliku, komendy, decyzje, ślepe zaułki):
-[`AUDUT-MINIMAX-11-21-2026.md`](AUDUT-MINIMAX-11-21-2026.md).
+[`AUDYT-MINIMAX-2026-11-21.md`](AUDYT-MINIMAX-2026-11-21.md).
 
 ### 5.1 Wspólna logika pomiaru (`fontpl/measure.py`)
 

@@ -39,15 +39,6 @@ class OgonekModel:
     depth: float = 0.185    # głębokość dna
     tip_x: float = 0.110    # czubek: w prawo od nasady
     tip_rise: float = 0.42  # czubek: na jakiej części głębokości
-    # hak (kursywa): ogonek wyrasta z zawinięcia i ogonkiem wychodzi w prawo.
-    # Hak jest zaimplementowany, ale kalibracja go nie włącza - zmierzone
-    # nie poprawia wyniku (audyt 5.5: kształt modelu wystarcza, brakuje
-    # sygnału, który odróżnia kroje z hakiem od pozostałych).
-    hook_len: float = 0.0   # długość haka w prawo od nasady (em); 0 = bez haka
-    hook_rise: float = 0.50  # na jakiej głębokości (× depth) leży czubek haka
-    hook_bow: float = 0.10   # wybrzuszenie haka (em)
-    hook_thick: float = 0.60  # grubość haka u kolana (× laska)
-    hook_tip: float = 0.30   # grubość czubka haka (× laska)
     # grubość
     root: float = 0.80      # nasada (× laska)
     tip: float = 0.50       # czubek (× nasada)
@@ -59,10 +50,6 @@ class OgonekModel:
     def attach_k(self, base: str) -> float:
         return {"a": self.attach_a, "e": self.attach_e,
                 "A": self.attach_A, "E": self.attach_E}.get(base, self.attach_a)
-
-    @property
-    def has_hook(self) -> bool:
-        return self.hook_len > 0
 
 
 # kroje bezszeryfowe (proste i pochylone): 48 krojów, IoU w paśmie 0,634
@@ -87,16 +74,22 @@ def is_italic(profile: FontProfile) -> bool:
     return abs(profile.slant) > ITALIC_SLANT
 
 
-def ogonek_model(profile: FontProfile) -> OgonekModel:
-    """Model ogonka: szeryfowość decyduje, pochylenie tylko przechyla.
+def style_bucket(profile: FontProfile) -> str:
+    """Wiaderko modelu: ``sans`` / ``serif`` / ``italic``.
 
-    Pochylony bezszeryfowy (oblique) to wciąż bezszeryfowy. Osobny model
-    dostaje pochylony szeryfowy - tam ogonek bywa hakiem wyrastającym
-    z zawinięcia, a nie pochyloną prostą kreską.
+    Szeryfowość decyduje, pochylenie tylko przechyla: pochylony bezszeryfowy
+    (oblique) to wciąż ``sans``. Osobne wiaderko ma tylko pochylony szeryfowy
+    (kursywa typograficzna) - tam ogonek bywa hakiem wyrastającym z zawinięcia.
+    Ten sam podział stosują kalibracja i raport benchmarku.
     """
     if profile.serif:
-        return OGONEK_ITALIC if is_italic(profile) else OGONEK_SERIF
-    return OGONEK
+        return "italic" if is_italic(profile) else "serif"
+    return "sans"
+
+
+def ogonek_model(profile: FontProfile) -> OgonekModel:
+    """Model ogonka wg wiaderka stylu (``style_bucket``)."""
+    return {"sans": OGONEK, "serif": OGONEK_SERIF, "italic": OGONEK_ITALIC}[style_bucket(profile)]
 
 
 def foot(profile: FontProfile, base: str) -> tuple[float, float, float]:
@@ -132,22 +125,6 @@ def ogonek_axis(model: OgonekModel, scale: float, root: tuple[float, float]):
     return g.cubic_points(p0, p1, p2, p3, _STEPS)
 
 
-def hook_axis(model: OgonekModel, scale: float, root: tuple[float, float]):
-    """Oś haka: od kolana ogonka do czubka w prawo.
-
-    Hak to osobny, grubszy kawałek ogonka - w krojach typograficznych (C059,
-    Nimbus Roman, Z003) ogonek wychodzi z zawinięcia i ogonkiem wraca w prawo:
-    gruby i tępy, a nie stępiony. Hak rysujemy OBOK osi ogonka, więc włączenie
-    go nie przebudowuje całego kształtu.
-    """
-    rx, ry = root
-    knee = (rx - model.bottom_x * scale, ry - model.depth * scale)
-    tip = (rx + model.hook_len * scale, ry - model.depth * model.hook_rise * scale)
-    c1 = (knee[0] + model.hook_bow * scale, knee[1])
-    c2 = (tip[0] - model.hook_bow * scale, tip[1])
-    return g.cubic_points(knee, c1, c2, tip, _STEPS)
-
-
 def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) -> pathops.Path:
     """Ogonek pod literą ``base``, już na swoim miejscu (bez scalenia z literą)."""
     model = model or ogonek_model(profile)
@@ -163,12 +140,6 @@ def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) ->
         linear = t0 * (1 - t * (1 - model.tip))
         widths.append(linear + t0 * model.swell * math.sin(math.pi * t))
     shape = g.stroke_along(axis, widths)
-    if model.has_hook:
-        hook = hook_axis(model, scale, root)
-        h0 = min(max(stem * model.hook_thick, em * 0.02), em * 0.13)
-        h1 = min(max(stem * model.hook_tip, em * 0.01), em * 0.13)
-        hwidths = [h0 + (h1 - h0) * (i / (len(hook) - 1)) for i in range(len(hook))]
-        shape = g.union(shape, g.stroke_along(hook, hwidths))
     if profile.slant:
         shape = g.sheared(shape, profile.slant, root[1])
     return shape
@@ -182,32 +153,36 @@ class StrokeModel:
     center_upper: float = 0.49
     slope: float = 0.638        # nachylenie osi (dy/dx)
     slope_upper: float = 0.608
-    left: float = 0.846         # ile wystaje w lewo za laskę (× laska)
-    left_upper: float = 0.846
-    right: float = 0.925        # ile wystaje w prawo za laskę (× laska)
-    right_upper: float = 1.471
+    # Wysięg kreski za laskę w EM, nie w krotnościach laski: w 98 krojach długość
+    # kreski nie zależy od grubości laski (korelacja -0,09), a model proporcjonalny
+    # dawał w krojach grubych kreskę o 59% za długą (za szerokie ł/Ł).
+    left: float = 0.094         # ile wystaje w lewo za laskę (em)
+    left_upper: float = 0.093
+    right: float = 0.100        # ile wystaje w prawo za laskę (em)
+    right_upper: float = 0.176
     thick: float = 1.059        # grubość (× belka poprzeczna H)
     thick_upper: float = 1.185
 
 
+# Wysięgi (left/right) - mediany z części kalibracyjnej korpusu (69 krojów) per wiaderko, mierzone
+# w pasie kreski (bez stopki L i szeryfów);
+# pozostałe parametry z wcześniejszej kalibracji.
 STROKE = STROKE_SANS = StrokeModel(center=0.503, center_upper=0.470, slope=0.540, slope_upper=0.531,
-                                   left=0.960, left_upper=0.812, right=0.999, right_upper=1.614,
+                                   left=0.094, left_upper=0.093, right=0.100, right_upper=0.176,
                                    thick=0.907, thick_upper=0.977)
-# kroje szeryfowe proste: IoU w paśmie 0,316 (tools/calibrate.py --model stroke --style serif)
+# kroje szeryfowe proste
 STROKE_SERIF = StrokeModel(center=0.526, center_upper=0.489, slope=0.632, slope_upper=0.605,
-                           left=0.929, left_upper=0.968, right=1.024, right_upper=1.591,
+                           left=0.093, left_upper=0.106, right=0.097, right_upper=0.188,
                            thick=1.121, thick_upper=1.148)
-# kroje szeryfowe pochylone: IoU w paśmie 0,292 (--style italic)
+# kroje szeryfowe pochylone
 STROKE_ITALIC = StrokeModel(center=0.527, center_upper=0.490, slope=0.526, slope_upper=0.533,
-                            left=1.137, left_upper=1.146, right=1.296, right_upper=1.803,
+                            left=0.098, left_upper=0.125, right=0.123, right_upper=0.209,
                             thick=0.983, thick_upper=1.092)
 
 
 def stroke_model(profile: FontProfile) -> StrokeModel:
-    """Model przekreślenia: jak przy ogonku - szeryfowość, nie pochylenie."""
-    if profile.serif:
-        return STROKE_ITALIC if is_italic(profile) else STROKE_SERIF
-    return STROKE_SANS
+    """Model przekreślenia wg wiaderka stylu (``style_bucket``)."""
+    return {"sans": STROKE_SANS, "serif": STROKE_SERIF, "italic": STROKE_ITALIC}[style_bucket(profile)]
 
 
 def stem_span(profile: FontProfile, base: str,
@@ -227,14 +202,13 @@ def stroke(profile: FontProfile, base: str, model: StrokeModel | None = None) ->
     model = model or stroke_model(profile)
     upper = base.isupper()
     left_edge, right_edge, cy = stem_span(profile, base, model)
-    width = right_edge - left_edge
-    stem = width / math.sqrt(1 + profile.slant ** 2)
-    x0 = left_edge - stem * (model.left_upper if upper else model.left)
-    x1 = right_edge + stem * (model.right_upper if upper else model.right)
+    em = profile.upm
+    x0 = left_edge - em * (model.left_upper if upper else model.left)
+    x1 = right_edge + em * (model.right_upper if upper else model.right)
     slope = model.slope_upper if upper else model.slope
     half = profile.bar * (model.thick_upper if upper else model.thick) / 2
     cx = (left_edge + right_edge) / 2
-    y_at = lambda x: cy + (x - cx) * slope  # noqa: E731
+    y_at = lambda x: cy + (x - cx) * slope
     return g.polygon([(x0, y_at(x0) - half), (x0, y_at(x0) + half),
                       (x1, y_at(x1) + half), (x1, y_at(x1) - half)])
 

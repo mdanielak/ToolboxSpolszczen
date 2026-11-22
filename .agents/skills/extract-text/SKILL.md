@@ -12,6 +12,14 @@ partii w translate i do końcowego review. Nie zastępuj gotowego adaptera przyk
 
 Przeczytaj ANALIZA.md i odpowiednie know-how silnika. Wyciągnij tekst dla gracza do translation/ zachowując natywny CSV/JSON/XML/YAML/TXT/PO lub najprostszy format zapewniający poprawny import. Oryginały pozostaw bez zmian; wzorzec EN trzymaj osobno od plików PL. Zachowaj identyfikatory i kontekst pozwalający na import. Nie tłumacz nazw technicznych, ścieżek i metadanych. Narzędzia eksportu/importu trzymaj w tools/. Zapisz krótkie instrukcje powtórzenia w docs/EKSTRAKCJA.md. Nie zakładaj, że wszystkie strings są tekstem dla gracza.
 
+## Unity (Mono) bez typetree
+
+Gdy `read_typetree()` w UnityPy rzuca błędami (assety bez zapisanego typetree), nie zgaduj
+offsetów ręcznie: skopiuj `templates/unity_mono_no_typetree.py` do `tools/` projektu. Szablon
+czyta układ pól MonoBehaviour z metadanych `Assembly-CSharp.dll` statycznie i daje kandydatów
+w `raw_extracted.json` + literały `#US`. Listę `--skip-class` i offsety TMP/UI.Text dopasuj
+do gry (sprawdź na jednym znanym obiekcie). Kwalifikacja tekstów jak niżej.
+
 ## Tekst w DLL i kodzie gry
 
 Obejmij kontrolą biblioteki wskazane w ANALIZA.md, nie tylko główną tabelę językową:

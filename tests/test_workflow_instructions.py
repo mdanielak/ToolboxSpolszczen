@@ -42,7 +42,7 @@ class WorkflowInstructionsTests(unittest.TestCase):
                 self.assertIn('instalator kopiujący', flat(read(workflow)))
 
     def test_readme_templates_have_no_jargon(self):
-        for name in ('CZYTAJ_MNIE.txt', 'CZYTAJ_MNIE-bepinex.txt'):
+        for name in ('CZYTAJ_MNIE.txt',):
             text = read(f'.agents/skills/package/templates/{name}')
             with self.subTest(template=name):
                 for jargon in ('zastany', 'snapshot', 'operacji', 'ratunkow', 'przt'):

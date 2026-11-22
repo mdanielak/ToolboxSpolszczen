@@ -17,12 +17,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from debugdraw import draw  # noqa: E402
-
-from fontpl import geometry as g  # noqa: E402
-from fontpl.corpus import family_style, reference_fonts, system_font_dirs  # noqa: E402
-from fontpl.measure import RANGES, measure  # noqa: E402
-from fontpl.polish import ALL  # noqa: E402
+from debugdraw import draw
+from fontpl import geometry as g
+from fontpl.corpus import family_style, reference_fonts, system_font_dirs
+from fontpl.measure import RANGES, STYLE_LABELS, measure
+from fontpl.polish import ALL
 
 
 def main() -> None:
@@ -34,7 +33,7 @@ def main() -> None:
     ap.add_argument("--worst", type=int, metavar="N",
                     help="narysuj N najgorszych przypadków z benchmarku")
     ap.add_argument("--chars", default=ALL, help="ograniczenie znaków (z --worst)")
-    ap.add_argument("--style", choices=("bezszeryfowy", "szeryfowy", "pochyły"),
+    ap.add_argument("--style", choices=tuple(STYLE_LABELS.values()),
                     help="ograniczenie stylu (z --worst)")
     ap.add_argument("--limit", type=int, default=200, help="ile krojów sprawdzić")
     args = ap.parse_args()

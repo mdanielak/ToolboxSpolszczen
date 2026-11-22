@@ -47,7 +47,7 @@ class MigrationAndFontTests(unittest.TestCase):
 
     def test_font_work_without_licence_rechecking(self):
         workflow = self.read('.codex/workflow.md')
-        font = self.read('.agents/skills/font-check/SKILL.md')
+        font = self.read('.agents/skills/fontpl-v2/SKILL.md')
         migrate = self.read('.agents/skills/migrate-bepinex/SKILL.md')
         for doc in (workflow, font, migrate):
             self.assertTrue(any(x in doc.casefold() for x in ('nie pytaj', 'nie żądaj', 'nie kontroluj', 'nie prowadź')),
@@ -69,7 +69,7 @@ class MigrationAndFontTests(unittest.TestCase):
                 self.assertTrue((skills / 'spolszcz-migruj-bepinex/SKILL.md').is_file())
                 self.assertTrue((skills / 'migrate-bepinex/SKILL.md').is_file())
                 self.assertIn('nie kontroluj licencji',
-                              (skills / 'font-check/SKILL.md').read_text(encoding='utf-8').casefold())
+                              (skills / 'fontpl-v2/SKILL.md').read_text(encoding='utf-8').casefold())
 
 
 if __name__ == '__main__':

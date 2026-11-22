@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fontpl.geometry import polygons  # noqa: E402
+from fontpl.geometry import polygons
 
 GRID = (220, 220, 220)
 BASELINE = (170, 200, 255)
