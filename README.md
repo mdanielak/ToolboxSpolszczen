@@ -10,6 +10,8 @@ Wszystkie środowiska korzystają ze wspólnej bazy skilli i wiedzy o silnikach 
 
 ---
 
+> **Jak działa cały proces (diagramy):** [docs/PROCES.md](docs/PROCES.md)
+
 ## KROK 1: Zainstaluj toolbox do folderu gry
 
 Wybierz narzędzie, z którego korzystasz, podmień ścieżkę `"C:\Gry\Nazwa Gry"` na prawdziwy folder gry i wklej komendy do terminala.
