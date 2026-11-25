@@ -399,7 +399,8 @@ def read_unity_val(buf, pos, tdesc, cli: CLIMetadata):
         fields = cli.get_serialized_fields(td_idx)
         obj = {}
         for fn, fblob in fields:
-            assert fblob[0] == 0x06
+            if not fblob or fblob[0] != 0x06:
+                raise ValueError(f"Unexpected field signature blob: {fblob!r}")
             ft, _ = parse_type_sig(fblob, 1, cli)
             v, pos, aligned = read_unity_val(buf, pos, ft, cli)
             if v is not None and (isinstance(v, (str, list, dict))):
@@ -421,10 +422,7 @@ def collect_strings(val, prefix, out):
             collect_strings(v, f"{prefix}.{k}", out)
 
 
-DEFAULT_SKIP = {
-    # klasy techniczne z Milki Delivery - przykład; dla innej gry podaj własne --skip-class
-    "SoundDataObject", "AmbianceManager", "MusicData", "SaveManager",
-}
+DEFAULT_SKIP: set[str] = set()
 
 
 def _read_len_string(raw, t_off):
@@ -444,7 +442,7 @@ def main():
                     help="Managed/*.dll z klasami gry (można kilka; zwykle Assembly-CSharp.dll)")
     ap.add_argument("-o", "--out", required=True, type=Path)
     ap.add_argument("--skip-class", action="append", default=None,
-                    help="klasa do pominięcia (powtarzalne); domyślnie przykładowa lista z Milki")
+                    help="klasa do pominięcia (powtarzalne, np. SaveManager, SoundDataObject)")
     ap.add_argument("--tmp-offset", type=int, default=56,
                     help="offset m_text w TextMeshProUGUI za nazwą obiektu (Unity 6: 56)")
     ap.add_argument("--uitext-offset", type=int, default=112,

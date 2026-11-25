@@ -47,20 +47,24 @@ python run_fontpl.py tmp-podglad work/X.bundle -o tmp.png --asset "Font SDF"
 
 `unity-fonty` przegląda całą grę (pliki główne razem, każdy bundle osobno; wynik bundli
 w cache): fonty z osadzonym TTF, atlasy TMP, ich użycia i brakujące litery. `unity-napraw`
-naprawia to na kopiach: TTF w zasobach `Font`, atlasy statyczne, katalog Addressables
-(CRC liczone jak w Unity — CRC32 rozpakowanych bloków, potwierdzone na 40/40 bundlach
-Windblown — i sprawdzane na oryginale przed zapisem), a wynik zapisuje w ścieżkach względem
-katalogu gry z podglądami i `FONT-raport.md`. Pliki `.assets` bez typetree wymagają pakietu
-`TypeTreeGeneratorAPI`; bez niego ich atlasy są tylko wykrywane.
+naprawia to na kopiach: TTF w zasobach `Font`, atlasy statyczne w nowym (`m_GlyphTable`/`m_CharacterTable`)
+i starym (`m_glyphInfoList`, TMP < 1.4) formacie, a z `--napraw-dynamiczne` także dynamiczne
+atlasy TMP (`m_IsReadable=True`, osadzenie tekstur z `.resS` inline, `m_IsMultiAtlasTexturesEnabled=1`),
+katalog Addressables (CRC liczone jak w Unity — CRC32 rozpakowanych bloków, potwierdzone na 40/40
+bundlach Windblown — i sprawdzane na oryginale przed zapisem), a wynik zapisuje w ścieżkach
+względem katalogu gry z podglądami i `FONT-raport.md`. Pliki `.assets` bez typetree wymagają
+pakietu `TypeTreeGeneratorAPI`; bez niego ich atlasy są tylko wykrywane.
 
 `tmp-wstaw` renderuje litery w konwencji TMP (prostokąt i metryki jak FreeType w punkcie
 próbkowania, SDF z rozpiętością padding + 1 — zgodność z atlasami z edytora ok. 3/255 na piksel),
 pakuje je w wolne miejsce atlasu, a gdy go brak — podwaja wysokość i poprawia `_TextureHeight`
-materiałów; dopisuje tablice glifów i znaków i dziedziczy kerning po literze bazowej. Bez `--ttf`
-litera bazowa zostaje piksel w piksel z atlasu, a FontPL dorysowuje tylko znak (kreskę i kropkę
-z dawców w atlasie, ogonek i kreskę `ł` z modelu na kroju odtworzonym z atlasu). Katalog
-Addressables (CRC/rozmiar bundla) trzeba zaktualizować osobno. Stary format TMP
-(`m_glyphInfoList`) jest tylko rozpoznawany.
+materiałów; dopisuje tablice glifów i znaków (nowy format `m_GlyphTable`/`m_CharacterTable` oraz
+stary `m_glyphInfoList`, TMP < 1.4) i dziedziczy kerning po literze bazowej. Bez `--ttf` litera
+bazowa zostaje piksel w piksel z atlasu, a FontPL dorysowuje tylko znak (kreskę i kropkę
+kopiowaną bezpośrednio z kafelków dawców w atlasie, ogonek i kreskę `ł` z modelu na kroju
+odtworzonym z atlasu z adaptacyjną skalą rekonstrukcji). Katalog Addressables (CRC/rozmiar
+bundla) trzeba zaktualizować osobno. Stary format TMP (`m_glyphInfoList`, TMP < 1.4) jest
+obsługiwany obok nowego w `tmp-lista`, `tmp-wstaw`, `tmp-podglad` i `unity-napraw`.
 
 | `napraw` | |
 |---|---|
@@ -70,9 +74,21 @@ Addressables (CRC/rozmiar bundla) trzeba zaktualizować osobno. Stary format TMP
 | `--przebuduj` | złóż od nowa także litery, które font już ma |
 | `--blizniaki DIR` | gdzie szukać pełnej wersji tego samego kroju (domyślnie fonty systemowe) |
 | `--bez-blizniaka` | nie szukaj pełnej wersji |
-| `--podglad` | zapisz też PNG przed/po |
+| `--poszerz-l` | poszerza komórkę `ł`/`Ł`, gdy ukośna kreska wystaje poza obrys litery bazowej |
+| `--instancja OSIE` | tworzy statyczną instancję fontu zmiennego (`fvar`) przed naprawą (np. `wght=700` lub `default`) |
+| `--usun-bitmapy` | usuwa osadzone bitmapy (`EBDT`/`EBLC`/`CBDT`/`CBLC`/`sbix`) |
+| `--nadpisz-nieuzywane` | przy limicie 65 535 glifów nadpisuje nieużywane / PUA / CJK sloty zamiast dodawać nowe |
+| `--male-z-wielkich` | w fontach bez małych liter `a..z` mapuje brakujące `ą..ż` na `Ą..Ż` |
+| `--podglad` | zapisz też PNG przed/po (z sekcją 96 px par litera bazowa vs PL i podświetleniem dorobionych znaków) |
 
-`sprawdz` kończy się kodem 3, gdy czegoś brakuje — nadaje się do skryptów.
+| `unity-napraw` | |
+|---|---|
+| `--napraw-dynamiczne` | naprawia dynamiczne atlasy TMP (`m_IsReadable=True`, osadzenie tekstur z `.resS` inline, `m_IsMultiAtlasTexturesEnabled=1`) |
+| `--rysowane-akcenty`, `--bez-lustra-grawisu`, `--poszerz-l`, `--instancja OSIE`, `--usun-bitmapy`, `--nadpisz-nieuzywane`, `--male-z-wielkich` | przekazywane do naprawy osadzonych fontów TTF i składania w atlasach TMP |
+
+Rozszerzony podgląd (`podglad` oraz `napraw --podglad`) zawiera sekcję 96 px par litera bazowa
+vs PL oraz podświetlenie dorobionych znaków. `sprawdz` kończy się kodem 3, gdy czegoś brakuje
+— nadaje się do skryptów.
 
 ## Skąd się biorą znaki
 
@@ -92,7 +108,8 @@ Zasady ustawienia, zmierzone na 98 krojach z prawdziwymi polskimi literami:
 
 * litera ze znakiem ma **dokładnie szerokość litery bazowej** — ogonek może wystawać (tak robią
   wszystkie zmierzone kroje); `ł` też zostaje w komórce `l` (projektanci poszerzają ją tylko
-  w 39 krojach na 98, a kreska i tak wystaje w lewo — tak jak u nich),
+  w 39 krojach na 98, a kreska i tak wystaje w lewo — tak jak u nich; opcjonalne `--poszerz-l`
+  poszerza komórkę `ł`/`Ł`, gdy ukośna kreska wystaje poza obrys litery bazowej),
 * kreski nad minuskułami stoją na jednej wysokości, jak w `é`/`ó`; poziomo według tabeli dla
   każdej litery (nad `c` wyraźnie bardziej w prawo niż nad `o`, nad `N` prawie na środku),
 * przenosząc kreskę z litery dawcy (np. z `é` na `ć`) bierzemy pod uwagę, jak ten krój sam
@@ -161,11 +178,16 @@ python tools/show_cases.py out.png "Nimbus Roman Italic:ĄĘ"      # wybrane rę
 
 ## Granice
 
-* fonty zmienne (`fvar`, CFF2) — najpierw zrób instancję statyczną,
-* font z 65 535 glifami nie przyjmie nowych,
+* fonty zmienne (`fvar`, CFF2) bez `--instancja OSIE` są odrzucane; podanie `--instancja OSIE`
+  (np. `wght=700` lub `default`) tworzy przed naprawą instancję statyczną (także w `unity-napraw`),
+* font z 65 535 glifami wymaga `--nadpisz-nieuzywane` (nadpisuje nieużywane / PUA / CJK sloty),
 * nowe glify nie mają hintingu; tabele `hdmx`/`LTSH`/`DSIG` są usuwane (opcjonalne, nieaktualne po zmianie),
-* z zasobów silników FontPL zapisuje tylko statyczne atlasy TextMeshPro (`tmp-wstaw`); paki innych
-  silników i katalogi Addressables — poza zakresem (font i glify do atlasów + lekcje silnika).
+* z zasobów silników FontPL zapisuje atlasy TextMeshPro w nowym (`m_GlyphTable`/`m_CharacterTable`,
+  również multi-atlas i zewnętrzne tekstury z `m_FileID != 0`)
+  i starym (`m_glyphInfoList`, TMP < 1.4) formacie (`tmp-wstaw`, `unity-napraw`), dynamiczne
+  atlasy TMP z `--napraw-dynamiczne` (`unity-napraw`) oraz katalogi Addressables (`katalog-aa`,
+  również z przeliczeniem offsetów `m_EntryDataString` w `catalog.json`);
+  paki innych silników są poza zakresem.
 
 ## Dla deweloperów
 

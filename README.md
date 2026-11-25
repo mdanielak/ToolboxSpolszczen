@@ -216,8 +216,19 @@ Toolbox uczy się z każdej ukończonej gry (`$spolszcz-lekcje` lub automatyczni
 | Orchestrator | `gpt-6-sol` | medium |
 | Tłumacz (`translator`) | `gpt-6-sol` | medium |
 | Fonty (`fonts`) | `gpt-6-sol` | high |
-| Końcowy review (`reviewer`) | `gpt-6-sol` | low |
+| Końcowy review (`reviewer`) | `gpt-6.2-sol` | low |
 | Małe poprawki / Git (`helper`) | `gpt-6-luna` | medium |
+
+### Claude Code (`claude`)
+
+| Rola | Model | Effort |
+|---|---|---|
+| Orchestrator | `opus` | domyślny |
+| Tłumacz (`translator`) | `opus` | medium |
+| Fonty (`fonts`) | `opus` | medium |
+| Ekspert (`expert`, na żądanie) | `opus` | high |
+| Końcowy review (`reviewer`) | `sonnet` | medium |
+| Małe poprawki / Git (`helper`) | `haiku` | low |
 
 ---
 

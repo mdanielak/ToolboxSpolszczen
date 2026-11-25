@@ -5,9 +5,9 @@ nadpisywany: plik wczytujemy z jego miejsca (żeby tekstury strumieniowane
 z ``.resS`` dało się odczytać), a wynik zapisujemy pod inną ścieżką.
 Tekstura atlasu po zmianie trafia do pliku inline (bez ``.resS``).
 
-Obsługiwany jest format TMP 1.4+/3.x/Unity 6 (``m_GlyphTable``,
-``m_CharacterTable``, ``m_AtlasTextures``). Stary format (``m_glyphInfoList``,
-TMP < 1.4) jest rozpoznawany i zgłaszany jako nieobsługiwany.
+Obsługiwany jest zarówno nowy format TMP (1.4+/3.x/Unity 6: ``m_GlyphTable``,
+``m_CharacterTable``, ``m_AtlasTextures``), jak i stary format TMP (< 1.4:
+``m_glyphInfoList``, ``m_fontInfo``, ``atlas``/``material``).
 """
 
 from __future__ import annotations
@@ -43,13 +43,18 @@ class FontAsset:
     def mode(self) -> str:
         return "dynamiczny" if self.tree.get("m_AtlasPopulationMode") == 1 else "statyczny"
 
+    @property
+    def old_format(self) -> bool:
+        return ta.is_old_format(self.tree)
+
     def missing(self, chars: str = ALL) -> str:
         have = ta.characters(self.tree)
         return "".join(c for c in chars if ord(c) not in have)
 
 
 def _is_font_asset(tree: dict) -> bool:
-    return isinstance(tree, dict) and "m_GlyphTable" in tree and "m_CharacterTable" in tree
+    return isinstance(tree, dict) and (("m_GlyphTable" in tree and "m_CharacterTable" in tree)
+                                       or "m_glyphInfoList" in tree)
 
 
 def _borrowed_nodes(typetree_from: Path | None):
@@ -81,16 +86,14 @@ def font_assets(env, typetree_from: Path | None = None) -> list[FontAsset]:
             # typetree pożyczony z innego pliku tej samej gry (--typetree-z albo bundle z TMP);
             # read_typetree sprawdza zgodność długości danych, więc inna wersja TMP nie przejdzie
             donor = nodes if nodes is not None else getattr(env, "fontpl_tmp_nodes", None)
-            if donor is not None and _class_name(obj) in ("TMP_FontAsset", ""):
+            if donor is not None and _class_name(obj) in ("TMP_FontAsset", "TextMeshProFont", ""):
                 try:
                     tree, used = obj.read_typetree(donor), donor
                 except Exception:
                     tree = None
         if tree is None:
             continue
-        if "m_glyphInfoList" in tree and not _is_font_asset(tree):
-            out.append(FontAsset(tree.get("m_Name", "?") + " [stary format TMP]", obj.path_id, tree, obj, used))
-        elif _is_font_asset(tree):
+        if _is_font_asset(tree):
             out.append(FontAsset(tree.get("m_Name", "?"), obj.path_id, tree, obj, used))
     return out
 
@@ -102,25 +105,70 @@ def _class_name(obj) -> str:
         return ""
 
 
-def _local(obj, pptr: dict):
-    """Obiekt wskazywany przez PPtr - tylko z tego samego pliku."""
-    if pptr.get("m_FileID", 0) != 0:
-        raise ValueError(f"atlas w innym pliku (FileID {pptr['m_FileID']}) - otwórz plik, który go zawiera")
+def _resolve(obj, pptr: dict):
+    """Obiekt wskazywany przez PPtr (ten sam albo inny załadowany plik ze środowiska)."""
+    file_id = pptr.get("m_FileID", 0)
+    if file_id != 0:
+        externals = getattr(obj.assets_file, "externals", None) or []
+        env = getattr(obj.assets_file, "environment", None)
+        if 1 <= file_id <= len(externals) and env is not None:
+            ext = externals[file_id - 1]
+            ext_name = Path(str(getattr(ext, "path", "") or getattr(ext, "name", ""))).name.casefold()
+            stack = list((getattr(env, "files", None) or {}).values())
+            while stack:
+                node = stack.pop()
+                if Path(str(getattr(node, "name", ""))).name.casefold() == ext_name:
+                    target = (getattr(node, "objects", None) or {}).get(pptr["m_PathID"])
+                    if target is not None:
+                        return target
+                sub = getattr(node, "files", None)
+                if sub:
+                    stack.extend(sub.values())
+        raise ValueError(f"atlas w innym pliku (FileID {file_id}) - otwórz plik, który go zawiera")
     target = obj.assets_file.objects.get(pptr["m_PathID"])
     if target is None:
         raise ValueError(f"brak obiektu PathID {pptr['m_PathID']}")
     return target
 
 
+_local = _resolve
+
+
+def _atlas_tex_pptrs(asset: FontAsset) -> list[dict]:
+    if asset.old_format:
+        tex_pptr = asset.tree.get("atlas") or {}
+        if tex_pptr.get("m_PathID"):
+            return [tex_pptr]
+        mat_pptr = asset.tree.get("material") or {}
+        if mat_pptr.get("m_PathID"):
+            mat = _resolve(asset.obj, mat_pptr).read()
+            for key, env_tex in mat.m_SavedProperties.m_TexEnvs:
+                if key == "_MainTex" and env_tex.m_Texture.path_id:
+                    return [{"m_FileID": env_tex.m_Texture.file_id, "m_PathID": env_tex.m_Texture.path_id}]
+        raise ValueError(f"{asset.name}: brak tekstury atlasu w starym formacie TMP")
+    textures = [p for p in (asset.tree.get("m_AtlasTextures") or []) if p and p.get("m_PathID")]
+    if not textures:
+        raise ValueError(f"{asset.name}: brak tekstur w m_AtlasTextures")
+    return textures
+
+
+def atlas_images(asset: FontAsset) -> list[tuple[np.ndarray, object, object, dict]]:
+    """Lista ``(alfa_uint8, tex, tex_obj, pptr)`` dla wszystkich stron atlasu."""
+    out = []
+    for pptr in _atlas_tex_pptrs(asset):
+        tex_obj = _resolve(asset.obj, pptr)
+        tex = tex_obj.read()
+        img = tex.image
+        alpha = img.getchannel("A") if img.mode in ("RGBA", "LA") else img.convert("L")
+        out.append((np.asarray(alpha, dtype=np.uint8).copy(), tex, tex_obj, pptr))
+    return out
+
+
 def atlas_image(asset: FontAsset) -> tuple[np.ndarray, object]:
-    textures = asset.tree.get("m_AtlasTextures") or []
-    if len(textures) != 1:
-        raise ValueError(f"{asset.name}: atlasów {len(textures)} - obsługiwany jest jeden (bez multi-atlas)")
-    tex_obj = _local(asset.obj, textures[0])
-    tex = tex_obj.read()
-    img = tex.image
-    alpha = img.getchannel("A") if img.mode in ("RGBA", "LA") else img.convert("L")
-    return np.asarray(alpha, dtype=np.uint8).copy(), tex
+    pages = atlas_images(asset)
+    if len(pages) != 1:
+        raise ValueError(f"{asset.name}: atlasów {len(pages)} - użyj atlas_images() dla multi-atlasu")
+    return pages[0][0], pages[0][1]
 
 
 def _materials_for(env, texture_path_id: int) -> list:
@@ -154,35 +202,44 @@ class Result:
     asset: str
     report: ta.PatchReport
     materials: int
+    touched_objects: list = field(default_factory=list, repr=False)
 
 
 def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | None = None,
-                replace: bool = False) -> Result:
+                replace: bool = False, drawn_accents: bool = False,
+                mirror_grave: bool = True) -> Result:
     """Wstawia brakujące ``chars`` do jednego font assetu w załadowanym środowisku (bez zapisu pliku).
 
     ``font`` (TTFont) - litery renderowane z fontu; ``None`` - składane w atlasie
-    (baza piksel w piksel z atlasu, znak dorysowany przez FontPL).
+    (baza piksel w piksel z atlasu, znak dorysowany przez FontPL). Obsługuje też multi-atlas
+    (dopisuje na ostatniej stronie) i zewnętrzne tekstury (``m_FileID != 0``).
     """
-    if asset.name.endswith("[stary format TMP]"):
-        raise ValueError(f"{asset.name}: stary format TMP nie jest obsługiwany")
     todo = chars if replace else asset.missing(chars)
     if not todo:
         return Result(asset.name, ta.PatchReport(), 0)
     t = asset.tree
-    atlas, tex = atlas_image(asset)
-    face = t["m_FaceInfo"]
+    pages = atlas_images(asset)
+    target_idx = len(pages) - 1
+    target_atlas, target_tex, target_tex_obj, tex_pptr = pages[target_idx]
+    atlas_arg = [p[0] for p in pages] if len(pages) > 1 else target_atlas
+    _, _, pad, point_size, _, _ = ta._atlas_info(t)
+    render_mode = ta._render_mode(t)
     if font is not None:
-        tiles = ta.render_tiles(font, todo, float(face["m_PointSize"]), int(t["m_AtlasPadding"]),
-                                int(t.get("m_AtlasRenderMode", 4165)), spread=spread)
+        tiles = ta.render_tiles(font, todo, point_size, pad, render_mode, spread=spread)
         sources, why = {}, "font źródłowy nie ma tej litery"
     else:
-        tiles, sources = ta.tiles_from_atlas(t, atlas, todo, spread=spread)
+        tiles, sources = ta.tiles_from_atlas(t, atlas_arg, todo, spread=spread,
+                                             drawn_accents=drawn_accents, mirror_grave=mirror_grave)
         why = "atlas nie ma litery bazowej"
-    new_atlas, report = ta.patch(t, atlas, tiles, replace=replace)
+    new_atlas, report = ta.patch(t, target_atlas, tiles, replace=replace, atlas_index=target_idx)
     report.sources = sources
     report.skipped += [(c, why) for c in todo if c not in {tl.char for tl in tiles}]
-    _save_texture(tex, new_atlas)
-    materials = _materials_for(env, t["m_AtlasTextures"][0]["m_PathID"])
+    _save_texture(target_tex, new_atlas)
+    materials = _materials_for(env, tex_pptr["m_PathID"])
+    if asset.old_format and (mat_pptr := t.get("material") or {}).get("m_PathID") and not mat_pptr.get("m_FileID"):
+        seen_ids = {m.object_reader.path_id for m in materials if getattr(m, "object_reader", None) is not None}
+        if mat_pptr["m_PathID"] not in seen_ids:
+            materials.append(_resolve(asset.obj, mat_pptr).read())
     for mat in materials:
         mat.m_SavedProperties.m_Floats = [
             (k, float(new_atlas.shape[0]) if k == "_TextureHeight" else
@@ -193,7 +250,10 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
         asset.obj.save_typetree(t, asset.nodes)
     else:
         asset.obj.save_typetree(t)
-    return Result(asset.name, report, len(materials))
+    touched = [asset.obj, target_tex_obj] + [
+        m.object_reader for m in materials if getattr(m, "object_reader", None) is not None
+    ]
+    return Result(asset.name, report, len(materials), touched_objects=touched)
 
 
 def save_env_file(env, src: Path) -> bytes:
@@ -204,14 +264,16 @@ def save_env_file(env, src: Path) -> bytes:
 
 def patch_file(src: Path, dst: Path, ttf: Path | None, assets: list[str] | None = None, chars: str = ALL,
                spread: float | None = None, typetree_from: Path | None = None,
-               replace: bool = False) -> list[Result]:
+               replace: bool = False, drawn_accents: bool = False,
+               mirror_grave: bool = True) -> list[Result]:
     """Wstawia brakujące ``chars`` do font assetów TMP w ``src``; zapis do ``dst``."""
     from fontTools.ttLib import TTFont
     if src.resolve() == dst.resolve():
         raise ValueError("zapis musi iść do innego pliku niż oryginał")
     env = _unitypy().load(str(src))
     font = TTFont(str(ttf)) if ttf is not None else None
-    results = [patch_asset(env, asset, font, chars, spread, replace)
+    results = [patch_asset(env, asset, font, chars, spread, replace,
+                           drawn_accents=drawn_accents, mirror_grave=mirror_grave)
                for asset in font_assets(env, typetree_from) if not assets or asset.name in assets]
     if not results:
         raise ValueError("nie znaleziono pasujących font assetów TMP")

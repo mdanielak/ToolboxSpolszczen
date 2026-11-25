@@ -61,10 +61,14 @@ class Built:
 
 class Composer:
     def __init__(self, profile: FontProfile, skip: set[str] = frozenset(),
-                 twin: FontProfile | None = None):
+                 twin: FontProfile | None = None, drawn_accents: bool = False,
+                 mirror_grave: bool = True, widen_l: bool = False):
         self.p = profile
         self.skip = set(skip)
         self.twin = twin
+        self.drawn_accents = drawn_accents
+        self.mirror_grave = mirror_grave
+        self.widen_l = widen_l
 
     # --- punkty odniesienia ---------------------------------------------------
 
@@ -75,7 +79,8 @@ class Composer:
         return (band or box).cx
 
     def shift_of(self, char: str, table: dict[str, float]) -> float:
-        return table.get(char, sum(table.values()) / len(table))
+        key = char.upper() if self.p.all_caps else char
+        return table.get(key, sum(table.values()) / len(table))
 
     def anchor(self, char: str, table: dict[str, float], height: float, extra: float = 0.0) -> float:
         """Środek znaku nad literą na wysokości ``height`` (z poprawką kursywy).
@@ -95,15 +100,17 @@ class Composer:
         src_base = donor.base
         if not src_base or not self.p.has(src_base):
             return None
-        ref, weight = transfer.ACUTE_TRANSFER.get((src_base, base), ("top", DONOR_SHIFT_WEIGHT))
+        src_key = src_base.upper() if self.p.all_caps else src_base
+        dst_key = base.upper() if self.p.all_caps else base
+        ref, weight = transfer.ACUTE_TRANSFER.get((src_key, dst_key), ("top", DONOR_SHIFT_WEIGHT))
         medians = transfer.ACUTE_TOP if ref == "top" else transfer.ACUTE_BOX
-        if src_base not in medians or base not in medians:
+        if src_key not in medians or dst_key not in medians:
             return None
         src, box = self.p.box(src_base), donor.box
         cx = box.cx - self.p.slant * (box.cy - src.y1)  # w osi pochylenia
-        deviation = (cx - self._accent_ref(src_base, ref)) / src.width - medians[src_base]
+        deviation = (cx - self._accent_ref(src_base, ref)) / src.width - medians[src_key]
         target = self.p.box(base)
-        return (self._accent_ref(base, ref) + (medians[base] + weight * deviation) * target.width
+        return (self._accent_ref(base, ref) + (medians[dst_key] + weight * deviation) * target.width
                 + self.p.slant * (height - target.y1))
 
     # --- budowa ---------------------------------------------------------------
@@ -135,36 +142,76 @@ class Composer:
             path = self._add_pixels(self.p.path(letter.base), mark)
         else:
             path = g.drop_slivers(g.union(self.p.path(letter.base), mark), (self.p.upm * 0.004) ** 2)
+        if self.widen_l and letter.char in ("ł", "Ł"):
+            base_box = g.bounds(self.p.path(letter.base))
+            res_box = g.bounds(path)
+            if base_box is not None and res_box is not None:
+                pad_left = max(0.0, base_box.x0 - res_box.x0)
+                pad_right = max(0.0, res_box.x1 - base_box.x1)
+                if pad_left > 0 or pad_right > 0:
+                    path = g.translated(path, round(pad_left), 0)
+                    advance = int(advance + round(pad_left + pad_right))
         return Built(letter, path, advance, base_glyph, method, source)
 
     # --- kreska -----------------------------------------------------------------
 
     def _acute_placed(self, base: str, upper: bool) -> tuple[pathops.Path, str, str]:
         target = self.p.box(base)
-        for donor in donors.acutes(self.p, upper, self.skip):
-            box = donor.box
-            if donor.base:  # wycięty z gotowej litery: przenosimy jego wysokość
-                src = self.p.box(donor.base)
-                same_case = donor.base.isupper() == upper
-                # ta sama wielkość liter: projektant trzyma wszystkie kreski na
-                # jednej wysokości; między wielkościami przenosimy odstęp
-                dy = 0.0 if same_case else (target.y1 - src.y1) - 0.25 * (box.y0 - src.y1)
-                placed_x = self.transferred_x(donor, base, box.cy + dy) if same_case else None
-            else:  # znak samodzielny: wysokość jak nad minuskułą
-                gap = max(box.y0 - self.p.x_height, self.p.upm * 0.04)
-                if upper:
-                    gap *= 0.75
-                dy = target.y1 + gap - box.y0 if upper or box.y0 < self.p.x_height else 0.0
-                placed_x = None
-            if placed_x is not None:
-                dx = placed_x - box.cx
-            else:
-                dx = self.anchor(base, ACUTE_SHIFT, box.cy + dy) - box.cx
-            return g.translated(donor.path, dx, dy), "font", f"kreska {donor.source}"
-        gap, height = synth.acute_size(self.p, upper)
-        cy = target.y1 + gap + height / 2
+        em = self.p.upm
+        eff_upper = upper or self.p.all_caps
+        min_gap = max(em * 0.02, float(self.p.pixel_unit or 0))
+        cap_ref = target.y1
+        if eff_upper and target.y1 <= self.p.cap_height + 0.04 * em:
+            cap_ref = self.p.cap_height
+        cap_min_gap = max(em * 0.025, float(self.p.pixel_unit or 0))
+        if not self.drawn_accents:
+            for donor in donors.acutes(self.p, eff_upper, self.skip, allow_mirror_grave=self.mirror_grave):
+                box = donor.box
+                if donor.base:  # wycięty z gotowej litery: przenosimy jego wysokość
+                    src = self.p.box(donor.base)
+                    same_case = (donor.base.isupper() or self.p.all_caps) == eff_upper
+                    if same_case:
+                        # ta sama wielkość liter: projektant trzyma kreski na jednej wysokości;
+                        # chronimy tylko przed stykaniem/zlewaniem z wyższą literą (np. ozdobne s)
+                        dy = 0.0
+                        if box.y0 < target.y1 + em * 0.015:
+                            dy = target.y1 + min_gap - box.y0
+                        placed_x = self.transferred_x(donor, base, box.cy + dy)
+                    else:
+                        src_gap = max(box.y0 - src.y1, em * 0.03)
+                        dst_gap = src_gap * 0.75 if eff_upper else src_gap * 1.25
+                        dst_gap = min(max(dst_gap, em * (0.03 if eff_upper else 0.04)),
+                                      em * (0.085 if eff_upper else 0.115))
+                        if eff_upper:
+                            dy = max(cap_ref + dst_gap, target.y1 + cap_min_gap) - box.y0
+                        else:
+                            dy = target.y1 + dst_gap - box.y0
+                        placed_x = None
+                else:  # znak samodzielny: pilnujemy sensownego odstępu od góry litery
+                    raw_gap = box.y0 - self.p.x_height
+                    if not eff_upper:
+                        if 0.02 * em <= raw_gap <= 0.14 * em:
+                            dy = 0.0
+                            if box.y0 < target.y1 + em * 0.015:
+                                dy = target.y1 + min_gap - box.y0
+                        else:
+                            dy = max(self.p.x_height + em * 0.06, target.y1 + em * 0.03) - box.y0
+                    else:
+                        gap = raw_gap * 0.80 if 0.03 * em <= raw_gap <= 0.14 * em else em * 0.062
+                        dy = max(cap_ref + gap, target.y1 + cap_min_gap) - box.y0
+                    placed_x = None
+                if placed_x is not None:
+                    dx = placed_x - box.cx
+                else:
+                    dx = self.anchor(base, ACUTE_SHIFT, box.cy + dy) - box.cx
+                return g.translated(donor.path, dx, dy), "font", f"kreska {donor.source}"
+        gap, height = synth.acute_size(self.p, eff_upper)
+        if eff_upper:
+            cy = max(cap_ref + gap, target.y1 + cap_min_gap) + height / 2
+        else:
+            cy = target.y1 + gap + height / 2
         center = (self.anchor(base, ACUTE_SHIFT, cy), cy)
-        return synth.acute(self.p, center, upper), "rysowany", "kreska rysowana"
+        return synth.acute(self.p, center, eff_upper), "rysowany", "kreska rysowana"
 
     def _acute(self, letter: PolishLetter):
         return self._acute_placed(letter.base, letter.upper)
@@ -173,23 +220,24 @@ class Composer:
 
     def _dot(self, letter: PolishLetter):
         base, upper = letter.base, letter.upper
+        eff_upper = upper or self.p.all_caps
         target = self.p.box(base)
         center_y = None
-        if upper:  # kropka Ż: środek na wysokości środka kreski Ó (98 krojów)
+        if eff_upper:  # kropka Ż: środek na wysokości środka kreski Ó (98 krojów)
             acute, _, _ = self._acute_placed(base, True)
             center_y = g.bounds(acute).cy
-        for donor in donors.dots(self.p, upper, self.skip):
+        for donor in donors.dots(self.p, eff_upper, self.skip):
             box = donor.box
             if donor.base in ("i", "j"):
-                cy = center_y if upper else box.cy  # kropka ż = kropka i, ta sama wysokość
-            elif donor.base and donor.base.isupper() == upper:
+                cy = center_y if eff_upper else box.cy  # kropka ż = kropka i, ta sama wysokość
+            elif donor.base and (donor.base.isupper() or self.p.all_caps) == eff_upper:
                 cy = box.cy  # z ė/ċ: ta sama wysokość, co u projektanta
             else:
-                cy = center_y if upper else target.y1 + (box.cy - box.y0) + self.p.upm * 0.06
+                cy = center_y if eff_upper else target.y1 + (box.cy - box.y0) + self.p.upm * 0.06
             cx = self.anchor(base, DOT_SHIFT, cy)
             return g.translated(donor.path, cx - box.cx, cy - box.cy), "font", f"kropka {donor.source}"
-        cy = center_y if upper else target.y1 + self.p.upm * 0.12
-        return (synth.dot(self.p, (self.anchor(base, DOT_SHIFT, cy), cy), upper),
+        cy = center_y if eff_upper else target.y1 + self.p.upm * 0.12
+        return (synth.dot(self.p, (self.anchor(base, DOT_SHIFT, cy), cy), eff_upper),
                 "rysowany", "kropka rysowana")
 
     # --- ogonek -----------------------------------------------------------------
@@ -254,18 +302,33 @@ class Composer:
         odcinki - bez nakładek, więc wynik jest ten sam przy każdej regule wypełniania.
         """
         unit = self.p.pixel_unit
-        box = g.bounds(mark)
+        bx = g.bounds(mark)
+        if bx is None:
+            return base
+        snap_x = round(bx.x0 / unit) * unit - bx.x0
+        snap_y = round(bx.y0 / unit) * unit - bx.y0
+        base_box = g.bounds(base)
+        if base_box is not None and bx.y0 >= base_box.y1 and bx.y0 + snap_y < base_box.y1:
+            import math
+            snap_y = math.ceil(bx.y0 / unit) * unit - bx.y0
+        snapped = g.translated(mark, snap_x, snap_y)
+        box = g.bounds(snapped)
         sub = 4
         rows: dict[int, list[int]] = {}
+        best_cell: tuple[int, int, int] | None = None
         for gy in range(int(box.y0 // unit) - 1, int(box.y1 // unit) + 2):
             for gx in range(int(box.x0 // unit) - 1, int(box.x1 // unit) + 2):
                 center = ((gx + 0.5) * unit, (gy + 0.5) * unit)
                 if base.contains(center):
                     continue
-                hits = sum(mark.contains(((gx + (i + 0.5) / sub) * unit, (gy + (j + 0.5) / sub) * unit))
+                hits = sum(snapped.contains(((gx + (i + 0.5) / sub) * unit, (gy + (j + 0.5) / sub) * unit))
                            for i in range(sub) for j in range(sub))
+                if hits > 0 and (best_cell is None or hits > best_cell[0]):
+                    best_cell = (hits, gx, gy)
                 if hits >= sub * sub * 0.4:
                     rows.setdefault(gy, []).append(gx)
+        if not rows and best_cell is not None:
+            rows.setdefault(best_cell[2], []).append(best_cell[1])
         out = pathops.Path()
         out.addPath(base)
         for gy, xs in rows.items():

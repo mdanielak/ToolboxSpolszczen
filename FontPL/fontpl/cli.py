@@ -22,7 +22,7 @@ from pathlib import Path
 
 from . import render
 from .corpus import FONT_SUFFIXES, family_style
-from .fix import Options, fix_file, load
+from .fix import Options, fix_file, load, parse_instance
 from .inspect import report
 from .polish import ALL, parse_chars
 from .writer import FontWriteError
@@ -77,7 +77,14 @@ def _target(src: Path, args) -> Path:
 
 def cmd_fix(args) -> int:
     options = Options(chars=args.znaki, replace=args.przebuduj,
-                      twin_dirs=None if args.bez_blizniaka else tuple(args.blizniaki or ()))
+                      twin_dirs=None if args.bez_blizniaka else tuple(args.blizniaki or ()),
+                      drawn_accents=args.rysowane_akcenty,
+                      mirror_grave=not args.bez_lustra_grawisu,
+                      widen_l=args.poszerz_l,
+                      instance=parse_instance(args.instancja),
+                      drop_bitmaps=args.usun_bitmapy,
+                      overwrite_unused=args.nadpisz_nieuzywane,
+                      lower_from_upper=args.male_z_wielkich)
     failed = False
     for src in _expand(args.fonty):
         dst = _target(src, args)
@@ -140,13 +147,15 @@ def cmd_tmp_list(args) -> int:
             print(f"BRAK TMP  {path}")
             continue
         for a in found:
+            from . import tmp_atlas
             t = a.tree
-            missing = a.missing(chars) if "m_CharacterTable" in t else "?"
+            missing = a.missing(chars)
             incomplete |= bool(missing)
-            face = t.get("m_FaceInfo") or {}
-            print(f"{'OK' if not missing else 'BRAKUJE':9} {path} [{a.name}] {a.mode}, "
-                  f"atlas {t.get('m_AtlasWidth')}x{t.get('m_AtlasHeight')}, pt {face.get('m_PointSize')}, "
-                  f"padding {t.get('m_AtlasPadding')}, tryb {t.get('m_AtlasRenderMode')}, "
+            w, h, pad, pt, _, _ = tmp_atlas._atlas_info(t)
+            mode = tmp_atlas._render_mode(t)
+            kind = "stary format" if a.old_format else a.mode
+            print(f"{'OK' if not missing else 'BRAKUJE':9} {path} [{a.name}] {kind}, "
+                  f"atlas {w}x{h}, pt {pt}, padding {pad}, tryb {mode}, "
                   f"źródłowy font: {'tak' if (t.get('m_SourceFontFile') or {}).get('m_PathID') else 'nie'}"
                   + (f"\n            brakuje: {missing}" if missing else ""))
     return 3 if incomplete else 0
@@ -159,7 +168,9 @@ def cmd_tmp_patch(args) -> int:
     src, dst = Path(args.plik), Path(args.o)
     try:
         results = unity_tmp.patch_file(src, dst, Path(args.ttf) if args.ttf else None, args.asset or None, chars,
-                                       spread=args.spread, typetree_from=typetree, replace=args.przebuduj)
+                                       spread=args.spread, typetree_from=typetree, replace=args.przebuduj,
+                                       drawn_accents=args.rysowane_akcenty,
+                                       mirror_grave=not args.bez_lustra_grawisu)
     except (ValueError, OSError) as exc:
         print(f"BŁĄD     {src}: {exc}")
         return 1
@@ -194,8 +205,8 @@ def cmd_tmp_preview(args) -> int:
         return 1
     rows = []
     for a in assets:
-        atlas, _ = unity_tmp.atlas_image(a)
-        img = tmp_atlas.render_text(a.tree, atlas, args.tekst, scale=args.skala)
+        atlases = [p[0] for p in unity_tmp.atlas_images(a)]
+        img = tmp_atlas.render_text(a.tree, atlases, args.tekst, scale=args.skala)
         rows.append((a.name, 255 - img))
     width = max(r[1].shape[1] for r in rows) + 20
     sheet = Image.new("L", (width, sum(r[1].shape[0] + 24 for r in rows) + 10), 255)
@@ -237,10 +248,20 @@ def cmd_unity_fix(args) -> int:
     chars = "".join(letter.char for letter in parse_chars(args.znaki))
     out = Path(args.o)
     twins = None if args.bez_blizniaka else tuple(args.blizniaki or ())
+    font_options = Options(
+        drawn_accents=args.rysowane_akcenty,
+        mirror_grave=not args.bez_lustra_grawisu,
+        widen_l=args.poszerz_l,
+        instance=parse_instance(args.instancja),
+        drop_bitmaps=args.usun_bitmapy,
+        overwrite_unused=args.nadpisz_nieuzywane,
+        lower_from_upper=args.male_z_wielkich,
+    )
     try:
         before, report = unity_game.fix_game(Path(args.gra), out, chars, bundles=not args.bez_bundli,
                                              twin_dirs=twins, previews=not args.bez_podgladu,
-                                             only=tuple(args.tylko or ()), skip=tuple(args.pomin or ()))
+                                             only=tuple(args.tylko or ()), skip=tuple(args.pomin or ()),
+                                             fix_dynamic=args.napraw_dynamiczne, font_options=font_options)
     except ValueError as exc:
         print(f"BŁĄD     {exc}")
         return 1
@@ -311,6 +332,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--blizniaki", action="append", metavar="KATALOG",
                    help="gdzie szukać pełnej wersji tego kroju (domyślnie fonty systemowe)")
     p.add_argument("--bez-blizniaka", action="store_true", help="nie szukaj pełnej wersji kroju")
+    p.add_argument("--rysowane-akcenty", action="store_true",
+                   help="rysuj kreski od zera zamiast brać dawców z fontu")
+    p.add_argument("--bez-lustra-grawisu", action="store_true",
+                   help="nie używaj lustra grawisu (`) jako kreski")
+    p.add_argument("--poszerz-l", action="store_true",
+                   help="poszerz ł/Ł gdy ukośna kreska wystaje poza obrys litery bazowej")
+    p.add_argument("--instancja", metavar="OSIE",
+                   help="zrób instancję statyczną fontu zmiennego, np. wght=700 lub default")
+    p.add_argument("--usun-bitmapy", action="store_true",
+                   help="usuń osadzone bitmapy (EBDT/EBLC/CBDT/CBLC/sbix)")
+    p.add_argument("--nadpisz-nieuzywane", action="store_true",
+                   help="przy limicie 65535 glifów nadpisz nieużywane/PUA/CJK sloty")
+    p.add_argument("--male-z-wielkich", action="store_true",
+                   help="w fontach wyłącznie wersalikowych zmapuj brakujące małe litery na wielkie")
     p.add_argument("--podglad", action="store_true", help="zapisz też PNG przed/po")
     p.set_defaults(func=cmd_fix)
 
@@ -346,6 +381,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--znaki", help="domyślnie 18 polskich liter")
     p.add_argument("--spread", type=float, help="rozpiętość SDF w px (domyślnie padding + 1, jak TMP)")
     p.add_argument("--przebuduj", action="store_true", help="zastąp także litery, które asset ma")
+    p.add_argument("--rysowane-akcenty", action="store_true",
+                   help="w składaniu w atlasie rysuj kreski od zera zamiast brać dawców")
+    p.add_argument("--bez-lustra-grawisu", action="store_true",
+                   help="w składaniu w atlasie nie używaj lustra grawisu (`)")
     p.add_argument("--typetree-z", metavar="PLIK", help="plik z typetree TMP (gdy .assets go nie ma)")
     p.set_defaults(func=cmd_tmp_patch)
 
@@ -378,6 +417,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tylko", action="append", metavar="NAZWA",
                    help="napraw tylko fonty/atlasy o nazwie zawierającej NAZWA (wymusza też inne alfabety)")
     p.add_argument("--pomin", action="append", metavar="NAZWA", help="pomiń fonty/atlasy o tej nazwie")
+    p.add_argument("--napraw-dynamiczne", action="store_true",
+                   help="napraw dynamiczne atlasy TMP (m_IsReadable, .resS inline, MultiAtlas=1)")
+    p.add_argument("--rysowane-akcenty", action="store_true",
+                   help="rysuj kreski od zera zamiast brać dawców (TTF i atlasy TMP)")
+    p.add_argument("--bez-lustra-grawisu", action="store_true",
+                   help="nie używaj lustra grawisu (`) jako kreski (TTF i atlasy TMP)")
+    p.add_argument("--poszerz-l", action="store_true",
+                   help="poszerz ł/Ł gdy ukośna kreska wystaje poza obrys litery bazowej")
+    p.add_argument("--instancja", metavar="OSIE",
+                   help="zrób instancję statyczną fontów zmiennych fvar (np. default lub wght=700)")
+    p.add_argument("--usun-bitmapy", action="store_true",
+                   help="usuń osadzone bitmapy w naprawianych TTF (EBDT/EBLC/CBDT/CBLC/sbix)")
+    p.add_argument("--nadpisz-nieuzywane", action="store_true",
+                   help="przy 65535 glifach w TTF nadpisz nieużywane/PUA/CJK sloty")
+    p.add_argument("--male-z-wielkich", action="store_true",
+                   help="w fontach bez a..z zmapuj małe polskie litery na wielkie")
     p.set_defaults(func=cmd_unity_fix)
 
     p = sub.add_parser("katalog-aa", help="popraw CRC i rozmiar zmienionych bundli w katalogu Addressables")

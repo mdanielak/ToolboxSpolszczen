@@ -41,14 +41,20 @@ def load_rows(adapter: Path):
     return [(str(k), str(en), str(pl)) for k, en, pl in module.load()]
 
 
+_TABLE_SEP = re.compile(r"^\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
+
+
 def glossary_names(path: Path | None) -> list[str]:
-    """Nazwy własne z glosariusza: 1. kolumna tabel i hasła list zaczynające się wielką literą."""
+    """Nazwy własne z glosariusza: 1. kolumna tabel (bez nagłówków) i hasła list."""
     if path is None or not path.is_file():
         return []
     names = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
         cell = None
         if line.startswith("|"):
+            if _TABLE_SEP.match(line.strip()) or (i + 1 < len(lines) and _TABLE_SEP.match(lines[i + 1].strip())):
+                continue
             cell = line.strip("|").split("|")[0]
         elif re.match(r"\s*[-*]\s", line):
             cell = re.split(r"\s[—–-]\s|:|→|=", line.split(maxsplit=1)[-1])[0]

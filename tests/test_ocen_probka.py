@@ -32,7 +32,8 @@ class ProbkaTests(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / 'tools').mkdir()
         (self.root / 'tools/review_tools.py').write_text(ADAPTER, encoding='utf-8')
-        (self.root / 'glossary.md').write_text('| Ava | Ava |\n| Bob | Bob |\n', encoding='utf-8')
+        (self.root / 'glossary.md').write_text(
+            '| Termin | Tłumaczenie |\n|---|---|\n| Ava | Ava |\n| Bob | Bob |\n', encoding='utf-8')
 
     def run_sample(self, name, seed='2026-11-22'):
         out = self.root / name
@@ -56,6 +57,15 @@ class ProbkaTests(unittest.TestCase):
         self.assertFalse([r for r in first if r['EN'] == r['PL']])
         speakers = {r['EN'].split()[0] for r in first if r['grupa'] == 'postacie'}
         self.assertEqual(speakers, {'AVA', 'BOB'})
+
+    def test_glossary_names_ignores_markdown_table_headers(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('probka', SCRIPT)
+        probka = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probka)
+        names = probka.glossary_names(self.root / 'glossary.md')
+        self.assertNotIn('Termin', names)
+        self.assertEqual(set(names), {'Ava', 'Bob'})
 
 
 if __name__ == '__main__':

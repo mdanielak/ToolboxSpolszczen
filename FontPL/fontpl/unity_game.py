@@ -140,6 +140,7 @@ class TmpEntry:
     fallbacks: list[str] = field(default_factory=list)
     missing: str = ""
     users: int = 0
+    texture_issue: str = ""
 
 
 @dataclass
@@ -191,7 +192,34 @@ def _field_names(obj) -> set[str] | None:
     return {c.m_Name for c in node.m_Children} if node is not None else None
 
 
-def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict) -> TmpEntry:
+def _dynamic_texture_issue(obj, tree: dict) -> str:
+    """Sprawdza, czy dynamiczny atlas TMP ma teksturę, do której Unity może dopisywać glify."""
+    if tree.get("m_AtlasPopulationMode") != 1:
+        return ""
+    issues = []
+    textures = tree.get("m_AtlasTextures") or []
+    if textures:
+        pptr = textures[0]
+        if pptr.get("m_FileID", 0) == 0:
+            tex_obj = obj.assets_file.objects.get(pptr.get("m_PathID"))
+            if tex_obj is not None:
+                try:
+                    tex = tex_obj.read()
+                except Exception:
+                    tex = None
+                if tex is not None:
+                    if not getattr(tex, "m_IsReadable", True):
+                        issues.append("m_IsReadable=False")
+                    stream = getattr(tex, "m_StreamData", None)
+                    if stream is not None and getattr(stream, "path", ""):
+                        issues.append("tekstura w .resS")
+    if not tree.get("m_IsMultiAtlasTexturesEnabled", 1):
+        issues.append("MultiAtlas=0")
+    return ", ".join(issues)
+
+
+def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict,
+               texture_issue: str = "") -> TmpEntry:
     from . import tmp_atlas
     old = "m_glyphInfoList" in tree and "m_GlyphTable" not in tree
     if old:
@@ -213,7 +241,8 @@ def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict) -> 
                     padding=int(tree.get("m_AtlasPadding", 0)), render_mode=int(tree.get("m_AtlasRenderMode", 0)),
                     source_font=names.get(_key(file, source), "") if source.get("m_PathID") else "",
                     missing="".join(c for c in chars if ord(c) not in have),
-                    fallbacks=[names.get(_key(file, p), "?") for p in tree.get("m_FallbackFontAssetTable") or []])
+                    fallbacks=[names.get(_key(file, p), "?") for p in tree.get("m_FallbackFontAssetTable") or []],
+                    texture_issue=texture_issue)
 
 
 def _key(file: str, pptr: dict) -> str:
@@ -278,7 +307,7 @@ def _scan_env(env, files_of, chars: str) -> tuple[list[FontEntry], list[TmpEntry
                 continue
         if is_font:
             names[f"{file}#{obj.path_id}"] = tree.get("m_Name", "?")
-            tmp.append((tree, file, obj.path_id))
+            tmp.append((tree, file, obj.path_id, _dynamic_texture_issue(obj, tree)))
         else:
             ref = tree.get("m_fontAsset") or (tree.get("m_FontData") or {}).get("m_Font") or {}
             if ref.get("m_PathID"):
@@ -292,7 +321,8 @@ def _scan_env(env, files_of, chars: str) -> tuple[list[FontEntry], list[TmpEntry
                     target = labels.get(ext, f"ext:{ext}")
                 key = f"{target}#{ref['m_PathID']}"
                 users[key] = users.get(key, 0) + 1
-    out_tmp = [t if isinstance(t, TmpEntry) else _tmp_entry(*t, chars, names) for t in tmp]
+    out_tmp = [t if isinstance(t, TmpEntry) else _tmp_entry(t[0], t[1], t[2], chars, names, t[3])
+               for t in tmp]
     for t in out_tmp:
         t.users = users.get(f"{t.file}#{t.path_id}", 0)
     return fonts, out_tmp, users
@@ -399,6 +429,8 @@ def render_scan(scan_: Scan) -> str:
             extra.append(f"źródło: {t.source_font}")
         if t.fallbacks:
             extra.append("fallback: " + ", ".join(t.fallbacks))
+        if t.texture_issue:
+            extra.append("UWAGA atlas: " + t.texture_issue)
         lines.append(f"  {state:28} {t.name} [{t.file} #{t.path_id}] {kind}, atlas {t.atlas}, "
                      f"pt {t.point_size:g}, padding {t.padding}, użyć {t.users}"
                      + (" | " + "; ".join(extra) if extra else ""))
@@ -421,15 +453,30 @@ class FixReport:
     readers: tuple = field(default=(None, None), repr=False)       # (generator typetree, struktura TMP z bundla)
 
 
-def _fix_font_bytes(raw: bytes, chars: str, twin_dirs):
+def _fix_font_bytes(raw: bytes, chars: str, twin_dirs, font_options=None):
     """(bajty po naprawie, TTFont, opis) albo (None, TTFont, powód)."""
     from fontTools.ttLib import TTFont
 
     from .fix import Options, fix_face
+    from .writer import FontWriteError
     font = TTFont(io.BytesIO(raw))
-    if "fvar" in font:
-        return None, font, "font zmienny (fvar) - pominięty"
-    result = fix_face(font, Options(chars=chars, twin_dirs=twin_dirs))
+    opts = Options(
+        chars=chars,
+        twin_dirs=twin_dirs,
+        drawn_accents=font_options.drawn_accents if font_options else False,
+        mirror_grave=font_options.mirror_grave if font_options else True,
+        widen_l=font_options.widen_l if font_options else False,
+        instance=font_options.instance if font_options else None,
+        drop_bitmaps=font_options.drop_bitmaps if font_options else False,
+        overwrite_unused=font_options.overwrite_unused if font_options else False,
+        lower_from_upper=font_options.lower_from_upper if font_options else False,
+    )
+    if "fvar" in font and opts.instance is None:
+        return None, font, "font zmienny (fvar) - pominięty (użyj --instancja)"
+    try:
+        result = fix_face(font, opts)
+    except (FontWriteError, ValueError) as exc:
+        return None, font, str(exc)
     if not result.changed:
         return None, font, "bez zmian"
     buf = io.BytesIO()
@@ -470,10 +517,10 @@ def font_matches_atlas(ttf, tree: dict, probe: str = "aenoH") -> bool:
     """Czy font daje te same metryki, co glify już obecne w atlasie (ta sama wersja kroju)."""
     from . import tmp_atlas
     have = tmp_atlas.characters(tree)
-    glyphs = {g["m_Index"]: g for g in tree["m_GlyphTable"]}
+    glyphs = tmp_atlas._normalized_glyphs(tree, 0)
+    _, _, pad, point_size, _, _ = tmp_atlas._atlas_info(tree)
     tiles = tmp_atlas.render_tiles(ttf, [c for c in probe if ord(c) in have],
-                                   float(tree["m_FaceInfo"]["m_PointSize"]), int(tree["m_AtlasPadding"]),
-                                   int(tree.get("m_AtlasRenderMode", 4165)))
+                                   point_size, pad, tmp_atlas._render_mode(tree))
     if len(tiles) < 3:
         return False
     good = 0
@@ -487,8 +534,45 @@ def font_matches_atlas(ttf, tree: dict, probe: str = "aenoH") -> bool:
     return good == len(tiles)
 
 
+def _fix_dynamic_asset(asset, t: dict) -> list[str]:
+    """Naprawia teksturę i flagi dynamicznego atlasu TMP (``m_IsReadable``, ``.resS``, MultiAtlas)."""
+    fixed: list[str] = []
+    if not t.get("m_IsMultiAtlasTexturesEnabled", 1):
+        t["m_IsMultiAtlasTexturesEnabled"] = 1
+        fixed.append("MultiAtlas=1")
+    for pptr in t.get("m_AtlasTextures") or []:
+        if pptr.get("m_FileID", 0) != 0:
+            continue
+        tex_obj = asset.obj.assets_file.objects.get(pptr.get("m_PathID"))
+        if tex_obj is None:
+            continue
+        tex = tex_obj.read()
+        stream = getattr(tex, "m_StreamData", None)
+        has_stream = bool(stream is not None and getattr(stream, "path", ""))
+        need_readable = not getattr(tex, "m_IsReadable", True)
+        if not (has_stream or need_readable):
+            continue
+        img = tex.image
+        if stream is not None:
+            stream.path, stream.offset, stream.size = "", 0, 0
+        tex.m_IsReadable = True
+        tex.set_image(img, target_format=tex.m_TextureFormat)
+        tex.save()
+        if need_readable:
+            fixed.append("m_IsReadable=True")
+        if has_stream:
+            fixed.append(".resS inline")
+    if fixed:
+        if asset.nodes is not None:
+            asset.obj.save_typetree(t, asset.nodes)
+        else:
+            asset.obj.save_typetree(t)
+    return fixed
+
+
 def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: FixReport,
-             only=(), skip=(), library=None) -> set[str]:
+             only=(), skip=(), library=None, fix_dynamic: bool = False,
+             font_options=None) -> set[str]:
     """Naprawia fonty i atlasy w plikach ``todo_files`` środowiska. Zwraca zmienione pliki."""
     from . import unity_tmp
     changed: set[str] = set()
@@ -510,7 +594,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
             fixed_fonts[key] = TTFont(io.BytesIO(raw))
             fixed_fonts[key].fontpl_fixed = False
             continue
-        data, ttf, info = _fix_font_bytes(raw, missing, twin_dirs)
+        data, ttf, info = _fix_font_bytes(raw, missing, twin_dirs, font_options=font_options)
         if data is None:
             report.problems.append(f"{font.m_Name} [{file_of(obj)}]: {info}")
             continue
@@ -525,7 +609,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
         report.fonts.append(f"{font.m_Name} [{file_of(obj)}]: dorobiono {missing} ({info})")
     for asset in unity_tmp.font_assets(env):
         file = file_of(asset.obj)
-        if file not in todo_files or asset.name.endswith("]"):
+        if file not in todo_files:
             continue
         if not _wanted(asset.name, only, skip):
             if asset.missing(chars):
@@ -533,17 +617,28 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
             continue
         t = asset.tree
         missing = asset.missing(chars)
-        if not missing:
-            continue
         source = t.get("m_SourceFontFile") or {}
         ttf = fixed_fonts.get(_key(file, source)) if source.get("m_PathID") else None
         if t.get("m_AtlasPopulationMode") == 1:  # dynamiczny: litery dorysuje runtime z fontu źródłowego
+            tex_issue = _dynamic_texture_issue(asset.obj, t)
+            if tex_issue and fix_dynamic:
+                applied = _fix_dynamic_asset(asset, t)
+                if applied:
+                    changed.add(file)
+                    report.atlases.append(f"{asset.name} [{file}]: dynamiczny - naprawiono ({', '.join(applied)})")
+            elif tex_issue:
+                report.problems.append(f"{asset.name} [{file}]: atlas dynamiczny może nie móc dopisywać "
+                                       f"glifów w runtime ({tex_issue})")
+            if not missing:
+                continue
             if ttf is None:
                 report.problems.append(f"{asset.name} [{file}]: atlas dynamiczny bez osadzonego fontu źródłowego")
             elif getattr(ttf, "fontpl_fixed", False):
                 report.atlases.append(f"{asset.name} [{file}]: dynamiczny - litery z naprawionego fontu źródłowego")
             else:
                 report.atlases.append(f"{asset.name} [{file}]: dynamiczny - font źródłowy ma komplet liter")
+            continue
+        if not missing:
             continue
         how = "z fontu źródłowego"
         if ttf is None and library:
@@ -554,7 +649,11 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
                 report.problems.append(f"{asset.name} [{file}]: font gry o tej nazwie ma inne metryki "
                                        "niż atlas (inna wersja kroju) - składam w atlasie")
         try:
-            result = unity_tmp.patch_asset(env, asset, ttf, chars)
+            result = unity_tmp.patch_asset(
+                env, asset, ttf, chars,
+                drawn_accents=font_options.drawn_accents if font_options else False,
+                mirror_grave=font_options.mirror_grave if font_options else True,
+            )
         except ValueError as exc:
             report.problems.append(f"{asset.name} [{file}]: {exc}")
             continue
@@ -567,11 +666,14 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
         for char, why in rep.skipped:
             report.problems.append(f"{asset.name} [{file}]: {char} pominięte - {why}")
         changed.add(file)
+        for obj in result.touched_objects:
+            changed.add(file_of(obj))
     return changed
 
 
 def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True, twin_dirs=(),
-             previews: bool = True, only=(), skip=(), log=print) -> tuple[Scan, FixReport]:
+             previews: bool = True, only=(), skip=(), fix_dynamic: bool = False,
+             font_options=None, log=print) -> tuple[Scan, FixReport]:
     """Naprawia fonty gry Unity; wynik w ``out_dir`` (ścieżki względem katalogu gry)."""
     UnityPy = _unitypy()
     data_dir = find_data_dir(Path(target))
@@ -581,15 +683,14 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
         raise ValueError("katalog wyjściowy nie może leżeć w katalogu gry")
     before = scan(data_dir, chars, bundles, log)
     report = FixReport()
-    todo = {f.file for f in before.fonts if f.missing and not f.note and _wanted(f.name, only, skip)}
+    allow_fvar = font_options is not None and font_options.instance is not None
+    todo = {f.file for f in before.fonts
+            if f.missing and (not f.note or (allow_fvar and "fvar" in f.note)) and _wanted(f.name, only, skip)}
     todo |= {t.file for t in before.tmp
-             if t.readable and t.missing and not t.old_format and _wanted(t.name, only, skip)}
+             if t.readable and (t.missing or (fix_dynamic and t.texture_issue)) and _wanted(t.name, only, skip)}
     todo_main = {f for f in todo if "/" not in f}
     if any(not t.readable and t.file in todo_main | {t.file} for t in before.tmp):
         report.problems += before.notes
-    for t in before.tmp:
-        if t.old_format and t.missing:
-            report.problems.append(f"{t.name} [{t.file}]: stary format TMP - jeszcze nieobsługiwany")
     library = _font_library(data_dir, before)
     generator = generator_for(data_dir, before.unity_version)
     report.readers = (generator, tmp_donor_nodes(data_dir) if generator is None and bundles else None)
@@ -604,7 +705,8 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
         def file_of(obj):
             return _container_of(obj, by_name, data_dir)
 
-        changed = _fix_env(env, file_of, todo_main, chars, twin_dirs, report, only, skip, library)
+        changed = _fix_env(env, file_of, todo_main, chars, twin_dirs, report, only, skip, library,
+                           fix_dynamic=fix_dynamic, font_options=font_options)
         for path in (data_dir / rel for rel in sorted(changed)):
             target_path = out_dir / path.relative_to(game_root)
             target_path.parent.mkdir(parents=True, exist_ok=True)
@@ -617,7 +719,8 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
         path = data_dir / rel
         env = UnityPy.load(str(path))
         env.typetree_generator = generator_for(data_dir, before.unity_version)
-        if _fix_env(env, lambda _o, rel=rel: rel, {rel}, chars, twin_dirs, report, only, skip, library):
+        if _fix_env(env, lambda _o, rel=rel: rel, {rel}, chars, twin_dirs, report, only, skip, library,
+                    fix_dynamic=fix_dynamic, font_options=font_options):
             target_path = out_dir / path.relative_to(game_root)
             target_path.parent.mkdir(parents=True, exist_ok=True)
             target_path.write_bytes(_save(env.file, path))
@@ -710,13 +813,13 @@ def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> 
         env.typetree_generator, env.fontpl_tmp_nodes = report.readers
         rows = []
         for asset in unity_tmp.font_assets(env):
-            if asset.name.endswith("]") or asset.missing(chars):
+            if asset.missing(chars):
                 continue
             try:
-                atlas, _tex = unity_tmp.atlas_image(asset)
+                atlases = [p[0] for p in unity_tmp.atlas_images(asset)]
             except ValueError:
                 continue
-            rows.append((asset.name, 255 - tmp_atlas.render_text(asset.tree, atlas, sample, scale=0.6)))
+            rows.append((asset.name, 255 - tmp_atlas.render_text(asset.tree, atlases, sample, scale=0.6)))
         if rows:
             width = max(r[1].shape[1] for r in rows) + 20
             sheet = Image.new("L", (width, sum(r[1].shape[0] + 24 for r in rows) + 10), 255)
@@ -752,8 +855,7 @@ def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), s
                 if missing and not note and _wanted(font.m_Name, only, skip):
                     problems.append(f"{rel}: font {font.m_Name} nadal bez {missing}")
         for asset in unity_tmp.font_assets(env):
-            if (not asset.name.endswith("]") and asset.tree.get("m_AtlasPopulationMode") != 1
-                    and _wanted(asset.name, only, skip)):
+            if asset.tree.get("m_AtlasPopulationMode") != 1 and _wanted(asset.name, only, skip):
                 missing = asset.missing(chars)
                 if missing:
                     problems.append(f"{rel}: {asset.name} nadal bez {missing}")

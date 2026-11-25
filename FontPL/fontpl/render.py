@@ -36,8 +36,10 @@ def _label_font() -> ImageFont.ImageFont:
 # --- podgląd -------------------------------------------------------------------
 
 LETTER_SIZE = 84
+PAIR_SIZE = 96
 SENTENCE_SIZES = (48, 28, 16, 12)
 MISSING = (235, 225, 225)
+ACCENT = (215, 45, 45)
 
 
 def _metrics(path: Path, index: int) -> tuple[float, float, float]:
@@ -94,16 +96,82 @@ def _needed_width(path: Path, index: int, text: str) -> float:
     return max(row, _font(path, max(SENTENCE_SIZES), index).getlength(text))
 
 
+def _detail_row_width(font: ImageFont.FreeTypeFont, chars: str) -> float:
+    """Szerokość wiersza powiększenia 96px dla zadanych polskich znaków."""
+    return sum(
+        max(font.getlength(c), font.getlength(BY_CHAR[c].base), PAIR_SIZE * 0.5) + 14
+        for c in chars
+    ) + PAIR_SIZE * 0.3
+
+
+def _render_pair_char(font: ImageFont.FreeTypeFont, char: str) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Zwraca (maska_pl, maska_bazowa, pen_x, local_base) wyrównane na linii bazowej."""
+    base_char = BY_CHAR[char].base
+    b_pl = font.getbbox(char, anchor="ls") or (0, 0, 0, 0)
+    b_base = font.getbbox(base_char, anchor="ls") or (0, 0, 0, 0)
+    pen_x = max(20, -min(0, b_pl[0], b_base[0]) + 4)
+    local_base = max(int(PAIR_SIZE * 1.3), -min(0, b_pl[1], b_base[1]) + 4)
+    w = pen_x + max(int(font.getlength(char)), int(font.getlength(base_char)),
+                    PAIR_SIZE, b_pl[2], b_base[2]) + 20
+    h = max(int(PAIR_SIZE * 1.8), local_base + max(0, b_pl[3], b_base[3]) + 4)
+
+    pl_img = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(pl_img).text((pen_x, local_base), char, font=font, fill=255, anchor="ls")
+    base_img = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(base_img).text((pen_x, local_base), base_char, font=font, fill=255, anchor="ls")
+    return np.asarray(pl_img, dtype=np.int16), np.asarray(base_img, dtype=np.int16), pen_x, local_base
+
+
+def _detail_row(img: Image.Image, draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont,
+                have: set[str], metrics: tuple[float, float, float], chars: str,
+                x: float, base: int) -> None:
+    """Powiększony rząd 96px: korpus bazowy w tuszu, dodane znaki diakrytyczne na czerwono."""
+    x_height, cap_height, upm = metrics
+    for level in (0, x_height, cap_height):
+        gy = base - level * PAIR_SIZE / upm
+        draw.line((0, gy, img.width, gy), fill=GUIDE)
+    for char in chars:
+        if char not in have:
+            w = PAIR_SIZE * 0.5
+            draw.rectangle((x, base - cap_height * PAIR_SIZE / upm, x + w, base), fill=MISSING)
+            x += w + 14
+            continue
+        pl, base_arr, pen_x, local_base = _render_pair_char(font, char)
+        ink = pl > 40
+        diacritic = ink & (pl > base_arr + 40)
+        fg = np.empty((*pl.shape, 3), dtype=np.uint8)
+        fg[:] = INK
+        fg[diacritic] = ACCENT
+        mask = np.where(ink, pl, 0).astype(np.uint8)
+        img.paste(Image.fromarray(fg, "RGB"), (int(round(x)) - pen_x, base - local_base),
+                  Image.fromarray(mask, "L"))
+        x += max(font.getlength(char), font.getlength(BY_CHAR[char].base)) + 14
+
+
 def preview(font: Path, out: Path, before: Path | None = None, index: int = 0,
             text: str = SAMPLE) -> Path:
-    """Arkusz do akceptacji: 18 liter z liniami pomocniczymi, potem zdanie próbne
-    w rozmiarach typowych dla gier; z ``before`` - każdy wiersz "przed" i "po"."""
+    """Arkusz do akceptacji: 18 liter z liniami pomocniczymi, zdanie próbne
+    w rozmiarach typowych dla gier oraz powiększenie 96px z wyróżnieniem diakrytyków;
+    z ``before`` - każdy wiersz "przed" i "po"."""
     variants = [("przed", before), ("po", font)] if before is not None else [("", font)]
     label = _label_font()
     left = 90
-    width = max(800, left + 40 + int(max(_needed_width(path, index, text) for _, path in variants)))
+    pair_font = _font(font, PAIR_SIZE, index)
+    detail_groups = (("detal 96px", ALL[:9]), ("96px cd.", ALL[9:]))
+    detail_w = max(_detail_row_width(pair_font, chars) for _, chars in detail_groups)
+    width = max(
+        800,
+        left + 40 + int(max(detail_w, *(_needed_width(path, index, text) for _, path in variants))),
+    )
     row_h = int(LETTER_SIZE * 1.6)
-    height = 40 + len(variants) * row_h + sum(max(s + 26, 40) for s in SENTENCE_SIZES) * len(variants) + 30
+    detail_h = int(PAIR_SIZE * 1.8)
+    height = (
+        40
+        + len(variants) * row_h
+        + sum(max(s + 26, 40) for s in SENTENCE_SIZES) * len(variants)
+        + len(detail_groups) * detail_h
+        + 30
+    )
     img = Image.new("RGB", (width, height), PAPER)
     draw = ImageDraw.Draw(img)
     draw.text((16, 10), font.name, font=label, fill=(110, 110, 110))
@@ -121,6 +189,14 @@ def preview(font: Path, out: Path, before: Path | None = None, index: int = 0,
             draw.text((16, base), f"{caption} {size}px".strip(), font=label,
                       fill=(150, 150, 150), anchor="ls")
             y += max(size + 26, 40)
+    have = _present(font, index, ALL)
+    metrics = _metrics(font, index)
+    for caption, chars in detail_groups:
+        base = y + int(PAIR_SIZE * 1.3)
+        _detail_row(img, draw, pair_font, have, metrics, chars, left, base)
+        if caption:
+            draw.text((16, base), caption, font=label, fill=(150, 150, 150), anchor="ls")
+        y += detail_h
     img = img.crop((0, 0, width, min(height, y + 20)))
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)

@@ -21,7 +21,14 @@ Po pełnej ścieżce, bez zmiany CWD i bez `PYTHONPATH` (Windows: `.venv\Scripts
    literze, skąd znak: `font`, `bliźniak` (pełna wersja kroju z systemu lub `--blizniaki DIR`),
    `rysowany`. Jeśli pełną wersję kroju da się pobrać (np. Google Fonts), pobierz ją do
    `work/fonts/twin/` i podaj `--blizniaki work/fonts/twin` — to zawsze najlepszy wynik.
-3. Akceptacja wyglądu: PNG z `--podglad` (jak w SKILL.md).
+   Przydatne flagi: `--poszerz-l` (poszerza komórkę `ł`/`Ł`, gdy ukośna kreska wystaje poza
+   obrys litery bazowej), `--instancja OSIE` (tworzy statyczną instancję fontu zmiennego `fvar`
+   przed naprawą, np. `wght=700` lub `default`), `--usun-bitmapy` (usuwa osadzone bitmapy
+   `EBDT`/`EBLC`/`CBDT`/`CBLC`/`sbix`), `--nadpisz-nieuzywane` (nadpisuje nieużywane/PUA/CJK sloty
+   przy limicie 65 535 glifów), `--male-z-wielkich` (w fontach bez małych `a..z` mapuje `ą..ż` na
+   wielkie `Ą..Ż`). Te same opcje przyjmuje też `unity-napraw`.
+3. Akceptacja wyglądu: PNG z `podglad` / `--podglad` (jak w SKILL.md) — zawiera też sekcję
+   96 px par litera bazowa vs PL oraz podświetlenie dorobionych znaków.
 4. Atlasy (TMP statyczny, BMFont, bitmapy): `fontpl glify Font_PL.ttf --rozmiar 64 --sdf 8 -o work/atlas/`
    — PNG każdej litery (SDF w konwencji TMP: `--sdf` = Padding) + `glyphs.json` z metrykami;
    lista `skipped` w `glyphs.json` to znaki, których font nie ma — sprawdź ją.
@@ -34,52 +41,69 @@ Po pełnej ścieżce, bez zmiany CWD i bez `PYTHONPATH` (Windows: `.venv\Scripts
    fallbackami i liczbą komponentów tekstu, które ich używają. `--json` dla skryptów.
    Fonty innych alfabetów (JP/KR/SC/TC, tajski…) są tylko raportowane.
 2. `fontpl unity-napraw "<katalog gry>" -o work/fonts/unity` — naprawia wszystko naraz na kopiach:
-   TTF w zasobach `Font` (FontPL), atlasy statyczne (z naprawionego fontu źródłowego albo
-   złożone w atlasie), katalog Addressables (CRC przeliczone metodą sprawdzoną na oryginale;
-   wyzerowane tylko gdy nie da się go odtworzyć — z ostrzeżeniem). Wynik: zmienione pliki
-   w ścieżkach względem katalogu gry (gotowe `files` dla instalatora), `podglad/*.png`
-   do akceptacji wyglądu i `FONT-raport.md` (szkic `docs/FONT.md`). Ponowny odczyt
-   zapisanych plików jest automatyczny. `--tylko NAZWA` / `--pomin NAZWA` zawężają zakres.
+   TTF w zasobach `Font` (FontPL), atlasy statyczne w nowym (`m_GlyphTable`/`m_CharacterTable`)
+   i starym (`m_glyphInfoList`, TMP < 1.4) formacie (z naprawionego fontu źródłowego albo złożone
+   w atlasie), a z `--napraw-dynamiczne` także dynamiczne atlasy TMP (`m_IsReadable=True`,
+   osadzenie tekstur z `.resS` inline, `m_IsMultiAtlasTexturesEnabled=1`), oraz katalog Addressables
+   (CRC przeliczone metodą sprawdzoną na oryginale; wyzerowane tylko gdy nie da się go odtworzyć —
+   z ostrzeżeniem). Wynik: zmienione pliki w ścieżkach względem katalogu gry (gotowe `files` dla
+   instalatora), `podglad/*.png` do akceptacji wyglądu i `FONT-raport.md` (szkic `docs/FONT.md`).
+   Ponowny odczyt zapisanych plików jest automatyczny. `--tylko NAZWA` / `--pomin NAZWA` zawężają zakres.
 3. Pliki `.assets` bez typetree czytane są generatorem typetree z DLL gry (`TypeTreeGeneratorAPI`
    we wspólnym `.venv`), a gdy ten nie obsługuje gry (np. nowsze IL2CPP) — strukturą font assetu
    TMP pożyczoną z bundla tej samej gry. „NIECZYTELNY” zostaje tylko, gdy obie drogi zawiodą
-   (powód jest w raporcie). Stary format TMP (`m_glyphInfoList`) jest tylko raportowany.
+   (powód jest w raporcie). Stary format TMP (`m_glyphInfoList`, TMP < 1.4) jest obsługiwany
+   obok nowego (`m_GlyphTable`/`m_CharacterTable`) w `tmp-lista`, `tmp-wstaw`, `tmp-podglad`
+   i `unity-napraw`.
 4. Dalsza integracja (fallbacki, które etykiety używają którego fontu w runtime) — jak w SKILL.md.
 
 ## TextMeshPro: statyczny atlas w bundlu / `.assets`
 
 Nie pisz własnego patchera atlasu — FontPL robi to sam (UnityPy, wspólny `.venv`):
 
-1. `fontpl tmp-lista <bundle lub .assets>...` — font assety TMP, tryb (statyczny/dynamiczny),
-   rozmiar atlasu, punkt próbkowania, padding, tryb renderu, obecność fontu źródłowego
-   i brakujące litery (kod 3, gdy czegoś brakuje). Pliki `.assets` bez typetree:
+1. `fontpl tmp-lista <bundle lub .assets>...` — font assety TMP (nowy format
+   `m_GlyphTable`/`m_CharacterTable` i stary `m_glyphInfoList`, TMP < 1.4), tryb
+   (statyczny/dynamiczny), rozmiar atlasu, punkt próbkowania, padding, tryb renderu, obecność
+   fontu źródłowego i brakujące litery (kod 3, gdy czegoś brakuje). Pliki `.assets` bez typetree:
    `--typetree-z <bundle z TMP>`.
 2. `fontpl tmp-wstaw <plik> --ttf Font_PL.ttf -o work/fonts/patched/<plik> [--asset "Nazwa SDF"]`
    — renderuje brakujące litery w konwencji TMP (prostokąt i metryki jak FreeType, SDF
    z rozpiętością padding + 1 — zgodność z atlasem z edytora ≈ 3/255 na piksel), pakuje je
    w wolne miejsce atlasu (gdy brak — podwaja wysokość i aktualizuje `_TextureHeight`
-   materiałów), dopisuje glyph/character table i dziedziczy kerning po literze bazowej.
-   Oryginał jest czytany z miejsca i nigdy nienadpisywany; wynik jest od razu otwierany
-   ponownie i sprawdzany. `--ttf` to font z kompletem liter: oryginalny TTF gry albo wynik
-   `fontpl napraw`.
+   materiałów), dopisuje tablice glifów i znaków (także stary `m_glyphInfoList`, TMP < 1.4)
+   i dziedziczy kerning po literze bazowej. Oryginał jest czytany z miejsca i nigdy nienadpisywany;
+   wynik jest od razu otwierany ponownie i sprawdzany. `--ttf` to font z kompletem liter:
+   oryginalny TTF gry albo wynik `fontpl napraw`.
 3. `fontpl tmp-podglad work/fonts/patched/<plik> -o work/fonts/tmp.png [--asset …]` — napis
-   złożony z samego atlasu (to, co pokaże TMP) do akceptacji wyglądu.
+   złożony z samego atlasu (to, co pokaże TMP; obsługuje też stary format `m_glyphInfoList`)
+   do akceptacji wyglądu.
 
 Addressables: po zmianie bundla zaktualizuj CRC/rozmiar w katalogu (lekcje Unity). Assety
-dynamiczne z fontem źródłowym zwykle wystarczy uzupełnić w TTF; statyczne wymagają `tmp-wstaw`.
+dynamiczne z fontem źródłowym zwykle wystarczy uzupełnić w TTF (przy problemach użyj
+`unity-napraw --napraw-dynamiczne`: `m_IsReadable=True`, tekstury z `.resS` inline,
+`m_IsMultiAtlasTexturesEnabled=1`); statyczne wymagają `tmp-wstaw`.
 
 ## Gdy gra ma tylko atlas (brak TTF/OTF)
 
 Statyczny atlas TMP z `m_SourceFontFile = 0` (`tmp-lista` pokazuje „źródłowy font: nie”):
 najpierw poszukaj fontu źródłowego (nazwa kroju z `m_FaceInfo`, pliki gry, pełna wersja w sieci)
 i użyj `tmp-wstaw --ttf`. Bez niego uruchom `tmp-wstaw` **bez `--ttf`**: litera bazowa zostaje
-piksel w piksel z atlasu, a FontPL dorysowuje tylko znak — kreski i kropki z dawców w atlasie
-(`ó`/`Ó`, kropka nad `i`), ogonki i kreskę `ł` modelem dopasowanym do kroju odtworzonego
-z atlasu. Raport podaje źródło każdego znaku. **Nie odtwarzaj TTF z atlasu ręcznie**
+piksel w piksel z atlasu, a FontPL dorysowuje tylko znak — kreski i kropki kopiowane
+bezpośrednio z kafelków dawców w atlasie (`ó`/`Ó`, kropka nad `i`), ogonki i kreskę `ł`
+modelem dopasowanym do kroju odtworzonego z atlasu z adaptacyjną skalą rekonstrukcji.
+Raport podaje źródło każdego znaku. **Nie odtwarzaj TTF z atlasu ręcznie**
 (marching squares → TTF → SDF zaokrągla rogi i kosztuje dziesiątki kroków).
 
 ## Granice
 
-Fonty zmienne (`fvar`/CFF2) — najpierw instancja statyczna. Font z 65 535 glifami nie przyjmie
-nowych. Nowe glify nie mają hintingu. Ostrzeżenie „poniżej descendera” = silnik może przyciąć
-ogonek. FontPL zapisuje statyczne atlasy TMP (`tmp-wstaw`), ale nie paki innych silników ani katalogów Addressables — integracja jak w SKILL.md.
+Fonty zmienne (`fvar`/CFF2) bez `--instancja OSIE` (np. `wght=700` lub `default`) są blokowane;
+`--instancja` tworzy statyczną instancję przed naprawą (także w `unity-napraw`). Font z 65 535
+glifami wymaga `--nadpisz-nieuzywane` (odzyskuje sloty nieużywane lub z zakresów PUA/CJK). Nowe
+glify nie mają hintingu. Ostrzeżenie „poniżej descendera” / „powyżej ascendera” = silnik może przyciąć
+znak. FontPL zapisuje statyczne atlasy TMP w nowym (`m_GlyphTable`/`m_CharacterTable`, także
+multi-atlas i zewnętrzne tekstury `FileID != 0`) i starym (`m_glyphInfoList`, TMP < 1.4) formacie,
+przelicza katalogi Addressables (`catalog.bin` oraz `catalog.json`, w tym z przesuwaniem offsetów
+`m_EntryDataString`).
+(`m_glyphInfoList`, TMP < 1.4) formacie (`tmp-wstaw`, `unity-napraw`), dynamiczne atlasy TMP
+z `--napraw-dynamiczne` oraz katalogi Addressables (`katalog-aa`, `unity-napraw`), ale nie paki
+innych silników — integracja jak w SKILL.md.

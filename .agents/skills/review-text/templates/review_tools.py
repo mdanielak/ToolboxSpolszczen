@@ -80,7 +80,7 @@ def render(rows):
 # Dopasuj składnię do gry. Nazwane/numerowane argumenty mogą zmieniać kolejność,
 # anonimowe printf (%s, %d, gwiazdki bez numeru) i format ({}, {:d}) — nie.
 PRINTF = re.compile(
-    r"%(?:(?P<position>[1-9]\d*)\$)?[-+ #0']*"
+    r"%(?:(?P<position>[1-9]\d*)\$)?[-+#0']*"
     r'(?:\d+|\*(?:[1-9]\d*\$)?)?(?:\.(?:\d+|\*(?:[1-9]\d*\$)?))?'
     r'(?:hh|ll|[hlLjzt])?[diouxXeEfFgGaAcspn]')
 TOKENS = re.compile(r'%%|\{\{|\}\}|\{[^{}]*\}|' + PRINTF.pattern + r'|\\[nrt]|\[[^\[\]]+\]')

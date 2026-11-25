@@ -107,8 +107,9 @@ def ogonek_root(profile: FontProfile, base: str,
     model = model or ogonek_model(profile)
     left, right, _ = foot(profile, base)
     box = profile.box(base)
-    stem = profile.cap_stem if base.isupper() else profile.stem
-    x = right - model.attach_k(base) * stem
+    upper = base.isupper() or profile.all_caps
+    stem = profile.cap_stem if upper else profile.stem
+    x = right - model.attach_k(base.upper() if profile.all_caps else base) * stem
     # nie dalej niż do prawej krawędzi tuszu litery: ogonek musi z czegoś wyrastać
     x = min(max(x, left + min(stem, right - left) * 0.5), max(right, box.x1 - stem * 0.25))
     below = g.v_spans(profile.path(base), x)
@@ -132,7 +133,8 @@ def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) ->
     scale = em * (profile.x_height / (em * 0.5)) ** model.size_by_xheight
     root = ogonek_root(profile, base, model)
     axis = ogonek_axis(model, scale, root)
-    stem = profile.cap_stem if base.isupper() else profile.stem
+    upper = base.isupper() or profile.all_caps
+    stem = profile.cap_stem if upper else profile.stem
     t0 = min(max(stem * model.root, em * 0.03), em * 0.11)
     widths = []
     for i in range(len(axis)):
@@ -190,7 +192,7 @@ def stem_span(profile: FontProfile, base: str,
     """Laska ``l``/``L``: (lewa, prawa krawędź na wysokości kreski, wysokość)."""
     model = model or stroke_model(profile)
     path, box = profile.path(base), profile.box(base)
-    upper = base.isupper()
+    upper = base.isupper() or profile.all_caps
     y = box.y0 + box.height * (model.center_upper if upper else model.center)
     spans = g.h_spans(path, y) or [(box.x0, box.x1)]
     # laska to skrajnie lewy odcinek (w "L" po prawej jest jeszcze stopka niżej)
@@ -200,7 +202,7 @@ def stem_span(profile: FontProfile, base: str,
 def stroke(profile: FontProfile, base: str, model: StrokeModel | None = None) -> pathops.Path:
     """Ukośna kreska przez laskę, z pionowo ściętymi końcami."""
     model = model or stroke_model(profile)
-    upper = base.isupper()
+    upper = base.isupper() or profile.all_caps
     left_edge, right_edge, cy = stem_span(profile, base, model)
     em = profile.upm
     x0 = left_edge - em * (model.left_upper if upper else model.left)
@@ -218,7 +220,13 @@ def stroke(profile: FontProfile, base: str, model: StrokeModel | None = None) ->
 def acute_size(profile: FontProfile, upper: bool) -> tuple[float, float]:
     """(odstęp od litery, wysokość) rysowanej kreski."""
     em = profile.upm
-    return em * (0.05 if upper else 0.075), em * (0.13 if upper else 0.17)
+    if upper:
+        height = min(max(profile.cap_height * 0.22, em * 0.10), em * 0.17)
+        gap = min(max(em * 0.05, em * 0.035), em * 0.07)
+    else:
+        height = min(max(profile.x_height * 0.33, em * 0.11), em * 0.19)
+        gap = min(max(em * 0.06, em * 0.04), em * 0.085)
+    return gap, height
 
 
 def acute(profile: FontProfile, center: tuple[float, float], upper: bool) -> pathops.Path:
@@ -227,14 +235,17 @@ def acute(profile: FontProfile, center: tuple[float, float], upper: bool) -> pat
     ``center`` to środek znaku - już z poprawką na kursywę (``Composer.anchor``);
     kształt jest rysowany prosto i pochylany razem z krojem wokół tego środka.
     """
+    em = profile.upm
     stem = profile.cap_stem if upper else profile.stem
     _, height = acute_size(profile, upper)
     run = height * 0.75
     cx, cy = center
-    axis = [(cx - run / 2, cy - height / 2), (cx + run / 2, cy + height / 2)]
-    wide, narrow = stem * 0.95, stem * 0.45
-    shape = g.stroke_along(g.cubic_points(axis[0], axis[0], axis[1], axis[1], 4),
-                           [narrow + (wide - narrow) * i / 4 for i in range(5)])
+    x0, y0 = cx - run / 2, cy - height / 2
+    x1, y1 = cx + run / 2, cy + height / 2
+    pts = [(x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4) for i in range(5)]
+    wide = min(max(stem * 0.90, em * 0.035), height * 0.65)
+    narrow = min(max(stem * 0.40, em * 0.018), wide * 0.60)
+    shape = g.stroke_along(pts, [narrow + (wide - narrow) * i / 4 for i in range(5)])
     if profile.slant:
         shape = g.sheared(shape, profile.slant, cy)
     return shape

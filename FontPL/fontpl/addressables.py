@@ -149,14 +149,34 @@ def update_catalog_json(catalog: bytes, name: str, old: bytes, new: bytes) -> tu
         return out.replace(f'"m_BundleSize":{len(old)}', f'"m_BundleSize":{len(new)}', 1)
 
     patched = patch(crc)
-    if len(patched) > len(entry) and crc:
-        # brak miejsca na dłuższe liczby: CRC 0 skraca wpis (kontrola wyłączona)
-        crc, note = 0, "UWAGA: brak miejsca na nowe CRC - kontrola CRC wyłączona (0)"
-        patched = patch(0)
-    if len(patched) > len(entry):
-        raise ValueError(f"catalog.json: nowy wpis {name} dłuższy od starego - wymaga przeliczenia przesunięć")
-    patched = patched[:-1] + " " * (len(entry) - len(patched)) + "}"   # ta sama długość, poprawny JSON
-    extra = extra[:start] + patched.encode("utf-16-le") + extra[end:]
+    if len(patched) <= len(entry):
+        patched = patched[:-1] + " " * (len(entry) - len(patched)) + "}"   # ta sama długość, poprawny JSON
+        extra = extra[:start] + patched.encode("utf-16-le") + extra[end:]
+    elif (start >= 4 and struct.unpack_from("<I", extra, start - 4)[0] == (end - start)
+            and "m_EntryDataString" in data):
+        new_bytes = patched.encode("utf-16-le")
+        delta = len(new_bytes) - (end - start)
+        extra = extra[:start - 4] + struct.pack("<I", len(new_bytes)) + new_bytes + extra[end:]
+        entry_data = bytearray(base64.b64decode(data["m_EntryDataString"]))
+        if len(entry_data) >= 4:
+            count = struct.unpack_from("<i", entry_data, 0)[0]
+            for i in range(count):
+                off = 4 + i * 28 + 16
+                if off + 4 > len(entry_data):
+                    break
+                idx = struct.unpack_from("<i", entry_data, off)[0]
+                if idx >= start:
+                    struct.pack_into("<i", entry_data, off, idx + delta)
+        data["m_EntryDataString"] = base64.b64encode(bytes(entry_data)).decode("ascii")
+    else:
+        if crc:
+            # brak miejsca na dłuższe liczby: CRC 0 skraca wpis (kontrola wyłączona)
+            crc, note = 0, "UWAGA: brak miejsca na nowe CRC - kontrola CRC wyłączona (0)"
+            patched = patch(0)
+        if len(patched) > len(entry):
+            raise ValueError(f"catalog.json: nowy wpis {name} dłuższy od starego - wymaga przeliczenia przesunięć")
+        patched = patched[:-1] + " " * (len(entry) - len(patched)) + "}"   # ta sama długość, poprawny JSON
+        extra = extra[:start] + patched.encode("utf-16-le") + extra[end:]
     data["m_ExtraDataString"] = base64.b64encode(extra).decode("ascii")
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return text.encode("utf-8"), CatalogChange(name, len(old), len(new), old_crc, crc, note)

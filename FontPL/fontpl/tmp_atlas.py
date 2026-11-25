@@ -27,7 +27,7 @@ import numpy as np
 from fontTools.ttLib import TTFont
 
 from . import coverage as cov
-from .polish import BY_CHAR
+from .polish import BY_CHAR, Mark
 from .render import sdf
 
 # GlyphRenderMode z TextCore. Pole odległości: SDF, SDF8, SDF16, SDF32, SDFAA, SDFAA_HINTED.
@@ -192,21 +192,130 @@ def _blit(atlas: np.ndarray, box: dict, image: np.ndarray) -> None:
     atlas[top:top + image.shape[0], box["m_X"]:box["m_X"] + image.shape[1]] = image
 
 
-def _grow(t: dict, atlas: np.ndarray) -> np.ndarray:
-    """Podwaja wysokość atlasu; dotychczasowe glify zostają w tych samych współrzędnych."""
+def is_old_format(t: dict) -> bool:
+    """Czy font asset pochodzi ze starego TMP (< 1.4: ``m_glyphInfoList``)."""
+    return "m_glyphInfoList" in t and "m_GlyphTable" not in t
+
+
+def _render_mode(t: dict) -> int:
+    if is_old_format(t):
+        raw = int((t.get("fontCreationSettings") or {}).get("renderMode", 6))
+        if raw in SDF_MODES or raw in HINTED_MODES or raw in (4117, 4118):
+            return raw
+        if raw == 0:
+            return 4117
+        if raw == 1:
+            return 4121
+        if raw == 2:
+            return 4118
+        if raw == 3:
+            return 4122
+        return 4134
+    return int(t.get("m_AtlasRenderMode", 4165))
+
+
+def _atlas_info(t: dict) -> tuple[int, int, int, float, float, float]:
+    """``(atlas_w, atlas_h, pad, point_size, ascent, descent)`` dla obu formatów TMP."""
+    if is_old_format(t):
+        info = t.get("m_fontInfo") or {}
+        w = int(info.get("AtlasWidth", 0))
+        h = int(info.get("AtlasHeight", 0))
+        pad = int(info.get("Padding", 5))
+        pt = float(info.get("PointSize", 32))
+        ascent = float(info.get("Ascender", h * 0.1))
+        descent = float(info.get("Descender", -ascent * 0.3))
+        return w, h, pad, pt, ascent, descent
+    w = int(t["m_AtlasWidth"])
+    h = int(t["m_AtlasHeight"])
+    pad = int(t["m_AtlasPadding"])
+    face = t.get("m_FaceInfo") or {}
+    pt = float(face.get("m_PointSize", 32))
+    ascent = float(face.get("m_AscentLine", h * 0.1))
+    descent = float(face.get("m_DescentLine", -ascent * 0.3))
+    return w, h, pad, pt, ascent, descent
+
+
+def _pages(atlas: np.ndarray | list[np.ndarray] | tuple[np.ndarray, ...]) -> list[np.ndarray]:
+    return list(atlas) if isinstance(atlas, (list, tuple)) else [atlas]
+
+
+def _page(atlas: np.ndarray | list[np.ndarray] | tuple[np.ndarray, ...], glyph: dict) -> np.ndarray:
+    pages = _pages(atlas)
+    return pages[min(int(glyph.get("m_AtlasIndex", 0)), len(pages) - 1)]
+
+
+def _normalized_glyphs(t: dict, atlas_h: int) -> dict[int, dict]:
+    """Mapa ``glyph_index -> znormalizowany słownik`` niezależna od wersji TMP."""
+    if not is_old_format(t):
+        return {g["m_Index"]: g for g in t.get("m_GlyphTable") or []}
+    out = {}
+    for g in t.get("m_glyphInfoList") or []:
+        gid = int(g["id"])
+        gw, gh = int(round(g["width"])), int(round(g["height"]))
+        gx, gy = int(round(g["x"])), atlas_h - int(round(g["y"] + g["height"]))
+        out[gid] = {
+            "m_Index": gid,
+            "m_AtlasIndex": int(g.get("atlasIndex", 0)),
+            "m_Metrics": {
+                "m_Width": float(g["width"]),
+                "m_Height": float(g["height"]),
+                "m_HorizontalBearingX": float(g["xOffset"]),
+                "m_HorizontalBearingY": float(g["yOffset"]),
+                "m_HorizontalAdvance": float(g["xAdvance"]),
+            },
+            "m_GlyphRect": _rect(gx, gy, gw, gh),
+        }
+    return out
+
+
+def _grow(t: dict, atlas: np.ndarray, free_rects: list[dict] | None = None) -> np.ndarray:
+    """Podwaja wysokość atlasu; dotychczasowe glify zachowują pozycję w teksturze."""
     old_h, w = atlas.shape
     bigger = np.zeros((old_h * 2, w), dtype=atlas.dtype)
     bigger[old_h:] = atlas                      # dół tekstury (Y od 0) bez zmian
-    t["m_FreeGlyphRects"] = list(t.get("m_FreeGlyphRects") or []) + [_rect(0, old_h, w, old_h)]
-    t["m_AtlasHeight"] = old_h * 2
-    if isinstance(t.get("m_CreationSettings"), dict) and "atlasHeight" in t["m_CreationSettings"]:
-        t["m_CreationSettings"]["atlasHeight"] = old_h * 2
+    added_free = _rect(0, old_h, w, old_h)
+    if free_rects is not None:
+        free_rects.append(added_free)
+    if is_old_format(t):
+        if isinstance(t.get("m_fontInfo"), dict):
+            t["m_fontInfo"]["AtlasHeight"] = old_h * 2
+        if isinstance(t.get("fontCreationSettings"), dict) and "atlasHeight" in t["fontCreationSettings"]:
+            t["fontCreationSettings"]["atlasHeight"] = old_h * 2
+        for g in t.get("m_glyphInfoList") or []:
+            g["y"] = float(g["y"]) + old_h
+    else:
+        t["m_FreeGlyphRects"] = list(t.get("m_FreeGlyphRects") or []) + [added_free]
+        t["m_AtlasHeight"] = old_h * 2
+        if isinstance(t.get("m_CreationSettings"), dict) and "atlasHeight" in t["m_CreationSettings"]:
+            t["m_CreationSettings"]["atlasHeight"] = old_h * 2
     return bigger
 
 
 # --- wpisy ------------------------------------------------------------------------
 
 def _inherit_kerning(t: dict, new_from_base: dict[int, int]) -> int:
+    if is_old_format(t):
+        info = t.get("m_kerningInfo") or {}
+        pairs = info.get("kerningPairs")
+        if not pairs or not new_from_base:
+            return 0
+        by_base: dict[int, list[int]] = {}
+        for new, base in new_from_base.items():
+            by_base.setdefault(base, []).append(new)
+        seen = {(int(p["AscII_Left"]), int(p["AscII_Right"])) for p in pairs}
+        added = 0
+        for p in list(pairs):
+            first, second = int(p["AscII_Left"]), int(p["AscII_Right"])
+            for a in [first] + by_base.get(first, []):
+                for b in [second] + by_base.get(second, []):
+                    if (a, b) in seen:
+                        continue
+                    seen.add((a, b))
+                    clone = copy.deepcopy(p)
+                    clone["AscII_Left"], clone["AscII_Right"] = a, b
+                    pairs.append(clone)
+                    added += 1
+        return added
     fft = t.get("m_FontFeatureTable") or {}
     records = fft.get("m_GlyphPairAdjustmentRecords")
     if not records or not new_from_base:
@@ -235,28 +344,58 @@ def _inherit_kerning(t: dict, new_from_base: dict[int, int]) -> int:
 
 def characters(t: dict) -> dict[int, int]:
     """Kod znaku -> indeks glifu."""
+    if is_old_format(t):
+        return {int(g["id"]): int(g["id"]) for g in (t.get("m_glyphInfoList") or []) if g.get("id") is not None}
     return {c["m_Unicode"]: c["m_GlyphIndex"] for c in t.get("m_CharacterTable") or []}
 
 
+def _initial_free_rects(t: dict, atlas_w: int, atlas_h: int, pad: int, atlas_index: int = 0) -> list[dict]:
+    if not is_old_format(t):
+        if atlas_index == 0:
+            return [r for r in (t.get("m_FreeGlyphRects") or []) if r["m_Width"] > 0 and r["m_Height"] > 0]
+        free = [_rect(0, 0, atlas_w, atlas_h)]
+        for g in t.get("m_GlyphTable") or []:
+            if int(g.get("m_AtlasIndex", 0)) != atlas_index:
+                continue
+            r = g["m_GlyphRect"]
+            if r["m_Width"] <= 0 or r["m_Height"] <= 0:
+                continue
+            free = split_free(
+                free,
+                _rect(r["m_X"] - pad, r["m_Y"] - pad, r["m_Width"] + 2 * pad, r["m_Height"] + 2 * pad),
+            )
+        return free
+    free = [_rect(0, 0, atlas_w, atlas_h)]
+    for g in t.get("m_glyphInfoList") or []:
+        gw, gh = int(round(g["width"])), int(round(g["height"]))
+        if gw <= 0 or gh <= 0:
+            continue
+        used = _rect(int(round(g["x"])) - pad, atlas_h - int(round(g["y"] + g["height"])) - pad,
+                     gw + 2 * pad, gh + 2 * pad)
+        free = split_free(free, used)
+    return free
+
+
 def patch(t: dict, atlas: np.ndarray, tiles: list[Tile], replace: bool = False,
-          gid_from_font: bool = False, allow_grow: bool = True) -> tuple[np.ndarray, PatchReport]:
+          gid_from_font: bool = False, allow_grow: bool = True,
+          atlas_index: int = 0) -> tuple[np.ndarray, PatchReport]:
     """Wstawia kafelki do atlasu i tabel font assetu. Zwraca (nowy atlas, raport).
 
-    ``t`` jest modyfikowany w miejscu. ``gid_from_font`` - indeks glifu z fontu
-    źródłowego (dla assetów dynamicznych z tym samym fontem); domyślnie kolejne
-    wolne indeksy.
+    ``t`` jest modyfikowany w miejscu (obsługiwany jest nowy i stary format TMP).
     """
     report = PatchReport()
-    pad = int(t["m_AtlasPadding"])
+    old_fmt = is_old_format(t)
+    atlas_w, atlas_h, pad, _, _, _ = _atlas_info(t)
     atlas = atlas.copy()
-    if atlas.shape != (int(t["m_AtlasHeight"]), int(t["m_AtlasWidth"])):
-        raise ValueError(f"atlas {atlas.shape[::-1]} nie zgadza się z assetem "
-                         f"{t['m_AtlasWidth']}x{t['m_AtlasHeight']}")
-    t.setdefault("m_UsedGlyphRects", [])
-    t["m_FreeGlyphRects"] = [r for r in (t.get("m_FreeGlyphRects") or [])
-                             if r["m_Width"] > 0 and r["m_Height"] > 0]
+    if atlas_index == 0 and atlas.shape != (atlas_h, atlas_w):
+        raise ValueError(f"atlas {atlas.shape[::-1]} nie zgadza się z assetem {atlas_w}x{atlas_h}")
+    free_rects = _initial_free_rects(t, atlas.shape[1], atlas.shape[0], pad, atlas_index=atlas_index)
     chars = characters(t)
-    glyphs = {g["m_Index"]: g for g in t["m_GlyphTable"]}
+    if old_fmt:
+        glyphs = {}
+    else:
+        t.setdefault("m_UsedGlyphRects", [])
+        glyphs = {g["m_Index"]: g for g in t["m_GlyphTable"]}
     next_gid = max(glyphs, default=0) + 1
     new_from_base: dict[int, int] = {}
     for tile in sorted(tiles, key=lambda tl: -(tl.rect_h + 2 * pad) * (tl.rect_w + 2 * pad)):
@@ -265,62 +404,86 @@ def patch(t: dict, atlas: np.ndarray, tiles: list[Tile], replace: bool = False,
             report.skipped.append((tile.char, "asset już ma ten znak"))
             continue
         w, h = tile.rect_w + 2 * pad, tile.rect_h + 2 * pad
-        box = _place(t["m_FreeGlyphRects"], w, h)
+        box = _place(free_rects, w, h)
         while box is None or not _clear_area(atlas, box):
             if box is not None:  # wolny prostokąt, ale z tuszem - nie ufamy mu
-                t["m_FreeGlyphRects"] = split_free(t["m_FreeGlyphRects"], box)
+                free_rects = split_free(free_rects, box)
+                if not old_fmt and atlas_index == 0:
+                    t["m_FreeGlyphRects"] = free_rects
             elif not allow_grow or atlas.shape[0] >= 8192:
                 raise ValueError(f"brak miejsca w atlasie na „{tile.char}”")
             else:
-                atlas = _grow(t, atlas)
+                atlas = _grow(t, atlas, free_rects)
                 report.grown_to = (atlas.shape[1], atlas.shape[0])
-            box = _place(t["m_FreeGlyphRects"], w, h)
+            box = _place(free_rects, w, h)
         _blit(atlas, box, tile.image)
-        t["m_UsedGlyphRects"].append(box)
-        t["m_FreeGlyphRects"] = split_free(t["m_FreeGlyphRects"], box)
-        if gid_from_font and tile.font_gid and tile.font_gid not in glyphs:
-            gid = tile.font_gid
+        free_rects = split_free(free_rects, box)
+        if old_fmt:
+            glyph_y = float(atlas.shape[0] - (box["m_Y"] + pad + tile.rect_h))
+            entry = {
+                "id": code,
+                "x": float(box["m_X"] + pad),
+                "y": glyph_y,
+                "width": float(tile.rect_w),
+                "height": float(tile.rect_h),
+                "xOffset": float(tile.metrics["m_HorizontalBearingX"]),
+                "yOffset": float(tile.metrics["m_HorizontalBearingY"]),
+                "xAdvance": float(tile.metrics["m_HorizontalAdvance"]),
+                "scale": 1.0,
+            }
+            if code in chars and replace:
+                t["m_glyphInfoList"] = [g for g in t["m_glyphInfoList"] if int(g["id"]) != code]
+            t["m_glyphInfoList"].append(entry)
+            chars[code] = code
+            gid = code
         else:
-            gid = next_gid
-        next_gid = max(next_gid, gid) + 1
-        glyph = {"m_Index": gid, "m_Metrics": dict(tile.metrics),
-                 "m_GlyphRect": _rect(box["m_X"] + pad, box["m_Y"] + pad, tile.rect_w, tile.rect_h),
-                 "m_Scale": 1.0, "m_AtlasIndex": 0}
-        if t["m_GlyphTable"] and "m_ClassDefinitionType" in t["m_GlyphTable"][0]:
-            glyph["m_ClassDefinitionType"] = 0
-        if code in chars and replace:
-            t["m_CharacterTable"] = [c for c in t["m_CharacterTable"] if c["m_Unicode"] != code]
-        t["m_GlyphTable"].append(glyph)
-        glyphs[gid] = glyph
-        t["m_CharacterTable"].append({"m_ElementType": 1, "m_Unicode": code, "m_GlyphIndex": gid,
-                                      "m_Scale": 1.0})
-        chars[code] = gid
+            if atlas_index == 0:
+                t["m_UsedGlyphRects"].append(box)
+                t["m_FreeGlyphRects"] = free_rects
+            if gid_from_font and tile.font_gid and tile.font_gid not in glyphs:
+                gid = tile.font_gid
+            else:
+                gid = next_gid
+            next_gid = max(next_gid, gid) + 1
+            glyph = {"m_Index": gid, "m_Metrics": dict(tile.metrics),
+                     "m_GlyphRect": _rect(box["m_X"] + pad, box["m_Y"] + pad, tile.rect_w, tile.rect_h),
+                     "m_Scale": 1.0, "m_AtlasIndex": atlas_index}
+            if t["m_GlyphTable"] and "m_ClassDefinitionType" in t["m_GlyphTable"][0]:
+                glyph["m_ClassDefinitionType"] = 0
+            if code in chars and replace:
+                t["m_CharacterTable"] = [c for c in t["m_CharacterTable"] if c["m_Unicode"] != code]
+            t["m_GlyphTable"].append(glyph)
+            glyphs[gid] = glyph
+            t["m_CharacterTable"].append({"m_ElementType": 1, "m_Unicode": code, "m_GlyphIndex": gid,
+                                          "m_Scale": 1.0})
+            chars[code] = gid
         letter = BY_CHAR.get(tile.char)
         if letter and ord(letter.base) in chars:
             new_from_base[gid] = chars[ord(letter.base)]
         report.added.append(tile.char)
     report.kerning_pairs = _inherit_kerning(t, new_from_base)
-    t["m_GlyphTable"].sort(key=lambda g: g["m_Index"])
-    t["m_CharacterTable"].sort(key=lambda c: c["m_Unicode"])
+    if old_fmt:
+        t["m_glyphInfoList"].sort(key=lambda g: int(g["id"]))
+    else:
+        t["m_GlyphTable"].sort(key=lambda g: g["m_Index"])
+        t["m_CharacterTable"].sort(key=lambda c: c["m_Unicode"])
     return atlas, report
 
 
 # --- podgląd z samego atlasu ----------------------------------------------------------
 
-def render_text(t: dict, atlas: np.ndarray, text: str, scale: float = 1.0,
+def render_text(t: dict, atlas: np.ndarray | list[np.ndarray], text: str, scale: float = 1.0,
                 render_mode: int | None = None) -> np.ndarray:
     """Napis złożony z kafelków atlasu - to, co pokaże TMP (bez efektów materiału).
 
     Wynik: obraz w skali szarości (0 = tło, 255 = tusz), wiersz 0 = góra.
     Znak spoza assetu rysuje się jako pusta ramka.
     """
-    mode = render_mode if render_mode is not None else int(t.get("m_AtlasRenderMode", 4165))
-    pad = int(t["m_AtlasPadding"])
-    face = t.get("m_FaceInfo") or {}
-    ascent = float(face.get("m_AscentLine", t["m_AtlasHeight"] * 0.1))
-    descent = float(face.get("m_DescentLine", -ascent * 0.3))
+    pages = _pages(atlas)
+    mode = render_mode if render_mode is not None else _render_mode(t)
+    _, _, pad, _, ascent, descent = _atlas_info(t)
     chars = characters(t)
-    glyphs = {g["m_Index"]: g for g in t["m_GlyphTable"]}
+    glyphs = _normalized_glyphs(t, pages[0].shape[0])
     k = scale
     width = int(sum(glyphs[chars[ord(c)]]["m_Metrics"]["m_HorizontalAdvance"] if ord(c) in chars
                     else ascent * 0.6 for c in text) * k) + 4 * pad + 8
@@ -328,7 +491,6 @@ def render_text(t: dict, atlas: np.ndarray, text: str, scale: float = 1.0,
     out = np.zeros((height, width), dtype=np.float32)
     base = 4 + ascent * k
     pen = 4.0
-    H = atlas.shape[0]
     from PIL import Image
     for c in text:
         gid = chars.get(ord(c))
@@ -341,10 +503,12 @@ def render_text(t: dict, atlas: np.ndarray, text: str, scale: float = 1.0,
             pen += w
             continue
         g = glyphs[gid]
+        tex = _page(pages, g)
+        H = tex.shape[0]
         m, r = g["m_Metrics"], g["m_GlyphRect"]
         if r["m_Width"] and r["m_Height"]:
             top = H - (r["m_Y"] + r["m_Height"] + pad)
-            tile = atlas[max(top, 0):top + r["m_Height"] + 2 * pad, r["m_X"] - pad:r["m_X"] + r["m_Width"] + pad]
+            tile = tex[max(top, 0):top + r["m_Height"] + 2 * pad, r["m_X"] - pad:r["m_X"] + r["m_Width"] + pad]
             # kafelek z marginesem skalujemy do metryk (jak quad TMP), z tym samym marginesem
             tw = max(1, int(round((m["m_Width"] + 2 * pad * m["m_Width"] / r["m_Width"]) * k)))
             th = max(1, int(round((m["m_Height"] + 2 * pad * m["m_Height"] / r["m_Height"]) * k)))
@@ -372,18 +536,25 @@ def _frame_left_top(metrics: dict, render_mode: int) -> tuple[int, int]:
     return left, top
 
 
-def glyph_tile(t: dict, atlas: np.ndarray, glyph: dict) -> np.ndarray:
+def glyph_tile(t: dict, atlas: np.ndarray | list[np.ndarray], glyph: dict) -> np.ndarray:
     """Kafelek glifu z atlasu razem z marginesem (wiersz 0 = góra)."""
-    pad = int(t["m_AtlasPadding"])
-    r = glyph["m_GlyphRect"]
-    top = atlas.shape[0] - (r["m_Y"] + r["m_Height"] + pad)
+    tex = _page(atlas, glyph)
+    _, _, pad, _, _, _ = _atlas_info(t)
+    if "m_GlyphRect" not in glyph:
+        gw, gh = int(round(glyph["width"])), int(round(glyph["height"]))
+        gx = int(round(glyph["x"]))
+        top = int(round(glyph["y"])) - pad
+        r = _rect(gx, tex.shape[0] - (int(round(glyph["y"])) + gh), gw, gh)
+    else:
+        r = glyph["m_GlyphRect"]
+        top = tex.shape[0] - (r["m_Y"] + r["m_Height"] + pad)
     out = np.zeros((r["m_Height"] + 2 * pad, r["m_Width"] + 2 * pad), dtype=np.uint8)
-    src = atlas[max(top, 0):top + out.shape[0], max(r["m_X"] - pad, 0):r["m_X"] + r["m_Width"] + pad]
+    src = tex[max(top, 0):top + out.shape[0], max(r["m_X"] - pad, 0):r["m_X"] + r["m_Width"] + pad]
     out[:src.shape[0], :src.shape[1]] = src
     return out
 
 
-def reconstruct_font(t: dict, atlas: np.ndarray, scale: int = RECONSTRUCT) -> TTFont:
+def reconstruct_font(t: dict, atlas: np.ndarray | list[np.ndarray], scale: int = RECONSTRUCT) -> TTFont:
     """Font odtworzony z kafelków atlasu - tylko do pomiarów kroju przez FontPL.
 
     Kontur to granica 0,5 pola odległości w ``scale``-krotnym powiększeniu
@@ -397,10 +568,12 @@ def reconstruct_font(t: dict, atlas: np.ndarray, scale: int = RECONSTRUCT) -> TT
 
     from . import geometry as g
 
-    pad = int(t["m_AtlasPadding"])
-    mode = int(t.get("m_AtlasRenderMode", 4165))
+    pages = _pages(atlas)
+    _, _, pad, point_size, raw_ascent, raw_descent = _atlas_info(t)
+    mode = _render_mode(t)
     face = t.get("m_FaceInfo") or {}
-    glyphs = {gl["m_Index"]: gl for gl in t["m_GlyphTable"]}
+    old_info = t.get("m_fontInfo") or {}
+    glyphs = _normalized_glyphs(t, pages[0].shape[0])
     order, cmap, outlines, metrics = [".notdef"], {}, {".notdef": pathops.Path()}, {".notdef": (0, 0)}
     for code, gid in sorted(characters(t).items()):
         glyph = glyphs.get(gid)
@@ -410,7 +583,7 @@ def reconstruct_font(t: dict, atlas: np.ndarray, scale: int = RECONSTRUCT) -> TT
         m, r = glyph["m_Metrics"], glyph["m_GlyphRect"]
         path = pathops.Path()
         if r["m_Width"] and r["m_Height"]:
-            tile = glyph_tile(t, atlas, glyph)
+            tile = glyph_tile(t, pages, glyph)
             big = np.asarray(Image.fromarray(tile).resize((tile.shape[1] * scale, tile.shape[0] * scale),
                                                           Image.BICUBIC)) >= 128
             left, top = _frame_left_top(m, mode)
@@ -426,7 +599,7 @@ def reconstruct_font(t: dict, atlas: np.ndarray, scale: int = RECONSTRUCT) -> TT
         cmap[code] = name
         outlines[name] = path
         metrics[name] = (round(m["m_HorizontalAdvance"] * scale), round(path.bounds[0]) if not g.is_empty(path) else 0)
-    upm = int(min(max(round(float(face.get("m_PointSize", 32)) * scale), 16), 16384))
+    upm = int(min(max(round(point_size * scale), 16), 16384))
     fb = FontBuilder(upm, isTTF=True)
     fb.setupGlyphOrder(order)
     fb.setupCharacterMap(cmap)
@@ -437,24 +610,127 @@ def reconstruct_font(t: dict, atlas: np.ndarray, scale: int = RECONSTRUCT) -> TT
         pens[name] = pen.glyph()
     fb.setupGlyf(pens)
     fb.setupHorizontalMetrics(metrics)
-    ascent = round(float(face.get("m_AscentLine", upm / scale * 0.8)) * scale)
-    descent = round(float(face.get("m_DescentLine", -upm / scale * 0.2)) * scale)
+    ascent = round(raw_ascent * scale)
+    descent = round(raw_descent * scale)
     fb.setupHorizontalHeader(ascent=ascent, descent=descent)
-    fb.setupNameTable({"familyName": str(face.get("m_FamilyName") or t.get("m_Name", "Atlas")),
-                       "styleName": str(face.get("m_StyleName") or "Regular")})
+    fb.setupNameTable({
+        "familyName": str(face.get("m_FamilyName") or old_info.get("Name") or t.get("m_Name", "Atlas")),
+        "styleName": str(face.get("m_StyleName") or "Regular"),
+    })
     fb.setupOS2(sTypoAscender=ascent, sTypoDescender=descent, usWinAscent=ascent, usWinDescent=-descent)
     fb.setupPost()
     return fb.font
 
 
-def tiles_from_atlas(t: dict, atlas: np.ndarray, chars: str, spread: float | None = None,
-                     scale: int = RECONSTRUCT) -> tuple[list[Tile], dict[str, str]]:
+def _direct_atlas_mark(
+    t: dict, atlas: np.ndarray, glyphs: dict[int, dict], have: dict[int, int],
+    profile, scale: int, mode: int, pad: int, letter, method: str, source: str,
+    mark, left: int, top: int, w: int, h: int, mark_px: np.ndarray,
+) -> np.ndarray | None:
+    """Kopiuje znak diakrytyczny (kreskę/kropkę) wprost z kafelka dawcy w atlasie."""
+    from PIL import Image
+
+    from . import donors
+    from . import geometry as g
+
+    if letter.mark not in (Mark.ACUTE, Mark.DOT) or method != "font" or "lustro" in source or " z " not in source:
+        return None
+    tag = source.split(" z ", 1)[1].strip()
+    if tag.startswith("U+"):
+        try:
+            src_char = chr(int(tag[2:], 16))
+        except ValueError:
+            return None
+    elif len(tag) == 1:
+        src_char = tag
+    else:
+        return None
+    donor_gid = have.get(ord(src_char))
+    donor_glyph = glyphs.get(donor_gid) if donor_gid is not None else None
+    if donor_glyph is None or not donor_glyph["m_GlyphRect"]["m_Width"] or not donor_glyph["m_GlyphRect"]["m_Height"]:
+        return None
+    if not profile.has(src_char):
+        return None
+
+    pair_bases = dict(donors.ACUTE_PAIRS_LOWER + donors.ACUTE_PAIRS_UPPER
+                      + donors.DOT_PAIRS_LOWER + donors.DOT_PAIRS_UPPER)
+    m_box = g.bounds(mark)
+    if m_box is None:
+        return None
+    donor_mark_box = None
+    src_base_y1: float | None = None
+    if src_char in pair_bases and profile.has(pair_bases[src_char]):
+        base_ch = pair_bases[src_char]
+        base_box = profile.box(base_ch)
+        if base_box is not None:
+            src_base_y1 = base_box.y1
+            diff = donors._above(g.difference(profile.path(src_char), profile.path(base_ch)), base_box)
+            donor_mark_box = g.bounds(diff)
+    elif src_char in ("i", "j"):
+        parts = g.contours(profile.path(src_char))
+        matching = []
+        for idx, part in enumerate(parts):
+            pb = g.bounds(part)
+            if pb and abs(pb.width - m_box.width) <= 2.0 and abs(pb.height - m_box.height) <= 2.0:
+                matching.append((pb.y1, idx, pb))
+        if matching:
+            matching.sort(reverse=True)
+            _, best_idx, donor_mark_box = matching[0]
+            other_tops = [g.bounds(p).y1 for i, p in enumerate(parts) if i != best_idx and g.bounds(p)]
+            src_base_y1 = max(other_tops) if other_tops else None
+    else:
+        donor_mark_box = profile.box(src_char)
+
+    if donor_mark_box is None:
+        return None
+
+    mx0_px, my0_px, mx1_px, my1_px = (v / scale for v in mark.bounds)
+    shift_x = mx0_px - donor_mark_box.x0 / scale
+    shift_y = my1_px - donor_mark_box.y1 / scale
+    d_left, d_top = _frame_left_top(donor_glyph["m_Metrics"], mode)
+    donor_tile = glyph_tile(t, atlas, donor_glyph)
+    dst_w, dst_h = w + 2 * pad, h + 2 * pad
+    c_x = (left - d_left) - shift_x
+    c_y = (d_top - top) + shift_y
+    sampled = np.asarray(
+        Image.fromarray(donor_tile).transform(
+            (dst_w, dst_h), Image.AFFINE, (1.0, 0.0, c_x, 0.0, 1.0, c_y),
+            resample=Image.BICUBIC, fillcolor=0,
+        ),
+        dtype=np.float32,
+    )
+    col0 = max(0, int(np.floor(mx0_px - (left - pad) - pad - 1)))
+    col1 = min(dst_w, int(np.ceil(mx1_px - (left - pad) + pad + 1)))
+    row0 = max(0, int(np.floor((top + pad) - my1_px - pad - 1)))
+    row1 = min(dst_h, int(np.ceil((top + pad) - my0_px + pad + 1)))
+    mask = np.zeros_like(sampled)
+    if col1 > col0 and row1 > row0:
+        mask[row0:row1, col0:col1] = sampled[row0:row1, col0:col1]
+    sampled = mask
+
+    if src_base_y1 is not None:
+        src_base_top_px = src_base_y1 / scale
+        donor_mark_bot_px = donor_mark_box.y0 / scale
+        gap_px = donor_mark_bot_px - src_base_top_px
+        if gap_px < 1.5:
+            return None
+        row_y = (top + pad) - (np.arange(dst_h, dtype=np.float32)[:, None] + 0.5)
+        dy_src = row_y - shift_y
+        weight = np.clip((dy_src - src_base_top_px) / gap_px, 0.0, 1.0)
+        blended = weight * sampled + (1.0 - weight) * (mark_px * 255.0)
+        return np.clip(blended, 0, 255).round().astype(np.uint8)
+    return np.clip(sampled, 0, 255).round().astype(np.uint8)
+
+
+def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, spread: float | None = None,
+                     scale: int | None = None, drawn_accents: bool = False,
+                     mirror_grave: bool = True) -> tuple[list[Tile], dict[str, str]]:
     """Kafelki brakujących liter złożone w atlasie: baza z atlasu + znak z FontPL.
 
     Litera bazowa zostaje piksel w piksel taka, jak w atlasie gry; dorysowany jest
     tylko znak (kreska, kropka, ogonek, kreska ł), dobrany przez FontPL do kroju
-    odtworzonego z atlasu (kreski i kropki najchętniej z dawców: ó, é, kropka nad i).
-    Zwraca (kafelki, {znak: skąd znak}).
+    odtworzonego z atlasu (kreski i kropki najchętniej kopiowane wprost z dawców
+    w atlasie: ó, é, kropka nad i). Zwraca (kafelki, {znak: skąd znak}).
     """
     from . import donors
     from .compose import Composer
@@ -462,19 +738,24 @@ def tiles_from_atlas(t: dict, atlas: np.ndarray, chars: str, spread: float | Non
     from .polish import parse_chars
     from .profile import FontProfile
 
-    pad = int(t["m_AtlasPadding"])
-    mode = int(t.get("m_AtlasRenderMode", 4165))
+    pages = _pages(atlas)
+    _, _, pad, point_size, _, _ = _atlas_info(t)
+    mode = _render_mode(t)
     spread = float(spread if spread is not None else pad + 1)
-    font = reconstruct_font(t, atlas, scale)
+    if scale is None:
+        ps = max(point_size, 1.0)
+        target = 160 if mode in SDF_MODES else 128
+        scale = min(max(int(np.ceil(target / ps)), 2 if ps >= 64 else RECONSTRUCT), 16)
+    font = reconstruct_font(t, pages, scale)
     profile = FontProfile(font)
     have = characters(t)
-    glyphs = {gl["m_Index"]: gl for gl in t["m_GlyphTable"]}
+    glyphs = _normalized_glyphs(t, pages[0].shape[0])
     todo = [letter for letter in parse_chars(chars) if ord(letter.char) not in have]
     donor_chars = "".join(c for pairs in (donors.ACUTE_PAIRS_LOWER, donors.ACUTE_PAIRS_UPPER,
                                           donors.DOT_PAIRS_LOWER, donors.DOT_PAIRS_UPPER,
                                           donors.OGONEK_PAIRS, donors.STROKE_PAIRS) for c, _ in pairs)
     skip = {s.char for s in font_report(font, donor_chars) if not s.ok} | {letter.char for letter in todo}
-    composer = Composer(profile, skip)
+    composer = Composer(profile, skip, drawn_accents=drawn_accents, mirror_grave=mirror_grave)
     tiles, sources = [], {}
     for letter in todo:
         base_gid = have.get(ord(letter.base))
@@ -502,7 +783,9 @@ def tiles_from_atlas(t: dict, atlas: np.ndarray, chars: str, spread: float | Non
             mark_px = field_[np.ix_(ys, xs)]
         else:
             mark_px = cover.reshape(h + 2 * pad, ss, w + 2 * pad, ss).mean(axis=(1, 3))
-        image = (mark_px * 255).round().astype(np.uint8)
+        direct = _direct_atlas_mark(t, atlas, glyphs, have, profile, scale, mode, pad,
+                                    letter, method, source, mark, left, top, w, h, mark_px)
+        image = direct if direct is not None else (mark_px * 255).round().astype(np.uint8)
         # baza: kafelek z atlasu w swoim miejscu nowej ramki; suma kształtów = maksimum pól
         base_tile = glyph_tile(t, atlas, base)
         oy, ox = top - b_top, b_left - left

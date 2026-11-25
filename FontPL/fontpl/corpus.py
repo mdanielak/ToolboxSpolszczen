@@ -110,16 +110,21 @@ def _scan_reference_paths(dirs, chars: str, upright_only: bool) -> list[str]:
     seen: set[tuple[str, str]] = set()
     out: list[str] = []
     for path in font_files(dirs):
-        for font in open_faces(path):
-            if not usable(font, chars, upright_only):
-                continue
-            try:
-                key = family_style(font)
-            except Exception:
-                continue
-            if key not in seen:
-                seen.add(key)
-                out.append(str(path))
+        faces = open_faces(path)
+        try:
+            for font in faces:
+                if not usable(font, chars, upright_only):
+                    continue
+                try:
+                    key = family_style(font)
+                except Exception:
+                    continue
+                if key not in seen:
+                    seen.add(key)
+                    out.append(str(path))
+        finally:
+            for font in faces:
+                font.close()
     return out
 
 
@@ -218,11 +223,16 @@ def _norm(text: str) -> str:
 
 def _faces_of(path: Path) -> list[list[str]]:
     out = []
-    for face in open_faces(path):
-        try:
-            out.append(list(family_style(face)))
-        except Exception:
-            out.append(["", ""])
+    faces = open_faces(path)
+    try:
+        for face in faces:
+            try:
+                out.append(list(family_style(face)))
+            except Exception:
+                out.append(["", ""])
+    finally:
+        for face in faces:
+            face.close()
     return out
 
 
@@ -272,6 +282,14 @@ def find_family(font: TTFont, chars: str, dirs=None) -> TTFont | None:
         if _norm(c_family) != family or _norm(c_style) != style:
             continue
         faces = open_faces(Path(path))
-        if index < len(faces) and usable(faces[index], chars):
-            return faces[index]
+        matched = None
+        try:
+            if index < len(faces) and usable(faces[index], chars):
+                matched = faces[index]
+        finally:
+            for face in faces:
+                if face is not matched:
+                    face.close()
+        if matched is not None:
+            return matched
     return None

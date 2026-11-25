@@ -22,9 +22,11 @@ przetwarza tylko tabele, które zostały w REVIEW.md.
 
 import argparse
 import datetime
+import os
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path.cwd()
@@ -123,6 +125,20 @@ def index_section(old_text, entry, next_number):
             + '\n'.join(rows) + '\n')
 
 
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.tmp', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--wykonaj', action='store_true', help='zapisz zmiany (domyślnie tylko plan)')
@@ -174,9 +190,9 @@ def main():
     kept = ''.join(unit for _, _, unit in kept_units).rstrip('\n') + '\n\n'
     new_review = kept + index_section(text, entry, next_number)
 
-    with archive_file.open('a', encoding='utf-8') as handle:
-        handle.write(header + body)
-    REVIEW.write_bytes(new_review.encode('utf-8'))
+    existing_archive = archive_file.read_text(encoding='utf-8') if archive_file.exists() else ''
+    write_atomic(archive_file, (existing_archive + header + body).encode('utf-8'))
+    write_atomic(REVIEW, new_review.encode('utf-8'))
     moved_files = 0
     for name in moved_marks:
         source = ROOT / name

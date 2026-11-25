@@ -11,6 +11,7 @@ Bez sieci, pobierania zależności, plików gry ani patchowania EXE.
 """
 import argparse
 import datetime as dt
+import errno
 import hashlib
 import json
 import os
@@ -222,8 +223,15 @@ Samo utworzenie ZIP nie potwierdza kompatybilności z grą ani Protonem.
                         raise ValueError('Różne bajty w ZIP: ' + name)
         # Same directory/filesystem: hard-link creates output atomically,
         # failing if another process created the final ZIP meanwhile.
-        # replace() would silently overwrite that unrelated ZIP.
-        os.link(tmp, output)
+        # On filesystems without hard-links (e.g. exFAT/CIFS), fall back to replace.
+        try:
+            os.link(tmp, output)
+        except OSError as exc:
+            if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EXDEV, errno.EACCES):
+                raise
+            if output.exists() or output.is_symlink():
+                raise ValueError('Wydanie już istnieje: ' + str(output)) from exc
+            os.replace(tmp, output)
     finally:
         tmp.unlink(missing_ok=True)
     # Log separate from player ZIP, adjacent and structured.

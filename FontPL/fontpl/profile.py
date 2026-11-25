@@ -8,6 +8,7 @@ w fontach gier puste albo zwyczajnie błędne.
 from __future__ import annotations
 
 import math
+import statistics
 from functools import cached_property
 from math import gcd
 
@@ -71,24 +72,57 @@ class FontProfile:
         return self._top("HIEFTZ", header or self.upm * 0.7)
 
     @cached_property
+    def all_caps(self) -> bool:
+        """Font bez prawdziwych małych liter (kapitaliki pełnej wysokości lub cmap a==A)."""
+        pairs = [(c, c.upper()) for c in "aensczlo" if self.has(c) and self.has(c.upper())]
+        if not pairs:
+            return False
+        if sum(1 for lo, hi in pairs if self.glyph_name(lo) == self.glyph_name(hi)) >= len(pairs) / 2:
+            return True
+        if self.cap_height <= 0 or self.x_height / self.cap_height < 0.92:
+            return False
+        same_h = sum(1 for lo, hi in pairs
+                     if self.box(hi) and self.box(lo)
+                     and self.box(hi).height > 0
+                     and self.box(lo).height / self.box(hi).height >= 0.92)
+        return same_h >= len(pairs) / 2
+
+    @cached_property
     def slant(self) -> float:
-        """Pochylenie kursywy jako dx/dy, zmierzone na lasce ``l``/``I``.
+        """Pochylenie kursywy jako dx/dy, zmierzone jako mediana z lasek ``lIHFE``.
 
         ``post.italicAngle`` jest tylko podpowiedzią: fonty "oblique" z gier
         często mają tam 0, a niektóre mają kąt, którego kontury nie mają.
         """
-        for char in "lIH":
+        angle = getattr(self.font.get("post"), "italicAngle", 0) or 0
+        slopes = []
+        for char in "lIHFE":
             path, box = self.path(char), self.box(char)
-            if not box:
+            if not box or box.height <= 0:
                 continue
             lo, hi = box.y0 + box.height * 0.25, box.y0 + box.height * 0.75
             a, b = g.h_spans(path, lo), g.h_spans(path, hi)
             if not a or not b:
                 continue
+            wa, wb = a[0][1] - a[0][0], b[0][1] - b[0][0]
+            if wa <= 0 or wb <= 0 or max(wa, wb) > 2.0 * min(wa, wb):
+                continue
             ca, cb = (a[0][0] + a[0][1]) / 2, (b[0][0] + b[0][1]) / 2
-            measured = (cb - ca) / (hi - lo)
+            slopes.append((cb - ca) / (hi - lo))
+        if slopes:
+            # pierwsza laska (l, potem I, H) jak dotąd - mediana kapitalików psuje kursywy
+            # pisane (Z003: ozdobne I/H/F/E leżą w drugą stronę). Gdy pozostałe laski tworzą
+            # spójną grupę, odrzucamy odstające l (np. zawinięte w grach: 7684).
+            measured = slopes[0]
+            if len(slopes) >= 3:
+                rest = slopes[1:]
+                if max(rest) - min(rest) <= 0.08 and abs(measured - statistics.median(rest)) > 0.10:
+                    measured = statistics.median(rest)
+            if angle == 0 and len(slopes) >= 2 and max(slopes) > 0.05 and min(slopes) < -0.05:
+                rest = statistics.median(slopes[1:])
+                if rest * measured < 0:
+                    return 0.0
             return measured if abs(measured) > 0.02 else 0.0
-        angle = getattr(self.font.get("post"), "italicAngle", 0) or 0
         return -math.tan(math.radians(angle))
 
     def _stem(self, chars: str, at: float) -> float | None:

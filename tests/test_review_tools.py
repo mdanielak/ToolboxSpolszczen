@@ -181,6 +181,8 @@ class ReviewToolsTest(unittest.TestCase):
              '%1$s %2$d', '%2$d %1$s', True),
             ('ucieczka procentu', '%%s %s', '%%s %s', '%%s %s', '%s %%s', True),
             ('literal nie jest placeholderem', '%%s', '%%s', '%%s', '%s', False),
+            ('procent w zwykłym tekście nie jest printf', '100% artificial, 50% more',
+             '100% sztucznego, 50% więcej', 'sztucznego', 'sztuczne', True),
             ('anonimowe formaty', '{:s} {:d}', '{:s} {:d}', '{:s} {:d}', '{:d} {:s}', False),
             ('gwiazdka printf', '%*s %d', '%*s %d', '%*s %d', '%d %*s', False),
             ('pozycje z gwiazdką', '%1$*3$s %2$d', '%1$*3$s %2$d',

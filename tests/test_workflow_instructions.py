@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = ('.agents/workflow.md', '.codex/workflow.md')
+WORKFLOWS = ('.agents/workflow.md', '.codex/workflow.md', 'providers/claude/workflow.md')
 
 
 def read(relative):

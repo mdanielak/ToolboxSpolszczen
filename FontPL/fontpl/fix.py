@@ -12,7 +12,7 @@ from . import donors
 from .compose import Built, Composer
 from .corpus import family_style, find_family
 from .inspect import GlyphStatus, report
-from .polish import ALL, PolishLetter, parse_chars
+from .polish import ALL, BY_CHAR, PolishLetter, parse_chars
 from .profile import FontProfile
 from .writer import GlyphWriter, check_writable
 
@@ -20,6 +20,32 @@ _DONOR_CHARS = "".join(c for pairs in (donors.ACUTE_PAIRS_LOWER, donors.ACUTE_PA
                                         donors.DOT_PAIRS_LOWER, donors.DOT_PAIRS_UPPER,
                                         donors.OGONEK_PAIRS, donors.STROKE_PAIRS)
                        for c, _ in pairs)
+_BITMAP_TABLES = ("EBDT", "EBLC", "CBDT", "CBLC", "sbix")
+
+
+def parse_instance(spec: str | None) -> dict[str, float] | None:
+    """Parsuje opis instancji fontu zmiennego: ``None``, ``"default"`` albo ``"wght=700,wdth=100"``."""
+    if spec is None:
+        return None
+    text = spec.strip()
+    if not text or text.lower() == "default":
+        return {}
+    out: dict[str, float] = {}
+    for raw in text.split(","):
+        part = raw.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise ValueError(f"niepoprawna oś instancji: {part!r} (oczekiwano oś=wartość)")
+        tag, val = part.split("=", 1)
+        tag = tag.strip()
+        if not tag:
+            raise ValueError(f"pusta nazwa osi w instancji: {part!r}")
+        try:
+            out[tag] = float(val)
+        except ValueError as exc:
+            raise ValueError(f"niepoprawna wartość osi {tag!r}: {val.strip()!r}") from exc
+    return out
 
 
 @dataclass
@@ -40,6 +66,13 @@ class Options:
     chars: str | None = None      # None = wszystkie 18
     replace: bool = False         # przebuduj także litery, które font już ma
     twin_dirs: tuple[str, ...] | None = ()  # () = szukaj w systemie, None = nie szukaj
+    drawn_accents: bool = False   # rysuj kreski od zera zamiast brać dawców z fontu
+    mirror_grave: bool = True     # czy używać lustra grawisu (`) jako kreski
+    widen_l: bool = False         # poszerz komórkę ł/Ł o wystającą poza obrys bazowy kreskę
+    instance: dict[str, float] | None = None  # instancja fontu zmiennego, np. {"wght": 700.0}
+    drop_bitmaps: bool = False    # usuń osadzone tabele bitmapowe (EBDT/CBDT/sbix)
+    overwrite_unused: bool = False  # przy 65535 glifach nadpisz nieużywane sloty (np. PUA/CJK)
+    lower_from_upper: bool = False  # w fontach bez a..z mapuj małe polskie litery na wielkie
 
 
 def load(path: Path) -> list[TTFont]:
@@ -65,26 +98,74 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
     todo = [letter for letter, s in zip(letters, before, strict=True) if options.replace or not s.ok]
     if not todo:
         return result
+    _instantiate_if_requested(font, options.instance)
     check_writable(font)
 
     profile = FontProfile(font)
     # dawcą nie może być litera, którą font tylko udaje (np. ó -> o)
     skip = {s.char for s in report(font, _DONOR_CHARS) if not s.ok} | {letter.char for letter in todo}
     twin = _twin(font, todo, options)
-    composer = Composer(profile, skip, twin)
-    writer = GlyphWriter(font)
+    try:
+        composer = Composer(profile, skip, twin, drawn_accents=options.drawn_accents,
+                            mirror_grave=options.mirror_grave, widen_l=options.widen_l)
+        writer = GlyphWriter(font, overwrite_unused=options.overwrite_unused)
+        if options.lower_from_upper:
+            todo.sort(key=lambda letter: not letter.upper)
+        built_names: dict[str, str] = {}
 
-    for letter in todo:
-        built = composer.build(letter)
-        if built is None:
-            result.skipped.append((letter.char, f"font nie ma litery bazowej „{letter.base}”"))
-            continue
-        name = writer.add(letter.glyph_name, built.path, built.advance, built.base_glyph)
-        writer.map(letter.codepoint, name)
-        result.built.append(built)
-    writer.finish()
-    result.warnings.extend(_vertical_warnings(font, result.built))
+        for letter in todo:
+            built = composer.build(letter)
+            if built is None:
+                if options.lower_from_upper and not letter.upper:
+                    upper_ch = letter.char.upper()
+                    upper_glyph = built_names.get(upper_ch) or (font.getBestCmap() or {}).get(ord(upper_ch))
+                    if upper_glyph is None and upper_ch in BY_CHAR:
+                        upper_built = composer.build(BY_CHAR[upper_ch])
+                        if upper_built is not None:
+                            upper_glyph = writer.add(BY_CHAR[upper_ch].glyph_name, upper_built.path,
+                                                     upper_built.advance, upper_built.base_glyph)
+                            writer.map(BY_CHAR[upper_ch].codepoint, upper_glyph)
+                            built_names[upper_ch] = upper_glyph
+                            result.built.append(upper_built)
+                    if upper_glyph is not None and upper_glyph in font.getGlyphSet():
+                        from . import geometry as g
+                        writer.map(letter.codepoint, upper_glyph)
+                        path = g.glyph_path(font.getGlyphSet(), upper_glyph)
+                        adv = font["hmtx"].metrics[upper_glyph][0]
+                        built_names[letter.char] = upper_glyph
+                        result.built.append(Built(letter, path, adv, upper_glyph, "mapowanie", f"z {upper_ch}"))
+                        continue
+                result.skipped.append((letter.char, f"font nie ma litery bazowej „{letter.base}”"))
+                continue
+            name = writer.add(letter.glyph_name, built.path, built.advance, built.base_glyph)
+            writer.map(letter.codepoint, name)
+            built_names[letter.char] = name
+            result.built.append(built)
+        writer.finish()
+        if options.drop_bitmaps:
+            for tag in _BITMAP_TABLES:
+                if tag in font:
+                    del font[tag]
+        result.warnings.extend(_quality_warnings(font, result.built))
+    finally:
+        if twin is not None:
+            twin.font.close()
     return result
+
+
+def _instantiate_if_requested(font: TTFont, instance: dict[str, float] | None) -> None:
+    """Zamraża font zmienny (``fvar``) do instancji statycznej według podanych osi."""
+    if "fvar" not in font or instance is None:
+        return
+    axes = {a.axisTag: a.defaultValue for a in font["fvar"].axes}
+    unknown = [k for k in instance if k not in axes]
+    if unknown:
+        known = ", ".join(axes)
+        raise ValueError(f"nieznane osie instancji: {', '.join(unknown)} (dostępne: {known})")
+    axis_limits = {**axes, **instance}
+    from fontTools.varLib.instancer import instantiateVariableFont
+
+    instantiateVariableFont(font, axis_limits, inplace=True)
 
 
 def _twin(font: TTFont, todo: list[PolishLetter], options: Options) -> FontProfile | None:
@@ -94,16 +175,32 @@ def _twin(font: TTFont, todo: list[PolishLetter], options: Options) -> FontProfi
     return FontProfile(twin) if twin is not None else None
 
 
-def _vertical_warnings(font: TTFont, built: list[Built]) -> list[str]:
-    """Ogonek poniżej descendera bywa w grach przycinany - mówimy o tym wprost."""
+def _quality_warnings(font: TTFont, built: list[Built]) -> list[str]:
+    """Ostrzeżenia o przycięciu (descender/ascender), bitmapach i lustrze grawisu."""
     out = []
     os2, hhea = font.get("OS/2"), font["hhea"]
     floor = max(-(getattr(os2, "usWinDescent", 0) or 0) if os2 else hhea.descent, hhea.descent)
+    ceil = max(getattr(os2, "usWinAscent", 0) or hhea.ascent, hhea.ascent) if os2 else hhea.ascent
+    grave_chars = []
     for b in built:
-        bottom = b.path.bounds[1]
-        if bottom < floor:
-            out.append(f"{b.letter.char}: dół litery ({bottom:.0f}) jest poniżej descendera "
-                       f"fontu ({floor}); silnik może go przyciąć")
+        bounds = b.path.bounds
+        if bounds is not None:
+            bottom, top = bounds[1], bounds[3]
+            if bottom < floor:
+                out.append(f"{b.letter.char}: dół litery ({bottom:.0f}) jest poniżej descendera "
+                           f"fontu ({floor}); silnik może go przyciąć")
+            if top > ceil:
+                out.append(f"{b.letter.char}: góra litery ({top:.0f}) jest powyżej ascendera "
+                           f"fontu ({ceil}); silnik może ją przyciąć")
+        if "lustro U+0060" in b.source:
+            grave_chars.append(b.letter.char)
+    bitmap_tables = [tag for tag in _BITMAP_TABLES if tag in font]
+    if bitmap_tables:
+        out.append(f"font zawiera osadzone bitmapy ({'/'.join(bitmap_tables)}) — w małych rozmiarach "
+                   "stare litery mogą wyglądać inaczej niż dopisane kontury")
+    if grave_chars:
+        out.append(f"kreski złożone z lustra U+0060 ({''.join(grave_chars)}) — sprawdź podgląd, "
+                   "czy nie wyglądają jak przecinek; w razie potrzeby użyj --bez-lustra-grawisu")
     return out
 
 
