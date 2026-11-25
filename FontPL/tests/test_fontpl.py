@@ -1436,6 +1436,134 @@ class P2RegressionTests(unittest.TestCase):
         self.assertNotIn("fvar", out_ttf)
         self.assertTrue(all(s.ok for s in report(out_ttf, "ą")))
 
+    def test_glyph_tile_and_render_text_handle_atlas_edge_clipping(self):
+        t = TmpAtlasTests.asset(None, w=64, h=64, pad=5)
+        atlas = np.zeros((64, 64), dtype=np.uint8)
+        # Glif o lewej krawędzi m_X = 2 < pad (5) i górnej blisko brzegu tekstury
+        atlas[64 - 20:, :12] = 255
+        edge_gl = {
+            "m_Index": 1,
+            "m_Metrics": {"m_Width": 10.0, "m_Height": 20.0,
+                          "m_HorizontalBearingX": 0.0, "m_HorizontalBearingY": 18.0,
+                          "m_HorizontalAdvance": 14.0},
+            "m_GlyphRect": {"m_X": 2, "m_Y": 0, "m_Width": 10, "m_Height": 20},
+            "m_Scale": 1.0, "m_AtlasIndex": 0,
+        }
+        t["m_GlyphTable"] = [edge_gl]
+        tile = tmp_atlas.glyph_tile(t, atlas, edge_gl)
+        self.assertEqual(tile.shape, (30, 20))
+        # lewy margines (kolumny < 0 w atlasie) wyzerowany, brak przesunięcia
+        self.assertEqual(int(tile[:, :3].max()), 0)
+        self.assertEqual(int(tile[5:25, 3:15].min()), 255)
+        img = tmp_atlas.render_text(t, atlas, "a")
+        self.assertGreater(int(img.max()), 200)
+
+    def test_multi_atlas_overflow_raises_without_mutating_page_zero(self):
+        t, p0 = P2RegressionTests.new_asset(point_size=40.0, chars="acelnoszHi")
+        h0 = t["m_AtlasHeight"]
+        free0 = list(t["m_FreeGlyphRects"])
+        full_p1 = np.full((64, 64), 255, dtype=np.uint8)
+        t["m_AtlasTextures"] = [{"m_FileID": 0, "m_PathID": 10}, {"m_FileID": 0, "m_PathID": 11}]
+        tiles, _ = tmp_atlas.tiles_from_atlas(t, [p0, full_p1], "ą")
+        with self.assertRaisesRegex(ValueError, "brak miejsca"):
+            tmp_atlas.patch(t, full_p1, tiles, atlas_index=1)
+        self.assertEqual(t["m_AtlasHeight"], h0)
+        self.assertEqual(t["m_FreeGlyphRects"], free0)
+
+    def test_overwrite_unused_purges_stale_gdef_gpos_and_kern(self):
+        from unittest import mock
+
+        from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
+
+        from fontpl import writer as w
+
+        font = build_font(kerning=False, extra={"slot": ("\uE001", SHAPES["v"])},
+                          fea="feature kern { pos slot T -90; pos T slot -40; } kern;")
+        kern = newTable("kern")
+        kern.version = 0
+        sub = KernTable_format_0()
+        sub.version, sub.coverage = 0, 1
+        sub.kernTable = {("slot", "T"): -90, ("a", "v"): -30}
+        kern.kernTables = [sub]
+        font["kern"] = kern
+        font = roundtrip(font)
+        count = len(font.getGlyphOrder())
+        with mock.patch.object(w, "MAX_GLYPHS", count):
+            fix_face(font, Options(chars="ą", twin_dirs=None, overwrite_unused=True))
+        saved = roundtrip(font)
+        self.assertIsNone(pair_value(saved, "slot", "T"))
+        self.assertIsNone(pair_value(saved, "T", "slot"))
+        self.assertNotIn(("slot", "T"), saved["kern"].kernTables[0].kernTable)
+        self.assertIn(("slot", "v"), saved["kern"].kernTables[0].kernTable)
+
+    def test_instance_and_drop_bitmaps_run_even_when_all_chars_present(self):
+        from fontTools.ttLib.tables.TupleVariation import TupleVariation
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "complete_var.ttf"
+            complete = build_font()
+            fix_face(complete, Options(twin_dirs=None))
+            fb = FontBuilder(font=complete)
+            fb.setupFvar([("wght", 100, 400, 900, "Weight")], [])
+            fb.setupGvar({
+                name: [TupleVariation({"wght": (0, 1, 1)}, [(0, 0)] * (
+                    (len(complete["glyf"][name].coordinates) if complete["glyf"][name].numberOfContours > 0 else 0)
+                    + 4
+                ))]
+                for name in complete.getGlyphOrder()
+            })
+            complete = roundtrip(fb.font)
+            complete["sbix"] = newTable("sbix")
+            complete["sbix"].version, complete["sbix"].flags, complete["sbix"].strikes = 1, 1, {}
+            complete.save(str(p))
+            out_dir = Path(tmp) / "out"
+            results = fix_file(p, out_dir / "complete_var.ttf", Options(twin_dirs=None, instance={}, drop_bitmaps=True))
+            self.assertTrue(results[0].changed)
+            self.assertEqual(results[0].built, [])
+            with TTFont(str(out_dir / "complete_var.ttf")) as reopened:
+                self.assertNotIn("fvar", reopened)
+                self.assertNotIn("sbix", reopened)
+                buf = io.BytesIO()
+                reopened.save(buf)
+
+    def test_cli_invalid_instance_returns_1_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "t.ttf"
+            build_font().save(str(src))
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cli_main(["napraw", str(src), "-o", str(Path(tmp) / "out"), "--instancja", "badspec"])
+            self.assertEqual(code, 1)
+            self.assertIn("BŁĄD", buf.getvalue())
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                code2 = cli_main(["unity-napraw", tmp, "-o", str(Path(tmp) / "uout"), "--instancja", "badspec"])
+            self.assertEqual(code2, 1)
+            self.assertIn("BŁĄD", buf2.getvalue())
+
+    def test_fix_dynamic_asset_resolves_external_texture_and_tracks_touched(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from fontpl import unity_game
+        stream = SimpleNamespace(path="sharedassets1.resS", offset=10, size=20)
+        tex = SimpleNamespace(m_IsReadable=False, m_StreamData=stream, image=Image.new("RGBA", (4, 4)),
+                              m_TextureFormat=1, set_image=mock.Mock(), save=mock.Mock())
+        tex_obj = SimpleNamespace(path_id=88, read=lambda: tex)
+        ext_file = SimpleNamespace(name="sharedassets1.assets", objects={88: tex_obj}, files={})
+        main_file = SimpleNamespace(
+            externals=[SimpleNamespace(path="sharedassets1.assets", name="sharedassets1.assets")],
+            environment=SimpleNamespace(files={"sharedassets1.assets": ext_file}),
+            objects={},
+        )
+        obj = SimpleNamespace(assets_file=main_file, save_typetree=mock.Mock())
+        asset = SimpleNamespace(obj=obj, nodes=None)
+        t = {"m_AtlasPopulationMode": 1, "m_IsMultiAtlasTexturesEnabled": 1,
+             "m_AtlasTextures": [{"m_FileID": 1, "m_PathID": 88}]}
+        touched = []
+        fixed = unity_game._fix_dynamic_asset(asset, t, touched=touched)
+        self.assertEqual(set(fixed), {"m_IsReadable=True", ".resS inline"})
+        self.assertEqual(touched, [tex_obj, obj])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -196,23 +196,20 @@ def _dynamic_texture_issue(obj, tree: dict) -> str:
     """Sprawdza, czy dynamiczny atlas TMP ma teksturę, do której Unity może dopisywać glify."""
     if tree.get("m_AtlasPopulationMode") != 1:
         return ""
+    from . import unity_tmp
     issues = []
     textures = tree.get("m_AtlasTextures") or []
     if textures:
-        pptr = textures[0]
-        if pptr.get("m_FileID", 0) == 0:
-            tex_obj = obj.assets_file.objects.get(pptr.get("m_PathID"))
-            if tex_obj is not None:
-                try:
-                    tex = tex_obj.read()
-                except Exception:
-                    tex = None
-                if tex is not None:
-                    if not getattr(tex, "m_IsReadable", True):
-                        issues.append("m_IsReadable=False")
-                    stream = getattr(tex, "m_StreamData", None)
-                    if stream is not None and getattr(stream, "path", ""):
-                        issues.append("tekstura w .resS")
+        try:
+            tex = unity_tmp._resolve(obj, textures[0]).read()
+        except Exception:
+            tex = None
+        if tex is not None:
+            if not getattr(tex, "m_IsReadable", True):
+                issues.append("m_IsReadable=False")
+            stream = getattr(tex, "m_StreamData", None)
+            if stream is not None and getattr(stream, "path", ""):
+                issues.append("tekstura w .resS")
     if not tree.get("m_IsMultiAtlasTexturesEnabled", 1):
         issues.append("MultiAtlas=0")
     return ", ".join(issues)
@@ -534,17 +531,19 @@ def font_matches_atlas(ttf, tree: dict, probe: str = "aenoH") -> bool:
     return good == len(tiles)
 
 
-def _fix_dynamic_asset(asset, t: dict) -> list[str]:
+def _fix_dynamic_asset(asset, t: dict, touched: list | None = None) -> list[str]:
     """Naprawia teksturę i flagi dynamicznego atlasu TMP (``m_IsReadable``, ``.resS``, MultiAtlas)."""
+    from . import unity_tmp
     fixed: list[str] = []
     if not t.get("m_IsMultiAtlasTexturesEnabled", 1):
         t["m_IsMultiAtlasTexturesEnabled"] = 1
         fixed.append("MultiAtlas=1")
     for pptr in t.get("m_AtlasTextures") or []:
-        if pptr.get("m_FileID", 0) != 0:
+        if not pptr or not pptr.get("m_PathID"):
             continue
-        tex_obj = asset.obj.assets_file.objects.get(pptr.get("m_PathID"))
-        if tex_obj is None:
+        try:
+            tex_obj = unity_tmp._resolve(asset.obj, pptr)
+        except ValueError:
             continue
         tex = tex_obj.read()
         stream = getattr(tex, "m_StreamData", None)
@@ -558,6 +557,8 @@ def _fix_dynamic_asset(asset, t: dict) -> list[str]:
         tex.m_IsReadable = True
         tex.set_image(img, target_format=tex.m_TextureFormat)
         tex.save()
+        if touched is not None:
+            touched.append(tex_obj)
         if need_readable:
             fixed.append("m_IsReadable=True")
         if has_stream:
@@ -567,6 +568,8 @@ def _fix_dynamic_asset(asset, t: dict) -> list[str]:
             asset.obj.save_typetree(t, asset.nodes)
         else:
             asset.obj.save_typetree(t)
+        if touched is not None:
+            touched.append(asset.obj)
     return fixed
 
 
@@ -622,9 +625,12 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
         if t.get("m_AtlasPopulationMode") == 1:  # dynamiczny: litery dorysuje runtime z fontu źródłowego
             tex_issue = _dynamic_texture_issue(asset.obj, t)
             if tex_issue and fix_dynamic:
-                applied = _fix_dynamic_asset(asset, t)
+                touched_dyn: list = []
+                applied = _fix_dynamic_asset(asset, t, touched_dyn)
                 if applied:
                     changed.add(file)
+                    for o in touched_dyn:
+                        changed.add(file_of(o))
                     report.atlases.append(f"{asset.name} [{file}]: dynamiczny - naprawiono ({', '.join(applied)})")
             elif tex_issue:
                 report.problems.append(f"{asset.name} [{file}]: atlas dynamiczny może nie móc dopisywać "
@@ -805,14 +811,30 @@ def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> 
             render.preview(new, png, before=old)
         report.previews.append(png.relative_to(out_dir).as_posix())
     sample = "Zażółć gęślą jaźń. ĄĆĘŁŃÓŚŹŻ"
-    for rel in report.files:
-        path = out_dir / rel
-        if path.name.startswith("catalog."):
-            continue
-        env = UnityPy.load(str(path))
+    data_dir = find_data_dir(game_root)
+    rel_data = data_dir.relative_to(game_root)
+    non_cat = [r for r in report.files if not Path(r).name.startswith("catalog.")]
+    main_rels = [r for r in non_cat if "/" not in Path(r).relative_to(rel_data).as_posix()]
+    bundle_rels = [r for r in non_cat if r not in main_rels]
+    envs = []
+    if main_rels:
+        patched = {Path(r).name.casefold(): out_dir / r for r in main_rels}
+        load_paths = [str(patched.get(p.name.casefold(), p)) for p in main_files(data_dir)]
+        for name, p in patched.items():
+            if not any(Path(lp).name.casefold() == name for lp in load_paths):
+                load_paths.append(str(p))
+        envs.append((out_dir / main_rels[0], UnityPy.load(*load_paths), {Path(r).name.casefold() for r in main_rels}))
+    for rel in bundle_rels:
+        p = out_dir / rel
+        envs.append((p, UnityPy.load(str(p)), None))
+    for path, env, only_names in envs:
         env.typetree_generator, env.fontpl_tmp_nodes = report.readers
         rows = []
         for asset in unity_tmp.font_assets(env):
+            if only_names is not None:
+                fname = Path(str(getattr(asset.obj.assets_file, "name", ""))).name.casefold()
+                if fname not in only_names:
+                    continue
             if asset.missing(chars):
                 continue
             try:

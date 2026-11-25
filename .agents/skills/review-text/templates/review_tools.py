@@ -243,7 +243,7 @@ def cmd_validate(limit=20, start=None, end=None):
 def replace_all(rows, items):
     """Nałóż całą partię w pamięci, potem sprawdź każdy zmieniony wiersz wobec EN."""
     changed, touched = 0, set()
-    for k, old, new, grade, _ in items:
+    for k, old, new, _grade, _ in items:
         hits = [i for i, r in enumerate(rows) if r[0] == k]
         if not hits:
             raise ValueError(f'brak klucza: {k}')

@@ -2,9 +2,9 @@ name: Toolbox
 
 on:
   push:
-    paths-ignore: ["docs/**", "*.md"]
+    paths-ignore: ["docs/**"]
   pull_request:
-    paths-ignore: ["docs/**", "*.md"]
+    paths-ignore: ["docs/**"]
 
 jobs:
   test:
@@ -19,5 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - run: python -m pip install ruff
+      - run: ruff check --select F,B --line-length 120 tools/ tests/ .agents/skills/ SPRZATAJ-PROJEKTY.py
       - run: python3 tools/sync_providers.py --check
       - run: python -m unittest discover -s tests

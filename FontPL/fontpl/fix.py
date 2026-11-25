@@ -55,10 +55,11 @@ class FaceResult:
     built: list[Built] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)  # (znak, powód)
     warnings: list[str] = field(default_factory=list)
+    transformed: bool = False
 
     @property
     def changed(self) -> bool:
-        return bool(self.built)
+        return bool(self.built) or self.transformed
 
 
 @dataclass(frozen=True)
@@ -96,60 +97,65 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
     before = report(font, "".join(letter.char for letter in letters))
     result = FaceResult(f"{family} {style}".strip(), before)
     todo = [letter for letter, s in zip(letters, before, strict=True) if options.replace or not s.ok]
-    if not todo:
+    want_instance = options.instance is not None and "fvar" in font
+    want_drop = options.drop_bitmaps and any(tag in font for tag in _BITMAP_TABLES)
+    if not todo and not want_instance and not want_drop:
         return result
-    _instantiate_if_requested(font, options.instance)
-    check_writable(font)
+    if want_instance:
+        _instantiate_if_requested(font, options.instance)
+        result.transformed = True
+    if todo:
+        check_writable(font)
+        profile = FontProfile(font)
+        # dawcą nie może być litera, którą font tylko udaje (np. ó -> o)
+        skip = {s.char for s in report(font, _DONOR_CHARS) if not s.ok} | {letter.char for letter in todo}
+        twin = _twin(font, todo, options)
+        try:
+            composer = Composer(profile, skip, twin, drawn_accents=options.drawn_accents,
+                                mirror_grave=options.mirror_grave, widen_l=options.widen_l)
+            writer = GlyphWriter(font, overwrite_unused=options.overwrite_unused)
+            if options.lower_from_upper:
+                todo.sort(key=lambda letter: not letter.upper)
+            built_names: dict[str, str] = {}
 
-    profile = FontProfile(font)
-    # dawcą nie może być litera, którą font tylko udaje (np. ó -> o)
-    skip = {s.char for s in report(font, _DONOR_CHARS) if not s.ok} | {letter.char for letter in todo}
-    twin = _twin(font, todo, options)
-    try:
-        composer = Composer(profile, skip, twin, drawn_accents=options.drawn_accents,
-                            mirror_grave=options.mirror_grave, widen_l=options.widen_l)
-        writer = GlyphWriter(font, overwrite_unused=options.overwrite_unused)
-        if options.lower_from_upper:
-            todo.sort(key=lambda letter: not letter.upper)
-        built_names: dict[str, str] = {}
-
-        for letter in todo:
-            built = composer.build(letter)
-            if built is None:
-                if options.lower_from_upper and not letter.upper:
-                    upper_ch = letter.char.upper()
-                    upper_glyph = built_names.get(upper_ch) or (font.getBestCmap() or {}).get(ord(upper_ch))
-                    if upper_glyph is None and upper_ch in BY_CHAR:
-                        upper_built = composer.build(BY_CHAR[upper_ch])
-                        if upper_built is not None:
-                            upper_glyph = writer.add(BY_CHAR[upper_ch].glyph_name, upper_built.path,
-                                                     upper_built.advance, upper_built.base_glyph)
-                            writer.map(BY_CHAR[upper_ch].codepoint, upper_glyph)
-                            built_names[upper_ch] = upper_glyph
-                            result.built.append(upper_built)
-                    if upper_glyph is not None and upper_glyph in font.getGlyphSet():
-                        from . import geometry as g
-                        writer.map(letter.codepoint, upper_glyph)
-                        path = g.glyph_path(font.getGlyphSet(), upper_glyph)
-                        adv = font["hmtx"].metrics[upper_glyph][0]
-                        built_names[letter.char] = upper_glyph
-                        result.built.append(Built(letter, path, adv, upper_glyph, "mapowanie", f"z {upper_ch}"))
-                        continue
-                result.skipped.append((letter.char, f"font nie ma litery bazowej „{letter.base}”"))
-                continue
-            name = writer.add(letter.glyph_name, built.path, built.advance, built.base_glyph)
-            writer.map(letter.codepoint, name)
-            built_names[letter.char] = name
-            result.built.append(built)
-        writer.finish()
-        if options.drop_bitmaps:
-            for tag in _BITMAP_TABLES:
-                if tag in font:
-                    del font[tag]
-        result.warnings.extend(_quality_warnings(font, result.built))
-    finally:
-        if twin is not None:
-            twin.font.close()
+            for letter in todo:
+                built = composer.build(letter)
+                if built is None:
+                    if options.lower_from_upper and not letter.upper:
+                        upper_ch = letter.char.upper()
+                        upper_glyph = built_names.get(upper_ch) or (font.getBestCmap() or {}).get(ord(upper_ch))
+                        if upper_glyph is None and upper_ch in BY_CHAR:
+                            upper_built = composer.build(BY_CHAR[upper_ch])
+                            if upper_built is not None:
+                                upper_glyph = writer.add(BY_CHAR[upper_ch].glyph_name, upper_built.path,
+                                                         upper_built.advance, upper_built.base_glyph)
+                                writer.map(BY_CHAR[upper_ch].codepoint, upper_glyph)
+                                built_names[upper_ch] = upper_glyph
+                                result.built.append(upper_built)
+                        if upper_glyph is not None and upper_glyph in font.getGlyphSet():
+                            from . import geometry as g
+                            writer.map(letter.codepoint, upper_glyph)
+                            path = g.glyph_path(font.getGlyphSet(), upper_glyph)
+                            adv = font["hmtx"].metrics[upper_glyph][0]
+                            built_names[letter.char] = upper_glyph
+                            result.built.append(Built(letter, path, adv, upper_glyph, "mapowanie", f"z {upper_ch}"))
+                            continue
+                    result.skipped.append((letter.char, f"font nie ma litery bazowej „{letter.base}”"))
+                    continue
+                name = writer.add(letter.glyph_name, built.path, built.advance, built.base_glyph)
+                writer.map(letter.codepoint, name)
+                built_names[letter.char] = name
+                result.built.append(built)
+            writer.finish()
+        finally:
+            if twin is not None:
+                twin.font.close()
+    if want_drop:
+        for tag in _BITMAP_TABLES:
+            if tag in font:
+                del font[tag]
+        result.transformed = True
+    result.warnings.extend(_quality_warnings(font, result.built))
     return result
 
 
@@ -206,10 +212,21 @@ def _quality_warnings(font: TTFont, built: list[Built]) -> list[str]:
 
 def fix_file(src: Path, dst: Path, options: Options = Options()) -> list[FaceResult]:
     fonts = load(src)
-    results = [fix_face(font, options) for font in fonts]
-    if any(r.changed for r in results):
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        save(fonts, src, dst)
+    in_place = src.resolve() == dst.resolve()
+    tmp_dst = dst.with_name(f".{dst.name}.fontpl.tmp") if in_place else dst
+    wrote = False
+    try:
+        results = [fix_face(font, options) for font in fonts]
+        if any(r.changed for r in results):
+            tmp_dst.parent.mkdir(parents=True, exist_ok=True)
+            save(fonts, src, tmp_dst)
+            wrote = True
+    finally:
+        for font in fonts:
+            font.close()
+    if wrote:
+        if in_place:
+            tmp_dst.replace(dst)
         _verify(dst, results, options)
     return results
 
@@ -217,11 +234,15 @@ def fix_file(src: Path, dst: Path, options: Options = Options()) -> list[FaceRes
 def _verify(dst: Path, results: list[FaceResult], options: Options) -> None:
     """Zapisany plik otwieramy od nowa - nie ufamy stanowi w pamięci."""
     reopened = load(dst)
-    wanted = options.chars or ALL
-    for font, result in zip(reopened, results, strict=True):
-        buf = io.BytesIO()
-        font.save(buf)  # pełna kompilacja wszystkich tabel: wyłapie uszkodzenia
-        missing = [s.char for s in report(font, wanted) if not s.ok]
-        expected = {c for c, _ in result.skipped}
-        if set(missing) - expected:
-            raise RuntimeError(f"{dst.name}: po zapisie nadal brak {''.join(missing)}")
+    try:
+        wanted = options.chars or ALL
+        for font, result in zip(reopened, results, strict=True):
+            buf = io.BytesIO()
+            font.save(buf)  # pełna kompilacja wszystkich tabel: wyłapie uszkodzenia
+            missing = [s.char for s in report(font, wanted) if not s.ok]
+            expected = {c for c, _ in result.skipped}
+            if set(missing) - expected:
+                raise RuntimeError(f"{dst.name}: po zapisie nadal brak {''.join(missing)}")
+    finally:
+        for font in reopened:
+            font.close()

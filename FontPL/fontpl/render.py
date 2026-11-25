@@ -8,6 +8,7 @@ kontury tak, jak zobaczy je gra, a nie jak narysowała je nasza geometria.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -42,33 +43,46 @@ MISSING = (235, 225, 225)
 ACCENT = (215, 45, 45)
 
 
-def _metrics(path: Path, index: int) -> tuple[float, float, float]:
-    """(wysokość x, wysokość wersalików, upm) do linii pomocniczych."""
+@contextmanager
+def _open_face(path: Path, index: int):
     from fontTools.ttLib import TTCollection, TTFont
 
+    if path.suffix.lower() in (".ttc", ".otc"):
+        coll = TTCollection(str(path))
+        try:
+            yield coll.fonts[index]
+        finally:
+            for font in coll.fonts:
+                font.close()
+    else:
+        font = TTFont(str(path))
+        try:
+            yield font
+        finally:
+            font.close()
+
+
+def _metrics(path: Path, index: int) -> tuple[float, float, float]:
+    """(wysokość x, wysokość wersalików, upm) do linii pomocniczych."""
     from .profile import FontProfile
 
-    font = (TTCollection(str(path)).fonts[index] if path.suffix.lower() in (".ttc", ".otc")
-            else TTFont(str(path)))
-    profile = FontProfile(font)
-    return profile.x_height, profile.cap_height, profile.upm
+    with _open_face(path, index) as font:
+        profile = FontProfile(font)
+        return profile.x_height, profile.cap_height, profile.upm
 
 
 def _present(path: Path, index: int, chars: str) -> set[str]:
-    from fontTools.ttLib import TTCollection, TTFont
-
     from .inspect import report
 
-    font = (TTCollection(str(path)).fonts[index] if path.suffix.lower() in (".ttc", ".otc")
-            else TTFont(str(path)))
-    polish = "".join(c for c in dict.fromkeys(chars) if c in BY_CHAR)
-    have = {s.char for s in report(font, polish) if s.ok} if polish else set()
-    # pozostałe znaki (np. ASCII do atlasu): wystarczy, że są w cmap i nie są .notdef
-    cmap, order = font.getBestCmap() or {}, font.getGlyphOrder()
-    for c in chars:
-        if c not in BY_CHAR and cmap.get(ord(c)) not in (None, order[0], ".notdef"):
-            have.add(c)
-    return have
+    with _open_face(path, index) as font:
+        polish = "".join(c for c in dict.fromkeys(chars) if c in BY_CHAR)
+        have = {s.char for s in report(font, polish) if s.ok} if polish else set()
+        # pozostałe znaki (np. ASCII do atlasu): wystarczy, że są w cmap i nie są .notdef
+        cmap, order = font.getBestCmap() or {}, font.getGlyphOrder()
+        for c in chars:
+            if c not in BY_CHAR and cmap.get(ord(c)) not in (None, order[0], ".notdef"):
+                have.add(c)
+        return have
 
 
 def _letters_row(draw, path: Path, index: int, x: int, base: int, width: int) -> None:

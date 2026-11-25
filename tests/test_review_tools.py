@@ -302,10 +302,10 @@ class ReviewToolsTest(unittest.TestCase):
         for failed_stage in range(1, 5):
             calls = 0
 
-            def fail_stage(*args, **kwargs):
+            def fail_stage(*args, target=failed_stage, **kwargs):
                 nonlocal calls
                 calls += 1
-                if calls == failed_stage:
+                if calls == target:
                     raise OSError('stage failed')
                 return mkstemp(*args, **kwargs)
 

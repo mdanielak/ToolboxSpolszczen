@@ -410,7 +410,7 @@ def patch(t: dict, atlas: np.ndarray, tiles: list[Tile], replace: bool = False,
                 free_rects = split_free(free_rects, box)
                 if not old_fmt and atlas_index == 0:
                     t["m_FreeGlyphRects"] = free_rects
-            elif not allow_grow or atlas.shape[0] >= 8192:
+            elif atlas_index > 0 or not allow_grow or atlas.shape[0] >= 8192:
                 raise ValueError(f"brak miejsca w atlasie na „{tile.char}”")
             else:
                 atlas = _grow(t, atlas, free_rects)
@@ -503,12 +503,9 @@ def render_text(t: dict, atlas: np.ndarray | list[np.ndarray], text: str, scale:
             pen += w
             continue
         g = glyphs[gid]
-        tex = _page(pages, g)
-        H = tex.shape[0]
         m, r = g["m_Metrics"], g["m_GlyphRect"]
         if r["m_Width"] and r["m_Height"]:
-            top = H - (r["m_Y"] + r["m_Height"] + pad)
-            tile = tex[max(top, 0):top + r["m_Height"] + 2 * pad, r["m_X"] - pad:r["m_X"] + r["m_Width"] + pad]
+            tile = glyph_tile(t, pages, g)
             # kafelek z marginesem skalujemy do metryk (jak quad TMP), z tym samym marginesem
             tw = max(1, int(round((m["m_Width"] + 2 * pad * m["m_Width"] / r["m_Width"]) * k)))
             th = max(1, int(round((m["m_Height"] + 2 * pad * m["m_Height"] / r["m_Height"]) * k)))
@@ -548,9 +545,12 @@ def glyph_tile(t: dict, atlas: np.ndarray | list[np.ndarray], glyph: dict) -> np
     else:
         r = glyph["m_GlyphRect"]
         top = tex.shape[0] - (r["m_Y"] + r["m_Height"] + pad)
+    left = r["m_X"] - pad
     out = np.zeros((r["m_Height"] + 2 * pad, r["m_Width"] + 2 * pad), dtype=np.uint8)
-    src = tex[max(top, 0):top + out.shape[0], max(r["m_X"] - pad, 0):r["m_X"] + r["m_Width"] + pad]
-    out[:src.shape[0], :src.shape[1]] = src
+    y0, y1 = max(top, 0), min(top + out.shape[0], tex.shape[0])
+    x0, x1 = max(left, 0), min(left + out.shape[1], tex.shape[1])
+    if y1 > y0 and x1 > x0:
+        out[y0 - top:y1 - top, x0 - left:x1 - left] = tex[y0:y1, x0:x1]
     return out
 
 

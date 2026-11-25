@@ -49,12 +49,17 @@ def cmd_check(args) -> int:
     chars = "".join(letter.char for letter in parse_chars(args.znaki))
     rows = []
     for path in _expand(args.fonty):
-        for i, font in enumerate(load(path)):
-            statuses = report(font, chars)
-            rows.append({"plik": str(path), "krój": i, "nazwa": " ".join(family_style(font)),
-                         "brakuje": "".join(s.char for s in statuses if not s.ok),
-                         "szczegóły": {s.char: s.state.value + (f" ({s.detail})" if s.detail else "")
-                                       for s in statuses if not s.ok}})
+        fonts = load(path)
+        try:
+            for i, font in enumerate(fonts):
+                statuses = report(font, chars)
+                rows.append({"plik": str(path), "krój": i, "nazwa": " ".join(family_style(font)),
+                             "brakuje": "".join(s.char for s in statuses if not s.ok),
+                             "szczegóły": {s.char: s.state.value + (f" ({s.detail})" if s.detail else "")
+                                           for s in statuses if not s.ok}})
+        finally:
+            for font in fonts:
+                font.close()
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=1))
     else:
@@ -76,12 +81,17 @@ def _target(src: Path, args) -> Path:
 
 
 def cmd_fix(args) -> int:
+    try:
+        instance = parse_instance(args.instancja)
+    except ValueError as exc:
+        print(f"BŁĄD     {exc}")
+        return 1
     options = Options(chars=args.znaki, replace=args.przebuduj,
                       twin_dirs=None if args.bez_blizniaka else tuple(args.blizniaki or ()),
                       drawn_accents=args.rysowane_akcenty,
                       mirror_grave=not args.bez_lustra_grawisu,
                       widen_l=args.poszerz_l,
-                      instance=parse_instance(args.instancja),
+                      instance=instance,
                       drop_bitmaps=args.usun_bitmapy,
                       overwrite_unused=args.nadpisz_nieuzywane,
                       lower_from_upper=args.male_z_wielkich)
@@ -248,16 +258,17 @@ def cmd_unity_fix(args) -> int:
     chars = "".join(letter.char for letter in parse_chars(args.znaki))
     out = Path(args.o)
     twins = None if args.bez_blizniaka else tuple(args.blizniaki or ())
-    font_options = Options(
-        drawn_accents=args.rysowane_akcenty,
-        mirror_grave=not args.bez_lustra_grawisu,
-        widen_l=args.poszerz_l,
-        instance=parse_instance(args.instancja),
-        drop_bitmaps=args.usun_bitmapy,
-        overwrite_unused=args.nadpisz_nieuzywane,
-        lower_from_upper=args.male_z_wielkich,
-    )
     try:
+        instance = parse_instance(args.instancja)
+        font_options = Options(
+            drawn_accents=args.rysowane_akcenty,
+            mirror_grave=not args.bez_lustra_grawisu,
+            widen_l=args.poszerz_l,
+            instance=instance,
+            drop_bitmaps=args.usun_bitmapy,
+            overwrite_unused=args.nadpisz_nieuzywane,
+            lower_from_upper=args.male_z_wielkich,
+        )
         before, report = unity_game.fix_game(Path(args.gra), out, chars, bundles=not args.bez_bundli,
                                              twin_dirs=twins, previews=not args.bez_podgladu,
                                              only=tuple(args.tylko or ()), skip=tuple(args.pomin or ()),

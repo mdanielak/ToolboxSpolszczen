@@ -66,7 +66,9 @@ class PolishHeaderTests(unittest.TestCase):
             self.assertEqual(pl_size, (900, 900))
             self.assertEqual(box, (600, 300, 696, 360))
             with Image.open(pl) as out:
-                self.assertLessEqual(max(abs(a - b) for a, b in zip(out.getpixel((100, 800)), (30, 160, 90))), 3)
+                self.assertLessEqual(
+                    max(abs(a - b) for a, b in zip(out.getpixel((100, 800)), (30, 160, 90), strict=True)), 3,
+                )
                 self.assert_flag(self, out, box)
 
     def test_square_mode_rejects_non_square_and_flag_outside(self):
@@ -98,7 +100,7 @@ class PolishHeaderTests(unittest.TestCase):
             self.assertTrue(any('przywrócony' in n for n in notes), notes)
             with Image.open(pl) as out:
                 pixel = out.getpixel((375, 190 + 175))  # środek tytułu
-                self.assertLess(max(abs(a - b) for a, b in zip(pixel, (250, 220, 60))), 12, pixel)
+                self.assertLess(max(abs(a - b) for a, b in zip(pixel, (250, 220, 60), strict=True)), 12, pixel)
 
     def test_square_ai_without_match_warns_instead_of_pretending(self):
         with tempfile.TemporaryDirectory() as tmp:

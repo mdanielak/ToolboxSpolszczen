@@ -210,6 +210,8 @@ class GlyphWriter:
         for tag in _DROP_TABLES:
             if tag in self.font:
                 del self.font[tag]
+        if self._reused:
+            _purge_glyphs(self.font, self._reused)
         _inherit_gdef(self.font, self.added)
         _inherit_gpos_kerning(self.font, self.added)
         _inherit_kern_table(self.font, self.added)
@@ -230,6 +232,37 @@ def _unicode_cmap4(font: TTFont):
 
 
 # --- dziedziczenie po literze bazowej --------------------------------------------
+
+def _purge_glyphs(font: TTFont, glyphs: set[str]) -> None:
+    """Usuwa stare klasy GDEF i pary kerningu nadpisanych slotów przed dziedziczeniem po bazie."""
+    if "GDEF" in font:
+        class_def = getattr(font["GDEF"].table, "GlyphClassDef", None)
+        if class_def is not None and class_def.classDefs:
+            for gname in glyphs:
+                class_def.classDefs.pop(gname, None)
+    for sub in _pair_subtables(font):
+        if sub.Format == 1:
+            kept = [(gname, ps) for gname, ps in zip(sub.Coverage.glyphs, sub.PairSet, strict=True)
+                    if gname not in glyphs]
+            for _, ps in kept:
+                ps.PairValueRecord = [r for r in ps.PairValueRecord if r.SecondGlyph not in glyphs]
+                ps.PairValueCount = len(ps.PairValueRecord)
+            sub.Coverage.glyphs = [gname for gname, _ in kept]
+            sub.PairSet = [ps for _, ps in kept]
+            sub.PairSetCount = len(sub.PairSet)
+        elif sub.Format == 2:
+            sub.Coverage.glyphs = [gname for gname in sub.Coverage.glyphs if gname not in glyphs]
+            for cls in (sub.ClassDef1, sub.ClassDef2):
+                if cls is not None and cls.classDefs:
+                    for gname in glyphs:
+                        cls.classDefs.pop(gname, None)
+    if "kern" in font:
+        for table in font["kern"].kernTables:
+            pairs = getattr(table, "kernTable", None)
+            if isinstance(pairs, dict):
+                for key in [k for k in pairs if k[0] in glyphs or k[1] in glyphs]:
+                    del pairs[key]
+
 
 def _inherit_gdef(font: TTFont, added: dict[str, str]) -> None:
     if "GDEF" not in font:

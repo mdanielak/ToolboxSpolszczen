@@ -272,9 +272,13 @@ def patch_file(src: Path, dst: Path, ttf: Path | None, assets: list[str] | None 
         raise ValueError("zapis musi iść do innego pliku niż oryginał")
     env = _unitypy().load(str(src))
     font = TTFont(str(ttf)) if ttf is not None else None
-    results = [patch_asset(env, asset, font, chars, spread, replace,
-                           drawn_accents=drawn_accents, mirror_grave=mirror_grave)
-               for asset in font_assets(env, typetree_from) if not assets or asset.name in assets]
+    try:
+        results = [patch_asset(env, asset, font, chars, spread, replace,
+                               drawn_accents=drawn_accents, mirror_grave=mirror_grave)
+                   for asset in font_assets(env, typetree_from) if not assets or asset.name in assets]
+    finally:
+        if font is not None:
+            font.close()
     if not results:
         raise ValueError("nie znaleziono pasujących font assetów TMP")
     dst.parent.mkdir(parents=True, exist_ok=True)

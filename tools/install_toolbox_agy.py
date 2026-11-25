@@ -6,7 +6,14 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toolbox_install_common import (  # noqa: E402
-    END, ENGINE, START, Profile, agent_document, check_path, main as run_main, write_atomic,
+    END as END,
+    ENGINE as ENGINE,
+    START as START,
+    Profile,
+    agent_document as agent_document,
+    check_path,
+    main as run_main,
+    write_atomic,
 )
 import toolbox_install_common as common  # noqa: E402
 
