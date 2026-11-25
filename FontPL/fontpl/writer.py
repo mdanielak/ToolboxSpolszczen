@@ -54,6 +54,7 @@ class GlyphWriter:
         self.overwrite_unused = overwrite_unused
         self.added: dict[str, str] = {}  # nowy glif -> glif bazowy
         self._reused: set[str] = set()
+        self._mapped: bool = False
 
     # --- glify ----------------------------------------------------------------
 
@@ -202,19 +203,21 @@ class GlyphWriter:
             tables = [table]
         for table in tables:
             table.cmap[codepoint] = glyph
+        self._mapped = True
 
     def finish(self) -> None:
         """Kerning, GDEF i flagi OS/2 dla wszystkich dodanych glifów naraz."""
-        if not self.added:
+        if not self.added and not self._mapped:
             return
         for tag in _DROP_TABLES:
             if tag in self.font:
                 del self.font[tag]
         if self._reused:
             _purge_glyphs(self.font, self._reused)
-        _inherit_gdef(self.font, self.added)
-        _inherit_gpos_kerning(self.font, self.added)
-        _inherit_kern_table(self.font, self.added)
+        if self.added:
+            _inherit_gdef(self.font, self.added)
+            _inherit_gpos_kerning(self.font, self.added)
+            _inherit_kern_table(self.font, self.added)
         os2 = self.font.get("OS/2")
         if os2 is not None:
             os2.ulUnicodeRange1 |= 1 << 2          # Latin Extended-A

@@ -1564,6 +1564,241 @@ class P2RegressionTests(unittest.TestCase):
         self.assertEqual(set(fixed), {"m_IsReadable=True", ".resS inline"})
         self.assertEqual(touched, [tex_obj, obj])
 
+    def test_unity_tmp_verify_handles_old_format_multiatlas_and_mismatch(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from fontpl import unity_tmp
+
+        def mk_tex(pid, w, h):
+            img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+            return SimpleNamespace(path_id=pid, read=lambda: SimpleNamespace(image=img))
+
+        def mk_asset(name, tree, externals=()):
+            assets_file = SimpleNamespace(objects={}, externals=list(externals), environment=None)
+            obj = SimpleNamespace(
+                type=SimpleNamespace(name="MonoBehaviour"),
+                path_id=1,
+                assets_file=assets_file,
+                serialized_type=SimpleNamespace(nodes=None),
+                read_typetree=lambda *_: tree,
+            )
+            return obj, assets_file
+
+        tex1 = mk_tex(10, 32, 16)
+        tex2 = mk_tex(11, 32, 16)
+        old_tree = {
+            "m_Name": "OldTMP",
+            "m_glyphInfoList": [{"id": ord("a"), "x": 1, "y": 1, "width": 4, "height": 4}],
+            "m_fontInfo": {"AtlasWidth": 32, "AtlasHeight": 16},
+            "atlas": {"m_FileID": 0, "m_PathID": 10},
+        }
+        multi_tree = {
+            "m_Name": "MultiTMP",
+            "m_AtlasWidth": 32, "m_AtlasHeight": 16, "m_AtlasPadding": 5,
+            "m_GlyphTable": [{"m_Index": 1}],
+            "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
+            "m_AtlasTextures": [{"m_FileID": 0, "m_PathID": 10}, {"m_FileID": 0, "m_PathID": 11}],
+        }
+        bad_tree = {
+            "m_Name": "BadSize",
+            "m_AtlasWidth": 64, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_GlyphTable": [{"m_Index": 1}],
+            "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
+            "m_AtlasTextures": [{"m_FileID": 0, "m_PathID": 10}],
+        }
+        ext_tree = {
+            "m_Name": "ExtTex",
+            "m_AtlasWidth": 32, "m_AtlasHeight": 16, "m_AtlasPadding": 5,
+            "m_GlyphTable": [{"m_Index": 1}],
+            "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
+            "m_AtlasTextures": [{"m_FileID": 1, "m_PathID": 99}],
+        }
+        objs = []
+        for tree in (old_tree, multi_tree, bad_tree, ext_tree):
+            obj, af = mk_asset(tree["m_Name"], tree)
+            af.objects = {10: tex1, 11: tex2}
+            af.environment = SimpleNamespace(files={})
+            objs.append(obj)
+        fake_env = SimpleNamespace(objects=objs)
+        with mock.patch.object(unity_tmp, "_unitypy",
+                               return_value=SimpleNamespace(load=lambda *_: fake_env)):
+            res = unity_tmp.verify(Path("dummy.bundle"), chars="a")
+        self.assertEqual(res["OldTMP"], "")
+        self.assertEqual(res["MultiTMP"], "")
+        self.assertEqual(res["BadSize"], "atlas (32, 16) ≠ asset 64x32")
+        self.assertEqual(res["ExtTex"], "")
+
+    def test_tiles_from_atlas_respects_replace_flag(self):
+        helper = TmpAtlasTests()
+        t = helper.asset()
+        atlas = helper.atlas(t)
+        base_tiles = tmp_atlas.render_tiles(helper.polish_font(), "ą", 40.0, 5)
+        atlas, _ = tmp_atlas.patch(t, atlas, base_tiles)
+        skipped_tiles, _ = tmp_atlas.tiles_from_atlas(t, atlas, "ą", replace=False)
+        self.assertEqual(skipped_tiles, [])
+        rebuilt_tiles, sources = tmp_atlas.tiles_from_atlas(t, atlas, "ą", replace=True)
+        self.assertEqual([tl.char for tl in rebuilt_tiles], ["ą"])
+        self.assertIn("ą", sources)
+
+    def test_unity_game_cross_file_pptr_and_complete_external_source(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from fontpl import unity_game
+
+        complete_font = build_font()
+        fix_face(complete_font, Options(chars="ą", twin_dirs=None))
+        buf = io.BytesIO()
+        complete_font.save(buf)
+        raw_font = list(buf.getvalue())
+
+        res_af = SimpleNamespace(name="resources.assets", externals=[], files={}, objects={})
+        lvl_af = SimpleNamespace(name="level0", externals=[SimpleNamespace(path="resources.assets")],
+                                 files={}, objects={})
+        env_files = {"resources.assets": res_af, "level0": lvl_af}
+        res_af.environment = SimpleNamespace(files=env_files)
+        lvl_af.environment = SimpleNamespace(files=env_files)
+
+        font_obj = SimpleNamespace(
+            type=SimpleNamespace(name="Font"), path_id=10, assets_file=res_af,
+            read=lambda: SimpleNamespace(m_Name="GameFont", m_FontData=raw_font),
+        )
+        fb_tree = {
+            "m_Name": "FallbackTMP", "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_AtlasRenderMode": 4165, "m_AtlasPopulationMode": 1,
+            "m_GlyphTable": [], "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
+        }
+        fb_obj = SimpleNamespace(
+            type=SimpleNamespace(name="MonoBehaviour"), path_id=30, assets_file=res_af,
+            serialized_type=SimpleNamespace(node=None),
+            read_typetree=lambda *_: fb_tree,
+        )
+        dyn_tree = {
+            "m_Name": "LevelTMP", "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_AtlasRenderMode": 4165, "m_AtlasPopulationMode": 1,
+            "m_GlyphTable": [], "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
+            "m_SourceFontFile": {"m_FileID": 1, "m_PathID": 10},
+            "m_FallbackFontAssetTable": [{"m_FileID": 1, "m_PathID": 30}],
+        }
+        dyn_obj = SimpleNamespace(
+            type=SimpleNamespace(name="MonoBehaviour"), path_id=20, assets_file=lvl_af,
+            serialized_type=SimpleNamespace(node=None),
+            read_typetree=lambda *_: dyn_tree,
+        )
+        res_af.objects = {10: font_obj, 30: fb_obj}
+        lvl_af.objects = {20: dyn_obj}
+        env = SimpleNamespace(objects=[font_obj, fb_obj, dyn_obj])
+        file_map = {id(font_obj): "resources.assets", id(fb_obj): "resources.assets", id(dyn_obj): "level0"}
+
+        def file_of(o):
+            return file_map[id(o)]
+
+        with mock.patch.object(unity_game, "_class_name", return_value="TMP_FontAsset"):
+            _fonts, tmp_entries, _users = unity_game._scan_env(env, file_of, "ą")
+        lvl_entry = [e for e in tmp_entries if e.name == "LevelTMP"][0]
+        self.assertEqual(lvl_entry.source_font, "GameFont")
+        self.assertEqual(lvl_entry.fallbacks, ["FallbackTMP"])
+
+        rep = unity_game.FixReport()
+        with mock.patch("fontpl.unity_tmp._class_name", return_value="TMP_FontAsset"):
+            unity_game._fix_env(env, file_of, {"level0"}, "ą", (), rep)
+        self.assertTrue(any("komplet liter" in a for a in rep.atlases), (rep.atlases, rep.problems))
+        self.assertFalse(any("bez osadzonego fontu" in p for p in rep.problems), rep.problems)
+
+    def test_lower_from_upper_replaces_clone_upper_and_verifies(self):
+        # Font bez a..z, ale z atrapą Ą -> A w cmap
+        font = build_font()
+        for t in font["cmap"].tables:
+            for ch in "acenosz":
+                t.cmap.pop(ord(ch), None)
+            t.cmap[ord("Ą")] = "A"
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = Path(tmp) / "caps.ttf", Path(tmp) / "caps_pl.ttf"
+            font.save(str(src))
+            fix_file(src, dst, Options(chars="ą", twin_dirs=None, lower_from_upper=True))
+            with TTFont(str(dst)) as out:
+                self.assertEqual(status(out, "ą").state, State.OK)
+                self.assertEqual(status(out, "Ą").state, State.OK)
+                self.assertNotEqual(out.getBestCmap()[ord("ą")], "A")
+
+    def test_quality_warnings_symmetric_ceil_uses_hhea_ascent(self):
+        tall_s = _rects((50, 0, 440, 90), (50, 560, 440, 650), (50, 90, 150, 560))
+        font = build_font(override={"s": tall_s})
+        font["hhea"].ascent = 750
+        font["OS/2"].usWinAscent = 1200  # większe niż hhea.ascent — surowszy próg hhea nadal ostrzega
+        result = fix_face(font, Options(chars="ś", twin_dirs=None))
+        self.assertIn("powyżej ascendera", "\n".join(result.warnings))
+
+    def test_export_glyphs_deduplicates_chars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "f.ttf"
+            out = Path(tmp) / "glyphs"
+            build_font().save(str(p))
+            res = render.export_glyphs(p, out, 32, chars="aaąą")
+            self.assertEqual([g.char for g in res], ["a"])
+            meta = json.loads((out / "glyphs.json").read_text("utf-8"))
+            self.assertEqual(len(meta["glyphs"]), 1)
+            self.assertEqual(meta["skipped"], "ą")
+
+    def test_verify_output_checks_dynamic_atlas_issues_when_fix_dynamic(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from fontpl import unity_game
+
+        tree = {
+            "m_Name": "DynTMP",
+            "m_AtlasPopulationMode": 1,
+            "m_IsMultiAtlasTexturesEnabled": 0,
+            "m_GlyphTable": [],
+            "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
+            "m_AtlasTextures": [],
+        }
+        obj = SimpleNamespace(
+            type=SimpleNamespace(name="MonoBehaviour"),
+            path_id=1,
+            read_typetree=lambda *_: tree,
+        )
+        fake_env = SimpleNamespace(objects=[obj])
+        rep = unity_game.FixReport(files=["Game_Data/sharedassets0.assets"])
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            with mock.patch.object(unity_game, "_unitypy",
+                                   return_value=SimpleNamespace(load=lambda *_: fake_env)):
+                self.assertEqual(unity_game.verify_output(out_dir, rep, chars="a", fix_dynamic=False), [])
+                problems = unity_game.verify_output(out_dir, rep, chars="a", fix_dynamic=True)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("problem tekstury dynamicznej", problems[0])
+
+    def test_initial_free_rects_rebuilds_only_when_missing(self):
+        t_none = {
+            "m_GlyphTable": [{"m_Index": 1, "m_AtlasIndex": 0,
+                              "m_GlyphRect": {"m_X": 5, "m_Y": 5, "m_Width": 20, "m_Height": 12}}],
+            "m_FreeGlyphRects": None,
+        }
+        rebuilt = tmp_atlas._initial_free_rects(t_none, 64, 64, 5)
+        self.assertTrue(rebuilt)
+        for r in rebuilt:
+            self.assertFalse(tmp_atlas._intersects(r, {"m_X": 0, "m_Y": 0, "m_Width": 30, "m_Height": 22}))
+        t_empty = dict(t_none, m_FreeGlyphRects=[])
+        self.assertEqual(tmp_atlas._initial_free_rects(t_empty, 64, 64, 5), [])
+
+    def test_lower_from_upper_only_mapping_drops_dsig_and_sets_os2(self):
+        font = build_font(extra={"AacutePL": ("Ą", _rects((50, 0, 150, 680), (200, 720, 320, 820)))})
+        for t in font["cmap"].tables:
+            for ch in "acenosz":
+                t.cmap.pop(ord(ch), None)
+        dsig = newTable("DSIG")
+        dsig.ulVersion, dsig.usFlag, dsig.usNumSigs, dsig.signatureRecords = 1, 0, 0, []
+        font["DSIG"] = dsig
+        font["OS/2"].ulCodePageRange1 = 0
+        result = fix_face(font, Options(chars="ą", twin_dirs=None, lower_from_upper=True))
+        self.assertTrue(result.changed)
+        self.assertNotIn("DSIG", font)
+        self.assertTrue(font["OS/2"].ulCodePageRange1 & (1 << 1))
+        self.assertEqual(status(font, "ą").state, State.OK)
+
 
 if __name__ == "__main__":
     unittest.main()

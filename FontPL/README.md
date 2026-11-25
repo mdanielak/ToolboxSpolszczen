@@ -52,8 +52,9 @@ i starym (`m_glyphInfoList`, TMP < 1.4) formacie, a z `--napraw-dynamiczne` tak�
 atlasy TMP (`m_IsReadable=True`, osadzenie tekstur z `.resS` inline, `m_IsMultiAtlasTexturesEnabled=1`),
 katalog Addressables (CRC liczone jak w Unity — CRC32 rozpakowanych bloków, potwierdzone na 40/40
 bundlach Windblown — i sprawdzane na oryginale przed zapisem), a wynik zapisuje w ścieżkach
-względem katalogu gry z podglądami i `FONT-raport.md`. Pliki `.assets` bez typetree wymagają
-pakietu `TypeTreeGeneratorAPI`; bez niego ich atlasy są tylko wykrywane.
+względem katalogu gry z podglądami i `FONT-raport.md`. Dla plików `.assets` bez typetree FontPL
+korzysta z `TypeTreeGeneratorAPI`, a zapasowo pożycza strukturę TMP (nowego i starego formatu)
+z bundla tej samej gry; dopiero gdy obie drogi zawiodą, atlasy są tylko wykrywane.
 
 `tmp-wstaw` renderuje litery w konwencji TMP (prostokąt i metryki jak FreeType w punkcie
 próbkowania, SDF z rozpiętością padding + 1 — zgodność z atlasami z edytora ok. 3/255 na piksel),

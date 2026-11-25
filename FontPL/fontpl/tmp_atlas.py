@@ -351,8 +351,8 @@ def characters(t: dict) -> dict[int, int]:
 
 def _initial_free_rects(t: dict, atlas_w: int, atlas_h: int, pad: int, atlas_index: int = 0) -> list[dict]:
     if not is_old_format(t):
-        if atlas_index == 0:
-            return [r for r in (t.get("m_FreeGlyphRects") or []) if r["m_Width"] > 0 and r["m_Height"] > 0]
+        if atlas_index == 0 and t.get("m_FreeGlyphRects") is not None:
+            return [r for r in t["m_FreeGlyphRects"] if r["m_Width"] > 0 and r["m_Height"] > 0]
         free = [_rect(0, 0, atlas_w, atlas_h)]
         for g in t.get("m_GlyphTable") or []:
             if int(g.get("m_AtlasIndex", 0)) != atlas_index:
@@ -724,7 +724,7 @@ def _direct_atlas_mark(
 
 def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, spread: float | None = None,
                      scale: int | None = None, drawn_accents: bool = False,
-                     mirror_grave: bool = True) -> tuple[list[Tile], dict[str, str]]:
+                     mirror_grave: bool = True, replace: bool = False) -> tuple[list[Tile], dict[str, str]]:
     """Kafelki brakujących liter złożone w atlasie: baza z atlasu + znak z FontPL.
 
     Litera bazowa zostaje piksel w piksel taka, jak w atlasie gry; dorysowany jest
@@ -750,7 +750,7 @@ def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, 
     profile = FontProfile(font)
     have = characters(t)
     glyphs = _normalized_glyphs(t, pages[0].shape[0])
-    todo = [letter for letter in parse_chars(chars) if ord(letter.char) not in have]
+    todo = [letter for letter in parse_chars(chars) if replace or ord(letter.char) not in have]
     donor_chars = "".join(c for pairs in (donors.ACUTE_PAIRS_LOWER, donors.ACUTE_PAIRS_UPPER,
                                           donors.DOT_PAIRS_LOWER, donors.DOT_PAIRS_UPPER,
                                           donors.OGONEK_PAIRS, donors.STROKE_PAIRS) for c, _ in pairs)

@@ -177,7 +177,12 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
                 if p.is_file() and z.read(p.relative_to(root.parent).as_posix()) != p.read_bytes():
                     raise ValueError('ZIP różni się od folderu wydania')
         root.rename(output)
-        zip_path.rename(archive)
+        try:
+            zip_path.rename(archive)
+        except OSError:
+            if output.exists() and not root.exists():
+                output.rename(root)
+            raise
     log(f'Folder wydania: {output}')
     log(f'ZIP: {archive}')
 

@@ -229,7 +229,8 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
         sources, why = {}, "font źródłowy nie ma tej litery"
     else:
         tiles, sources = ta.tiles_from_atlas(t, atlas_arg, todo, spread=spread,
-                                             drawn_accents=drawn_accents, mirror_grave=mirror_grave)
+                                             drawn_accents=drawn_accents, mirror_grave=mirror_grave,
+                                             replace=replace)
         why = "atlas nie ma litery bazowej"
     new_atlas, report = ta.patch(t, target_atlas, tiles, replace=replace, atlas_index=target_idx)
     report.sources = sources
@@ -292,9 +293,15 @@ def verify(path: Path, chars: str = ALL, typetree_from: Path | None = None) -> d
     out = {}
     for asset in font_assets(env, typetree_from):
         missing = asset.missing(chars)
-        if not missing and not asset.name.endswith("]"):
-            atlas, _ = atlas_image(asset)
-            if atlas.shape != (asset.tree["m_AtlasHeight"], asset.tree["m_AtlasWidth"]):
-                missing = f"atlas {atlas.shape[::-1]} ≠ asset"
+        if not missing:
+            try:
+                pages = atlas_images(asset)
+            except ValueError as exc:
+                if "atlas w innym pliku" not in str(exc):
+                    missing = str(exc)
+            else:
+                atlas_w, atlas_h, _, _, _, _ = ta._atlas_info(asset.tree)
+                if pages[0][0].shape != (atlas_h, atlas_w):
+                    missing = f"atlas {pages[0][0].shape[::-1]} ≠ asset {atlas_w}x{atlas_h}"
         out[asset.name] = missing
     return out

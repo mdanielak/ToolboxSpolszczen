@@ -101,9 +101,7 @@ Fonty zmienne (`fvar`/CFF2) bez `--instancja OSIE` (np. `wght=700` lub `default`
 glifami wymaga `--nadpisz-nieuzywane` (odzyskuje sloty nieużywane lub z zakresów PUA/CJK). Nowe
 glify nie mają hintingu. Ostrzeżenie „poniżej descendera” / „powyżej ascendera” = silnik może przyciąć
 znak. FontPL zapisuje statyczne atlasy TMP w nowym (`m_GlyphTable`/`m_CharacterTable`, także
-multi-atlas i zewnętrzne tekstury `FileID != 0`) i starym (`m_glyphInfoList`, TMP < 1.4) formacie,
+multi-atlas i zewnętrzne tekstury `FileID != 0`) i starym (`m_glyphInfoList`, TMP < 1.4) formacie
+(`tmp-wstaw`, `unity-napraw`), naprawia dynamiczne atlasy TMP (`--napraw-dynamiczne`) oraz
 przelicza katalogi Addressables (`catalog.bin` oraz `catalog.json`, w tym z przesuwaniem offsetów
-`m_EntryDataString`).
-(`m_glyphInfoList`, TMP < 1.4) formacie (`tmp-wstaw`, `unity-napraw`), dynamiczne atlasy TMP
-z `--napraw-dynamiczne` oraz katalogi Addressables (`katalog-aa`, `unity-napraw`), ale nie paki
-innych silników — integracja jak w SKILL.md.
+`m_EntryDataString`), ale nie paki innych silników — integracja jak w SKILL.md.

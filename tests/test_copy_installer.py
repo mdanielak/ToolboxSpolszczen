@@ -178,6 +178,29 @@ class BuildTests(Fixture):
         self.assertEqual(archive.read_bytes(), before)
         self.assertEqual(len(list(self.root.glob('dist1-build-*.log'))), 2)
 
+    def test_zip_rename_failure_rolls_back_output_dir(self):
+        import importlib.util
+        from unittest import mock
+
+        spec = importlib.util.spec_from_file_location('copy_build_mod', TEMPLATE / 'build.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        cfg = self.root / 'config_rollback.json'
+        cfg.write_text(json.dumps(self.config), encoding='utf-8')
+        output = self.root / 'dist_rollback'
+        orig_rename = Path.rename
+
+        def flaky_rename(path_self, target):
+            if Path(target).suffix == '.zip':
+                raise OSError('symulowany błąd zapisu ZIP')
+            return orig_rename(path_self, target)
+
+        with mock.patch.object(Path, 'rename', flaky_rename):
+            with self.assertRaises(OSError):
+                mod.build(cfg, self.payload, self.readme, output, self.originals, log=lambda _msg: None)
+        self.assertFalse(output.exists())
+        self.assertFalse(output.with_suffix('.zip').exists())
+
 
 class PlayerScenarios:
     """Scenariusze wspólne dla Bash i PowerShell; podklasa definiuje play()."""

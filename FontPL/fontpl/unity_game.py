@@ -216,7 +216,7 @@ def _dynamic_texture_issue(obj, tree: dict) -> str:
 
 
 def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict,
-               texture_issue: str = "") -> TmpEntry:
+               texture_issue: str = "", obj=None, labels: dict[str, str] | None = None) -> TmpEntry:
     from . import tmp_atlas
     old = "m_glyphInfoList" in tree and "m_GlyphTable" not in tree
     if old:
@@ -228,7 +228,8 @@ def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict,
                         point_size=float(info.get("PointSize", 0)), padding=int(info.get("Padding", 0)),
                         render_mode=int(settings.get("renderMode", 0)),
                         missing="".join(c for c in chars if ord(c) not in have),
-                        fallbacks=[names.get(_key(file, p), "?") for p in tree.get("fallbackFontAssets") or []])
+                        fallbacks=[names.get(_key(file, p, obj, labels), "?")
+                                   for p in tree.get("fallbackFontAssets") or []])
     have = tmp_atlas.characters(tree)
     source = tree.get("m_SourceFontFile") or {}
     return TmpEntry(file, path_id, tree.get("m_Name", "?"), True,
@@ -236,28 +237,45 @@ def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict,
                     atlas=f"{tree.get('m_AtlasWidth')}x{tree.get('m_AtlasHeight')}",
                     point_size=float((tree.get("m_FaceInfo") or {}).get("m_PointSize", 0)),
                     padding=int(tree.get("m_AtlasPadding", 0)), render_mode=int(tree.get("m_AtlasRenderMode", 0)),
-                    source_font=names.get(_key(file, source), "") if source.get("m_PathID") else "",
+                    source_font=(names.get(_key(file, source, obj, labels), "")
+                                 if source.get("m_PathID") else ""),
                     missing="".join(c for c in chars if ord(c) not in have),
-                    fallbacks=[names.get(_key(file, p), "?") for p in tree.get("m_FallbackFontAssetTable") or []],
+                    fallbacks=[names.get(_key(file, p, obj, labels), "?")
+                               for p in tree.get("m_FallbackFontAssetTable") or []],
                     texture_issue=texture_issue)
 
 
-def _key(file: str, pptr: dict) -> str:
-    """Klucz obiektu wskazywanego przez PPtr (tylko ten sam plik: FileID 0)."""
-    if pptr.get("m_FileID"):
-        return f"ext{pptr.get('m_FileID')}#{pptr.get('m_PathID')}"
+def _key(file: str, pptr: dict, obj=None, labels: dict[str, str] | None = None) -> str:
+    """Klucz obiektu wskazywanego przez PPtr (ten sam lub zewnętrzny plik ze środowiska)."""
+    fid = pptr.get("m_FileID", 0)
+    if fid:
+        if obj is not None:
+            try:
+                ext_entry = obj.assets_file.externals[fid - 1]
+                ext = Path(str(getattr(ext_entry, "path", "") or getattr(ext_entry, "name", ""))).name.casefold()
+            except (IndexError, AttributeError):
+                ext = ""
+            if ext:
+                target = (labels or {}).get(ext, f"ext:{ext}")
+                return f"{target}#{pptr.get('m_PathID')}"
+        return f"ext{fid}#{pptr.get('m_PathID')}"
     return f"{file}#{pptr.get('m_PathID')}"
+
+
+def _labels_of(env, file_of) -> dict[str, str]:
+    labels: dict[str, str] = {}
+    for obj in env.objects:
+        name = Path(str(obj.assets_file.name)).name.casefold()
+        if name not in labels:
+            labels[name] = file_of(obj)
+    return labels
 
 
 def _scan_env(env, files_of, chars: str) -> tuple[list[FontEntry], list[TmpEntry], dict[str, int]]:
     """``files_of(obj)`` -> nazwa pliku w raporcie."""
     fonts, tmp, users = [], [], {}
     names: dict[str, str] = {}
-    labels: dict[str, str] = {}   # nazwa pliku serializowanego -> plik na dysku (dla odwołań między plikami)
-    for obj in env.objects:
-        name = Path(str(obj.assets_file.name)).name.casefold()
-        if name not in labels:
-            labels[name] = files_of(obj)
+    labels = _labels_of(env, files_of)   # nazwa pliku serializowanego -> plik na dysku (dla odwołań między plikami)
     pending = []
     for obj in env.objects:
         kind = obj.type.name
@@ -304,21 +322,13 @@ def _scan_env(env, files_of, chars: str) -> tuple[list[FontEntry], list[TmpEntry
                 continue
         if is_font:
             names[f"{file}#{obj.path_id}"] = tree.get("m_Name", "?")
-            tmp.append((tree, file, obj.path_id, _dynamic_texture_issue(obj, tree)))
+            tmp.append((tree, file, obj.path_id, _dynamic_texture_issue(obj, tree), obj))
         else:
             ref = tree.get("m_fontAsset") or (tree.get("m_FontData") or {}).get("m_Font") or {}
             if ref.get("m_PathID"):
-                target = file
-                fid = ref.get("m_FileID", 0)
-                if fid:  # odwołanie do innego pliku gry (np. poziom -> resources.assets)
-                    try:
-                        ext = Path(obj.assets_file.externals[fid - 1].path).name.casefold()
-                    except (IndexError, AttributeError):
-                        ext = ""
-                    target = labels.get(ext, f"ext:{ext}")
-                key = f"{target}#{ref['m_PathID']}"
+                key = _key(file, ref, obj, labels)
                 users[key] = users.get(key, 0) + 1
-    out_tmp = [t if isinstance(t, TmpEntry) else _tmp_entry(t[0], t[1], t[2], chars, names, t[3])
+    out_tmp = [t if isinstance(t, TmpEntry) else _tmp_entry(t[0], t[1], t[2], chars, names, t[3], t[4], labels)
                for t in tmp]
     for t in out_tmp:
         t.users = users.get(f"{t.file}#{t.path_id}", 0)
@@ -349,7 +359,8 @@ def tmp_donor_nodes(data_dir: Path):
         for obj in env.objects:
             if obj.type.name == "MonoBehaviour":
                 names = _field_names(obj)
-                if names and {"m_GlyphTable", "m_CharacterTable", "m_FaceInfo"} <= names:
+                if names and ({"m_GlyphTable", "m_CharacterTable", "m_FaceInfo"} <= names
+                              or "m_glyphInfoList" in names):
                     return obj.serialized_type.node
         del env
     return None
@@ -484,8 +495,9 @@ def _fix_font_bytes(raw: bytes, chars: str, twin_dirs, font_options=None):
 
 
 def _env_file_for(env, path: Path):
+    wanted = path.name.casefold()
     for key, file in env.files.items():
-        if Path(str(key)).name == path.name:
+        if Path(str(key)).name.casefold() == wanted:
             return file
     raise ValueError(f"{path.name}: plik nie jest załadowany")
 
@@ -579,6 +591,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
     """Naprawia fonty i atlasy w plikach ``todo_files`` środowiska. Zwraca zmienione pliki."""
     from . import unity_tmp
     changed: set[str] = set()
+    labels = _labels_of(env, file_of)
     fixed_fonts: dict[str, object] = {}     # klucz pliku#path_id -> TTFont (po naprawie albo kompletny)
     for obj in env.objects:
         if obj.type.name != "Font" or file_of(obj) not in todo_files:
@@ -621,7 +634,24 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
         t = asset.tree
         missing = asset.missing(chars)
         source = t.get("m_SourceFontFile") or {}
-        ttf = fixed_fonts.get(_key(file, source)) if source.get("m_PathID") else None
+        src_key = _key(file, source, asset.obj, labels) if source.get("m_PathID") else ""
+        ttf = fixed_fonts.get(src_key) if src_key else None
+        if ttf is None and src_key:
+            try:
+                src_obj = unity_tmp._resolve(asset.obj, source)
+            except ValueError:
+                src_obj = None
+            if src_obj is not None and src_obj.type.name == "Font":
+                src_font = src_obj.read()
+                src_raw = bytes(src_font.m_FontData or b"")
+                if src_raw:
+                    src_missing, src_note = _font_missing(src_raw, chars)
+                    if not src_missing and not src_note:
+                        from fontTools.ttLib import TTFont
+                        ttf = (TTFont(io.BytesIO(src_raw), fontNumber=0)
+                               if src_raw[:4] == b"ttcf" else TTFont(io.BytesIO(src_raw)))
+                        ttf.fontpl_fixed = False
+                        fixed_fonts[src_key] = ttf
         if t.get("m_AtlasPopulationMode") == 1:  # dynamiczny: litery dorysuje runtime z fontu źródłowego
             tex_issue = _dynamic_texture_issue(asset.obj, t)
             if tex_issue and fix_dynamic:
@@ -695,7 +725,7 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
     todo |= {t.file for t in before.tmp
              if t.readable and (t.missing or (fix_dynamic and t.texture_issue)) and _wanted(t.name, only, skip)}
     todo_main = {f for f in todo if "/" not in f}
-    if any(not t.readable and t.file in todo_main | {t.file} for t in before.tmp):
+    if any(not t.readable for t in before.tmp):
         report.problems += before.notes
     library = _font_library(data_dir, before)
     generator = generator_for(data_dir, before.unity_version)
@@ -703,9 +733,7 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
     if todo_main:
         mains = main_files(data_dir)
         env = UnityPy.load(*map(str, mains))
-        env.typetree_generator = generator_for(data_dir, before.unity_version)
-        if env.typetree_generator is None and bundles:
-            env.fontpl_tmp_nodes = tmp_donor_nodes(data_dir)
+        env.typetree_generator, env.fontpl_tmp_nodes = report.readers
         by_name = {p.name.casefold(): p for p in mains}
 
         def file_of(obj):
@@ -724,7 +752,7 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
     for rel in sorted(todo - todo_main):
         path = data_dir / rel
         env = UnityPy.load(str(path))
-        env.typetree_generator = generator_for(data_dir, before.unity_version)
+        env.typetree_generator = generator
         if _fix_env(env, lambda _o, rel=rel: rel, {rel}, chars, twin_dirs, report, only, skip, library,
                     fix_dynamic=fix_dynamic, font_options=font_options):
             target_path = out_dir / path.relative_to(game_root)
@@ -858,7 +886,8 @@ def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> 
         del env
 
 
-def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), skip=()) -> list[str]:
+def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), skip=(),
+                  fix_dynamic: bool = False) -> list[str]:
     """Ponowny odczyt zapisanych plików: czego nadal brakuje (puste = wszystko OK)."""
     UnityPy = _unitypy()
     from . import unity_tmp
@@ -877,7 +906,14 @@ def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), s
                 if missing and not note and _wanted(font.m_Name, only, skip):
                     problems.append(f"{rel}: font {font.m_Name} nadal bez {missing}")
         for asset in unity_tmp.font_assets(env):
-            if asset.tree.get("m_AtlasPopulationMode") != 1 and _wanted(asset.name, only, skip):
+            if not _wanted(asset.name, only, skip):
+                continue
+            if asset.tree.get("m_AtlasPopulationMode") == 1:
+                if fix_dynamic:
+                    tex_issue = _dynamic_texture_issue(asset.obj, asset.tree)
+                    if tex_issue:
+                        problems.append(f"{rel}: {asset.name} nadal ma problem tekstury dynamicznej ({tex_issue})")
+            else:
                 missing = asset.missing(chars)
                 if missing:
                     problems.append(f"{rel}: {asset.name} nadal bez {missing}")

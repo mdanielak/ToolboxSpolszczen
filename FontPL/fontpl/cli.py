@@ -276,7 +276,8 @@ def cmd_unity_fix(args) -> int:
     except ValueError as exc:
         print(f"BŁĄD     {exc}")
         return 1
-    after = (unity_game.verify_output(out, report, chars, tuple(args.tylko or ()), tuple(args.pomin or ()))
+    after = (unity_game.verify_output(out, report, chars, tuple(args.tylko or ()), tuple(args.pomin or ()),
+                                       fix_dynamic=args.napraw_dynamiczne)
              if report.files else [])
     (out / "FONT-raport.md").parent.mkdir(parents=True, exist_ok=True)
     (out / "FONT-raport.md").write_text(unity_game.render_report(before, report, after), "utf-8")

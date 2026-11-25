@@ -57,8 +57,9 @@ projektanta, deterministycznie i z kontrolą po zapisie:
 - **pojedynczy atlas TMP**: `fontpl tmp-wstaw` (z `--ttf` albo bez — złożenie w atlasie);
 - **atlas innego silnika** (BMFont, bitmapa): `fontpl glify` daje PNG i metryki do wstawienia.
 
-Własny kod tylko wtedy, gdy FontPL odmawia (font zmienny, bitmapowy bez konturów, 65 535 glifów,
-nieobsługiwany format) — z podaniem powodu w `docs/FONT.md`.
+Własny kod tylko wtedy, gdy FontPL odmawia (np. font czysto bitmapowy bez konturów, brak wolnych
+slotów przy 65 535 glifach mimo `--nadpisz-nieuzywane`, nieobsługiwany format silnika) — z podaniem
+powodu w `docs/FONT.md`.
 
 ## 4. Integracja, próbka, akceptacja
 

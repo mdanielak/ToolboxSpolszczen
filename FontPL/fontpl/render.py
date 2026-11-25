@@ -288,9 +288,10 @@ def export_glyphs(font_path: Path, out_dir: Path, size: int, chars: str = ALL,
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     # znak spoza fontu FreeType narysowałby jako .notdef - to nie jest glif do atlasu
-    present = _present(font_path, index, chars)
-    skipped = [c for c in chars if c not in present]
-    chars = "".join(c for c in chars if c in present)
+    unique_chars = "".join(dict.fromkeys(chars))
+    present = _present(font_path, index, unique_chars)
+    skipped = [c for c in unique_chars if c not in present]
+    chars = "".join(c for c in unique_chars if c in present)
     pad = sdf_spread or 0
     scale = supersample if sdf_spread else 1
     font = _font(font_path, size * scale, index)

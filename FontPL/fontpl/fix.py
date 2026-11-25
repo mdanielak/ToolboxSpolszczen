@@ -11,7 +11,7 @@ from fontTools.ttLib import TTCollection, TTFont
 from . import donors
 from .compose import Built, Composer
 from .corpus import family_style, find_family
-from .inspect import GlyphStatus, report
+from .inspect import GlyphStatus, report, status
 from .polish import ALL, BY_CHAR, PolishLetter, parse_chars
 from .profile import FontProfile
 from .writer import GlyphWriter, check_writable
@@ -123,7 +123,11 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
                 if built is None:
                     if options.lower_from_upper and not letter.upper:
                         upper_ch = letter.char.upper()
-                        upper_glyph = built_names.get(upper_ch) or (font.getBestCmap() or {}).get(ord(upper_ch))
+                        upper_glyph = built_names.get(upper_ch)
+                        if upper_glyph is None:
+                            upper_status = status(font, upper_ch)
+                            if upper_status.ok:
+                                upper_glyph = upper_status.glyph
                         if upper_glyph is None and upper_ch in BY_CHAR:
                             upper_built = composer.build(BY_CHAR[upper_ch])
                             if upper_built is not None:
@@ -185,8 +189,10 @@ def _quality_warnings(font: TTFont, built: list[Built]) -> list[str]:
     """Ostrzeżenia o przycięciu (descender/ascender), bitmapach i lustrze grawisu."""
     out = []
     os2, hhea = font.get("OS/2"), font["hhea"]
-    floor = max(-(getattr(os2, "usWinDescent", 0) or 0) if os2 else hhea.descent, hhea.descent)
-    ceil = max(getattr(os2, "usWinAscent", 0) or hhea.ascent, hhea.ascent) if os2 else hhea.ascent
+    win_descent = getattr(os2, "usWinDescent", 0) or 0
+    win_ascent = getattr(os2, "usWinAscent", 0) or 0
+    floor = max(-win_descent, hhea.descent) if (os2 and win_descent) else hhea.descent
+    ceil = min(win_ascent, hhea.ascent) if (os2 and win_ascent) else hhea.ascent
     grave_chars = []
     for b in built:
         bounds = b.path.bounds
