@@ -75,3 +75,5 @@ Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x
 - `cases/metroid-dread.md` — Mercury Engine / SwitchRecomp: format BTXT, atlas fontu MTXT/DXT5 z NxSwizzle, LayeredFS mod.
 - `cases/the-temple-of-elemental-evil.md` — Troika Engine + TemplePlus: MES/DLG w CP1250, VFS loose files, bitmapowe fonty TIG (.fnt/.fntart).
 - `cases/troubleshooter-abandoned-children.md` — własny klient OGRE/CEGUI/Lua: słowniki .dic w zaszyfrowanym Package, CFF z 65 535 glifami, selektor języka w Lua.
+- `cases/chrono-trigger.md` — Cocos2d-x (`ARC1` LCG-XOR + gzip); tekst `Localize/en/msg/*.txt`; szyfrowany TTF `string_2.bin` (Blowfish-CBC, bez `EBDT`/`EBLC`).
+- `cases/wildermyth.md` — Java / libGDX (`wildermyth.jar`): natywne `.properties` `_pl`, dynamiczny `RuntimeSkin` (`incremental=true` + `PixmapPacker` 2048) z TTF uzupełnionych przez `FontPL`.

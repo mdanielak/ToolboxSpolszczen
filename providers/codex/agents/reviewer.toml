@@ -1,6 +1,6 @@
 name = "reviewer"
 description = "Końcowy przegląd EN↔PL po całym tłumaczeniu, propozycje bez zmiany tekstów PL."
-model = "gpt-6-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "low"
 developer_instructions = """
 Przeczytaj .codex/workflow.md i skill review-text. Zacznij dopiero po ukończeniu tłumaczenia.

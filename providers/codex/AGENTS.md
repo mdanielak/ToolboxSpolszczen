@@ -8,7 +8,7 @@ Zasady procesu i przekazywania zadań: `.codex/workflow.md` — czytaj tylko prz
 pracy nad spolszczeniem, nie przy zwykłym utrzymaniu toolboxa.
 
 Modele: orchestrator i translator `gpt-6-sol` medium, fonts `gpt-6-sol` high,
-reviewer `gpt-6-sol` low, helper `gpt-6-luna` medium. Definicje: `.codex/agents/`.
+reviewer `gpt-6.2-sol` low, helper `gpt-6-luna` medium. Definicje: `.codex/agents/`.
 Tłumaczenie sekwencyjne: jeden translator, jeden writer w danej chwili.
 Nie deleguj rutynowych odczytów. Ładuj tylko skill bieżącego etapu i właściwy
 notes silnika; nie wczytuj wszystkich przypadków gier, logów ani tabel tekstów.

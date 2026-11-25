@@ -235,7 +235,7 @@ class CodexConfigurationTests(unittest.TestCase):
         self.assertEqual((config['model'], config['model_reasoning_effort']), ('gpt-6-sol', 'medium'))
         self.assertEqual(config['agents']['max_concurrent_threads_per_session'], 1)
         expected = {'translator': ('gpt-6-sol', 'medium'), 'fonts': ('gpt-6-sol', 'high'),
-                    'reviewer': ('gpt-6-sol', 'low'), 'helper': ('gpt-6-luna', 'medium')}
+                    'reviewer': ('gpt-6.2-sol', 'low'), 'helper': ('gpt-6-luna', 'medium')}
         for name, setting in expected.items():
             role = tomllib.loads((ROOT / f'.codex/agents/{name}.toml').read_text(encoding='utf-8'))
             self.assertEqual((role['model'], role['model_reasoning_effort']), setting)

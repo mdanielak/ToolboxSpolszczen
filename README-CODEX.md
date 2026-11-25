@@ -56,7 +56,7 @@ Pojedyncze cudzysłowy chronią `$` przed rozwinięciem przez shell.
 
 ## Role i sekwencyjność
 
-Orchestrator i translator: Sol medium; fonts: Sol high; reviewer: Sol low;
+Orchestrator i translator: Sol medium; fonts: Sol high; reviewer: GPT-6.2 Sol low;
 helper: Luna medium. Używamy dokładnie `gpt-6-sol` i `gpt-6-luna`.
 Definicje natywnych agentów: `.codex/agents/*.toml`; główna sesja:
 `.codex/config.toml`. Nie potrzeba globalnych profili ani osobnych kluczy API

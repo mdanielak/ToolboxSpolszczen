@@ -237,3 +237,4 @@ Szczegóły i dowody: [cases/enigma-of-fear.md](cases/enigma-of-fear.md). Unity 
 - `cases/gra-unity-webgl-1.md` — WebGL / UnityWebData1.0; MonoBehaviour bez typetree; TMP + fonty legacy.
 - `cases/milki-delivery.md` — Unity 6 Mono (Linux) + BepInEx 5; statyczny parser CLI metadanych DLL przy braku typetree; dynamiczne `TMP_FontAsset.CreateFontAsset` z własnych TTF/OTF.
 - `cases/the-pale-beyond.md` — Unity 2021.3.45f2 Mono + BepInEx 5; Ink JSON (`ThePaleBeyondAlphaScript`, 38 263) przez Harmony Prefix na `Ink.Runtime.Story(string)` + `DOMINICA-PL` (FontPL v2) i dynamiczne fallbacki TMP.
+- `cases/murders-on-the-yangtze-river.md` — Unity 2019.4 IL2CPP + HybridCLR + YooAsset 2.0.0 (little-endian `FileCRC` w manifeście), JSON w `ConfigData/*_en_*.bundle`, 8 bundli TMP SDF (`font-deprecated`).

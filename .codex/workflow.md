@@ -8,7 +8,7 @@ zgłoś blokadę; nie zastępuj go samowolnie. Jeśli host wymaga jawnego modelu
 spawn, podaj dokładny model/effort roli i rozpocznij z minimalnym kontekstem.
 
 Deleguj tylko odrębny etap: translator (Sol medium), fonts (Sol high), reviewer
-(Sol low), helper (Luna medium). Jeden aktywny wykonawca; orchestrator czeka
+(GPT-6.2 Sol low), helper (Luna medium). Jeden aktywny wykonawca; orchestrator czeka
 przed własnym zapisem. Nie deleguj pojedynczych odczytów, formatowania ani każdego
 pliku osobno. Wykonawcy nie delegują dalej. Limit jednego wątku ogranicza
 współbieżność, ale sam nie zapobiega zapisom rodzica — przestrzegaj przekazania.
