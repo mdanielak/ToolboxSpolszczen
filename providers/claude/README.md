@@ -26,7 +26,7 @@ Definicje ról leżą w `.claude/agents/*.md` (`model` i `effort` we frontmatter
 | **`translator`** | `opus` / `medium` | Sekwencyjny przekład w jednej ciągłej sesji (`SendMessage` na kolejne zakresy) |
 | **`fonts`** | `opus` / `medium` | Polskie glify (FontPL), metryki, atlasy TMP/SDF i ładowanie runtime |
 | **`expert`** | `opus` / `high` *(na żądanie)* | Trudne blokady (nieznany format, crash gry, niedziałający plugin) |
-| **`reviewer`** | `sonnet` / `medium` | Przegląd EN↔PL (`docs/REVIEW.md`) i końcowe `/ocen-spolszczenie-smart` |
+| **`reviewer`** | `opus` / `low` | Przegląd EN↔PL (`docs/REVIEW.md`) i końcowe `/ocen-spolszczenie-smart` |
 | **`helper`** | `haiku` / `low` | Małe poprawki z zatwierdzonego `REVIEW.md`, `commit`/`push` na wyraźne polecenie |
 | **`Explore`** *(wbudowany)* | — | Ciężki rekonesans tylko do odczytu (dekompilaty, duże drzewa zasobów) |
 

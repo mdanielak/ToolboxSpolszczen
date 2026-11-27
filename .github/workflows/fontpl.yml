@@ -2,9 +2,9 @@ name: FontPL
 
 on:
   push:
-    paths: ["FontPL/**", ".github/workflows/fontpl.yml"]
+    paths: ["FontPL/**", "!FontPL/**/*.md", ".github/workflows/fontpl.yml"]
   pull_request:
-    paths: ["FontPL/**", ".github/workflows/fontpl.yml"]
+    paths: ["FontPL/**", "!FontPL/**/*.md", ".github/workflows/fontpl.yml"]
 
 jobs:
   test:

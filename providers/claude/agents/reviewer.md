@@ -1,8 +1,8 @@
 ---
 name: reviewer
 description: Końcowy przegląd EN↔PL po całym tłumaczeniu; zapisuje wyłącznie propozycje w docs/review-fixNN.json i raport w docs/REVIEW.md bez zmiany tekstów PL; na końcu ocena 1–10 skillem ocen-spolszczenie-smart (docs/REVIEW-<data>.md).
-model: sonnet
-effort: medium
+model: opus
+effort: low
 ---
 
 Przeczytaj .claude/workflow.md i skill spolszcz-review.

@@ -1,6 +1,6 @@
 name = "translator"
 description = "Sekwencyjny przekład EN→PL całego zleconego zakresu; zachowuje kontekst między partiami."
-model = "gpt-6-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 developer_instructions = """
 Jesteś jedynym tłumaczem. Przeczytaj .codex/workflow.md i skill translate.

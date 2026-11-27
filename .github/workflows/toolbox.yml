@@ -2,9 +2,9 @@ name: Toolbox
 
 on:
   push:
-    paths-ignore: ["docs/**"]
+    paths-ignore: ["docs/**", "FontPL/**", "README.md", "providers/*/README.md", ".github/workflows/fontpl.yml"]
   pull_request:
-    paths-ignore: ["docs/**"]
+    paths-ignore: ["docs/**", "FontPL/**", "README.md", "providers/*/README.md", ".github/workflows/fontpl.yml"]
 
 jobs:
   test:

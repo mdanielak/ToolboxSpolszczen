@@ -11,7 +11,7 @@ Role subagentów w Antigravity (`.agents/subagents.json`):
 - Orchestrator (główna sesja: **Gemini 4 Hydrogen**); Gemini 4 Argon (`pro`) tylko jako `fonts`
   i na żądanie jako `expert` (trudne przypadki: format, crash, plugin),
 - `translator` (`inherit` — **Gemini 4 Hydrogen**, jedna ciągła sesja `conversationId`),
-- `reviewer` (`inherit` — **Gemini 4 Hydrogen**), `helper` (`inherit` — **Gemini 4 Hydrogen**, małe poprawki i Git na polecenie),
+- `reviewer` (`inherit` — **Gemini 4 Hydrogen**), `helper` (`flash`, małe poprawki i Git na polecenie),
 - wbudowany `research` (`inherit` — Gemini 4 Hydrogen, read-only sandbox do ciężkiego rekonesansu), `image-generator` (opcjonalny header PL).
 Tłumaczenie sekwencyjne: jeden `translator`, maksymalnie jeden aktywny writer, brak równoległych zapisów.
 Stosuj progressive disclosure: ładuj tylko skill bieżącego etapu i właściwy notes silnika;

@@ -7,7 +7,7 @@ Przy zleceniu spolszczenia użyj `$spolszcz`; wznowienie: `$spolszcz-kontynuuj`.
 Zasady procesu i przekazywania zadań: `.codex/workflow.md` — czytaj tylko przy
 pracy nad spolszczeniem, nie przy zwykłym utrzymaniu toolboxa.
 
-Modele: orchestrator i translator `gpt-6-sol` medium, fonts `gpt-6-sol` high,
+Modele: orchestrator i translator `gpt-6.2-sol` medium, fonts `gpt-6.2-sol` high,
 reviewer `gpt-6.2-sol` low, helper `gpt-6-luna` medium. Definicje: `.codex/agents/`.
 Tłumaczenie sekwencyjne: jeden translator, jeden writer w danej chwili.
 Nie deleguj rutynowych odczytów. Ładuj tylko skill bieżącego etapu i właściwy

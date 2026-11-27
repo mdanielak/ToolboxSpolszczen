@@ -1,6 +1,6 @@
 name = "fonts"
 description = "Diagnostyka i poprawki polskich glifów, atlasów, TMP/SDF oraz integracji fontów."
-model = "gpt-6-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
 Przeczytaj .codex/workflow.md, skill fontpl-v2 i tylko właściwe lekcje silnika.

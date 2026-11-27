@@ -5,7 +5,7 @@ Wspólny opis kroków instalacji, listy skilli, kalibracji i aktualizacji wszyst
 
 ## Wymagania i instalacja
 
-Wymagany Codex CLI 0.164.0 z dostępem do `gpt-6-sol`, `gpt-6.2-sol` i `gpt-6-luna` (modele nie są podmieniane automatycznie).
+Wymagany Codex CLI 0.164.0 z dostępem do `gpt-6.2-sol` i `gpt-6-luna` (modele nie są podmieniane automatycznie).
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --codex --projekt "C:\Gry\Nazwa Gry"
@@ -20,8 +20,8 @@ Uruchamiaj `codex` z katalogu gry (w razie pytania o zaufanie projektu zaakceptu
 
 ## Role i sekwencyjność
 
-- Główna sesja (`.codex/config.toml`): `gpt-6-sol` (medium), `agents.max_concurrent_threads_per_session = 1`.
-- Role w `.codex/agents/*.toml`: `translator` (`gpt-6-sol` medium), `fonts` (`gpt-6-sol` high), `reviewer` (`gpt-6.2-sol` low), `helper` (`gpt-6-luna` medium).
+- Główna sesja (`.codex/config.toml`): `gpt-6.2-sol` (medium), `agents.max_concurrent_threads_per_session = 1`.
+- Role w `.codex/agents/*.toml`: `translator` (`gpt-6.2-sol` medium), `fonts` (`gpt-6.2-sol` high), `reviewer` (`gpt-6.2-sol` low), `helper` (`gpt-6-luna` medium).
 - Jeden aktywny wykonawca naraz; orchestrator przekazuje zadanie przez ścieżki, ID i zgody, czeka na wynik i zamyka zakończonego agenta przed kolejną rolą. `translator` utrzymuje jedną sesję między partiami.
 - Walidacja partii skryptem: `python -B tools/review_tools.py validate [LIMIT [OD DO]]`.
 

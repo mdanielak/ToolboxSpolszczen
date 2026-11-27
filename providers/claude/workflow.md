@@ -13,7 +13,7 @@ i wywołuje się je narzędziem `Agent` (`subagent_type` = nazwa roli):
 - `expert` (Opus, effort high, **tylko na żądanie**): nieznany format binarny, crash po integracji,
   plugin C#/Harmony/BepInEx niedziałający po dwóch próbach, sprzeczne dowody. Przekaż opis blokady,
   dowody i dozwolone pliki.
-- `reviewer` (Sonnet, effort medium): końcowy przegląd EN↔PL (`spolszcz-review`) — tylko propozycje
+- `reviewer` (Opus, effort low): końcowy przegląd EN↔PL (`spolszcz-review`) — tylko propozycje
   w `docs/review-fixNN.json` i `docs/REVIEW.md`; na samym końcu ocena `ocen-spolszczenie-smart`
   (`docs/REVIEW-<data>.md`).
 - `helper` (Haiku, effort low): małe, jednoznaczne poprawki i operacje Git na wyraźne polecenie.

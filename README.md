@@ -7,7 +7,27 @@ Wszystkie środowiska korzystają ze wspólnej bazy skilli i wiedzy o silnikach 
 - **[`providers/claude/`](providers/claude/README.md)** — **Claude Code (`claude`)**
 
 > **Wymagania:** Zainstalowany **Python 3.11+** na komputerze autora (do instalatora i skryptów pomocniczych). Gracz instalujący gotowe spolszczenie **nie potrzebuje Pythona**.
-> **Jak działa cały proces (diagramy):** [docs/PROCES.md](docs/PROCES.md)
+
+---
+
+## Przebieg procesu `/spolszcz`
+
+```mermaid
+flowchart TD
+    A["1. Przygotowanie: game-recon → project-init → extract-text → glossary"]
+    B["2. Fonty [fonts]: fontpl-v2 (sprawdź PL → FontPL przy brakach)"]
+    C["3. Kalibracja 5–10% (UI + początek): translate [translator] → import → spolszcz-review [reviewer]"]
+    G1{"Bramka 1 (Ty): font, poprawki kalibracji, glosariusz i Postacie"}
+    D["4. Reszta gry: translate [translator] (ta sama sesja) → integracja i walidacja"]
+    E["5. Przegląd całości: spolszcz-review [reviewer] → docs/REVIEW.md"]
+    G2{"Bramka 2 (Ty): decyzje po REVIEW.md"}
+    F["6. Wydanie: poprawki [helper] → integracja → archiwizacja → package (ZIP + instalator)"]
+    H["7. Zamknięcie: spolszcz-lekcje → ocen-spolszczenie-smart [reviewer] (ocena 1–10)"]
+
+    A --> B --> C --> G1 --> D --> E --> G2 --> F --> H
+```
+
+> Szczegółowe diagramy (fonty, kalibracja, pętla wniosków, struktura plików): [docs/PROCES.md](docs/PROCES.md)
 
 ---
 
@@ -121,12 +141,12 @@ Szczegóły konfiguracji i narzędzi danego providera: [Antigravity](providers/a
 
 | Rola | Antigravity (`agy`) | Codex CLI (`codex`) | Claude Code (`claude`) |
 |---|---|---|---|
-| **Orchestrator** | Główna sesja (**Gemini 4 Hydrogen**) | `gpt-6-sol` (medium) | `opus` (domyślny) |
-| **`translator`** | `inherit` (**Gemini 4 Hydrogen**, ciągła sesja) | `gpt-6-sol` (medium) | `opus` (medium, ciągła sesja) |
-| **`fonts`** | `pro` (**Gemini 4 Argon**) | `gpt-6-sol` (high) | `opus` (medium) |
+| **Orchestrator** | Główna sesja (**Gemini 4 Hydrogen**) | `gpt-6.2-sol` (medium) | `opus` (domyślny) |
+| **`translator`** | `inherit` (**Gemini 4 Hydrogen**, ciągła sesja) | `gpt-6.2-sol` (medium) | `opus` (medium, ciągła sesja) |
+| **`fonts`** | `pro` (**Gemini 4 Argon**) | `gpt-6.2-sol` (high) | `opus` (medium) |
 | **`expert`** *(na żądanie)* | `pro` (**Gemini 4 Argon**) | — | `opus` (high) |
-| **`reviewer`** | `inherit` (**Gemini 4 Hydrogen**) | `gpt-6.2-sol` (low) | `sonnet` (medium) |
-| **`helper`** | `inherit` (**Gemini 4 Hydrogen**) | `gpt-6-luna` (medium) | `haiku` (low) |
+| **`reviewer`** | `inherit` (**Gemini 4 Hydrogen**) | `gpt-6.2-sol` (low) | `opus` (low) |
+| **`helper`** | `flash` | `gpt-6-luna` (medium) | `haiku` (low) |
 | **Read-only rekonesans** | `research` (`inherit`) | — | `Explore` (wbudowany) |
 
 ---

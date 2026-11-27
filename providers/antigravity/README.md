@@ -27,7 +27,7 @@ Orchestrator rejestruje role z `.agents/subagents.json` przez `define_subagent` 
 | **`expert`** | `pro` (**Gemini 4 Argon**, tylko na żądanie) | Tak | Trudne blokady (nieznany format, crash gry, niedziałający plugin) |
 | **`translator`** | `inherit` (**Gemini 4 Hydrogen**) | Tak | Sekwencyjny przekład w jednej ciągłej sesji (`conversationId` + `send_message`) |
 | **`reviewer`** | `inherit` (**Gemini 4 Hydrogen**) | Tak | Przegląd EN↔PL (`docs/REVIEW.md`, `docs/review-fixNN.json`) i `ocen-spolszczenie-smart` |
-| **`helper`** | `inherit` (**Gemini 4 Hydrogen**) | Tak | Małe poprawki z zatwierdzonego `REVIEW.md`, `commit`/`push` na wyraźne polecenie |
+| **`helper`** | `flash` | Tak | Małe poprawki z zatwierdzonego `REVIEW.md`, `commit`/`push` na wyraźne polecenie |
 | **`research`** *(wbudowany)* | `inherit` (**Gemini 4 Hydrogen**, read-only) | Nie | Ciężki statyczny rekonesans dekompilatów i zasobów |
 | **`image-generator`** *(wbudowany)* | Natywny generator | Tak | Opcjonalne rozszerzenie tła 1:1 przy ręcznym `deprecated-spolszcz-header-jpg` |
 

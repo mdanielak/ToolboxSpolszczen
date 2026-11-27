@@ -170,7 +170,7 @@ class AntigravityConfigurationTests(unittest.TestCase):
             'fonts': 'pro',
             'expert': 'pro',
             'reviewer': 'inherit',
-            'helper': 'inherit',
+            'helper': 'flash',
         }
         for name, model in expected_models.items():
             role = cfg['subagents'][name]

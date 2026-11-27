@@ -115,7 +115,7 @@ class ClaudeInstallerTests(unittest.TestCase):
 class ClaudeConfigurationTests(unittest.TestCase):
     def test_roles_models_and_efforts(self):
         expected = {'translator': ('opus', 'medium'), 'fonts': ('opus', 'medium'),
-                    'expert': ('opus', 'high'), 'reviewer': ('sonnet', 'medium'),
+                    'expert': ('opus', 'high'), 'reviewer': ('opus', 'low'),
                     'helper': ('haiku', 'low')}
         for name, (model, effort) in expected.items():
             data = (ROOT / f'providers/claude/agents/{name}.md').read_bytes()
