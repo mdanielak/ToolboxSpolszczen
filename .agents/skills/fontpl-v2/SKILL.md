@@ -32,7 +32,7 @@ Sprawdź ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ w każdym używanym foncie, atlas
 - **gra Unity**: `fontpl unity-fonty "<katalog gry>"` — wszystkie fonty z osadzonym TTF i atlasy
   TextMeshPro z brakami, trybem, fontem źródłowym, fallbackami i liczbą użyć;
 - **pliki fontów** (TTF/OTF/TTC/WOFF): `fontpl sprawdz <pliki lub katalog>` — wykrywa też atrapy
-  (`ą` zmapowane na `a`, pusty glif, `.notdef`);
+  (`ą` zmapowane na `a`, pusty glif, `.notdef`) i wadliwe ogonki (`wadliwy ogonek`: odłączony/przerośnięty);
 - **inne formaty** (BMFont `.fnt`, SpriteFont, fonty bitmapowe, paki silników): sprawdź mapowanie
   znak → glif i obecność pikseli w atlasie wg lekcji silnika.
 

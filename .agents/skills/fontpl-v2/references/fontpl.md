@@ -16,12 +16,14 @@ a gdy go nie ma — zaproponuj `pip install -r requirements-tools.txt` we wspól
 Po pełnej ścieżce, bez zmiany CWD i bez `PYTHONPATH` (Windows: `.venv\Scripts\python.exe`):
 `"<toolbox>/.venv/bin/python" "<toolbox>/FontPL/run_fontpl.py" <polecenie>` — niżej `fontpl`.
 
-1. `fontpl sprawdz work/fonts/` — OK / CZĘŚCIOWO / NIE, wykrywa też atrapy (`ą` → `a`, pusty glif).
+1. `fontpl sprawdz work/fonts/` — OK / CZĘŚCIOWO / NIE, wykrywa też atrapy (`ą` → `a`, pusty glif)
+   oraz wadliwe ogonki projektanta (`wadliwy ogonek`: odłączony albo przerośnięty).
 2. `fontpl napraw work/fonts/Font.ttf -o work/fonts/pl --podglad` — raport mówi przy każdej
    literze, skąd znak: `font`, `bliźniak` (pełna wersja kroju z systemu lub `--blizniaki DIR`),
    `rysowany`. Jeśli pełną wersję kroju da się pobrać (np. Google Fonts), pobierz ją do
    `work/fonts/twin/` i podaj `--blizniaki work/fonts/twin` — to zawsze najlepszy wynik.
-   Przydatne flagi: `--poszerz-l` (poszerza komórkę `ł`/`Ł`, gdy ukośna kreska wystaje poza
+   Przydatne flagi: `--przebuduj-ogonki` (wymusza odrysowanie wszystkich `ąęĄĘ` z czystych baz),
+   `--poszerz-l` (poszerza komórkę `ł`/`Ł`, gdy ukośna kreska wystaje poza
    obrys litery bazowej), `--instancja OSIE` (tworzy statyczną instancję fontu zmiennego `fvar`
    przed naprawą, np. `wght=700` lub `default`), `--usun-bitmapy` (usuwa osadzone bitmapy
    `EBDT`/`EBLC`/`CBDT`/`CBLC`/`sbix`), `--nadpisz-nieuzywane` (nadpisuje nieużywane/PUA/CJK sloty

@@ -83,13 +83,13 @@ def _sane_acute_shape(path: pathops.Path, profile: FontProfile, upper: bool,
         return False
     em = profile.upm
     if strict:
-        if not (0.06 * em < box.height < 0.25 * em and 0.04 * em < box.width < 0.31 * em):
+        if not (0.06 * em < box.height < 0.25 * em and 0.04 * em < box.width < 0.26 * em):
             return False
-        limit_h = profile.cap_height * 0.36 if upper else profile.x_height * 0.52
+        limit_h = profile.cap_height * 0.35 if upper else profile.x_height * 0.46
     else:
-        if not (0.05 * em < box.height < 0.28 * em and 0.04 * em < box.width < 0.34 * em):
+        if not (0.05 * em < box.height < 0.28 * em and 0.04 * em < box.width < 0.28 * em):
             return False
-        limit_h = profile.cap_height * 0.42 if upper else profile.x_height * 0.65
+        limit_h = profile.cap_height * 0.36 if upper else profile.x_height * 0.48
     if box.height >= limit_h:
         return False
     if profile.pixel_unit:
@@ -170,13 +170,19 @@ def _standalone(profile: FontProfile, chars: str, sane) -> Iterator[Donor]:
 
 # --- publiczne wyszukiwarki ---------------------------------------------------
 
-def _acute_from_pairs(profile: FontProfile, pairs, skip: set[str]) -> Iterator[Donor]:
+def _acute_from_pairs(profile: FontProfile, pairs, skip: set[str], target_upper: bool) -> Iterator[Donor]:
     for composed, base in pairs:
         if composed in skip or not (profile.has(composed) and profile.has(base)):
             continue
+        base_box = profile.box(base)
         rest = g.difference(profile.path(composed), profile.path(base))
-        mark = _above(rest, profile.box(base))
-        if _sane_acute_shape(mark, profile, upper=composed.isupper(), strict=False):
+        mark = _above(rest, base_box)
+        mark_box = g.bounds(mark)
+        # Odrzuć kolizyjne kreski nachodzące na literę bazową (zerowy/ujemny odstęp)
+        if mark_box is None or mark_box.y0 <= base_box.y1:
+            continue
+        # Kreska ma pasować rozmiarem zarówno do dawcy, jak i do docelowej wielkości liter
+        if _sane_acute_shape(mark, profile, upper=composed.isupper() and target_upper, strict=False):
             yield Donor(mark, f"z {composed}", base)
 
 
@@ -185,8 +191,8 @@ def acutes(profile: FontProfile, upper: bool, skip: set[str],
     """Kreski od najlepszej: z tej samej wielkości liter, z drugiej, samodzielne."""
     same, other = ((ACUTE_PAIRS_UPPER, ACUTE_PAIRS_LOWER) if upper
                    else (ACUTE_PAIRS_LOWER, ACUTE_PAIRS_UPPER))
-    yield from _acute_from_pairs(profile, same, skip)
-    yield from _acute_from_pairs(profile, other, skip)
+    yield from _acute_from_pairs(profile, same, skip, upper)
+    yield from _acute_from_pairs(profile, other, skip, upper)
     for char in "́´ˊ":
         if profile.has(char):
             path = profile.path(char)
@@ -247,6 +253,47 @@ def tittles(profile: FontProfile) -> Iterator[Donor]:
             yield Donor(top, f"kropka znad {char}", char)
 
 
+def _ogonek_from_pairs(profile: FontProfile, pairs, skip: set[str],
+                       target_upper: bool | None) -> Iterator[Donor]:
+    em = profile.upm
+    for composed, base in pairs:
+        if composed in skip or not (profile.has(composed) and profile.has(base)):
+            continue
+        comp_path = profile.path(composed)
+        base_path = profile.path(base)
+        base_box = profile.box(base)
+        # Odłączony ogonek u dawcy nie może być wzorem do składania kolejnych liter
+        if len(g.contours(comp_path)) > len(g.contours(base_path)):
+            continue
+        try:
+            rest = g.difference(comp_path, base_path)
+            mark = _below(rest, base_box)
+        except pathops.PathOpsError:
+            continue
+        parts = g.contours(mark)
+        if len(parts) > 1:
+            mark = max(parts, key=lambda p: abs(p.area))
+        box = g.bounds(mark)
+        if not (box and _sane_ogonek(box, em)):
+            continue
+        if box.y1 < base_box.y0 - 0.02 * em:
+            continue
+        if target_upper is False and composed.isupper() and not profile.all_caps and profile.cap_height > 0:
+            ratio = profile.x_height / profile.cap_height
+            if ratio < 0.85:
+                try:
+                    mark = g.clean(g.transformed(mark, ratio, 0, 0, ratio,
+                                                 box.cx * (1 - ratio), box.y1 * (1 - ratio)))
+                except pathops.PathOpsError:
+                    continue
+                box = g.bounds(mark)
+                if not (box and _sane_ogonek(box, em)):
+                    continue
+            if box.height > 0.45 * profile.x_height:
+                continue
+        yield Donor(mark, f"z {composed}", base)
+
+
 def ogoneks(profile: FontProfile, skip: set[str], upper: bool | None = None) -> Iterator[Donor]:
     """Ogonki od najlepszego: z tej samej wielkości liter, z drugiej, samodzielne.
 
@@ -257,7 +304,7 @@ def ogoneks(profile: FontProfile, skip: set[str], upper: bool | None = None) -> 
     if upper is not None:
         pairs = (tuple(p for p in OGONEK_PAIRS if p[0].isupper() == upper)
                  + tuple(p for p in OGONEK_PAIRS if p[0].isupper() != upper))
-    yield from _from_pairs(profile, pairs, _below, _sane_ogonek, skip)
+    yield from _ogonek_from_pairs(profile, pairs, skip, upper)
     yield from _standalone(profile, "̨˛", _sane_ogonek)
 
 

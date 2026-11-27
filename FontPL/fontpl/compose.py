@@ -16,6 +16,7 @@ literami (``tools/calibrate.py``, ``tools/measure_anchors.py``):
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import pathops
@@ -57,18 +58,21 @@ class Built:
     base_glyph: str
     method: str  # "font" (znak z tego fontu), "bliźniak", "rysowany"
     source: str  # skąd dokładnie, np. "kreska z é"
+    detached_mark: pathops.Path | None = None
 
 
 class Composer:
     def __init__(self, profile: FontProfile, skip: set[str] = frozenset(),
                  twin: FontProfile | None = None, drawn_accents: bool = False,
-                 mirror_grave: bool = True, widen_l: bool = False):
+                 mirror_grave: bool = True, widen_l: bool = False,
+                 drawn_ogoneks: bool = False):
         self.p = profile
         self.skip = set(skip)
         self.twin = twin
         self.drawn_accents = drawn_accents
         self.mirror_grave = mirror_grave
         self.widen_l = widen_l
+        self.drawn_ogoneks = drawn_ogoneks
 
     # --- punkty odniesienia ---------------------------------------------------
 
@@ -138,10 +142,21 @@ class Composer:
         make = {Mark.ACUTE: self._acute, Mark.DOT: self._dot,
                 Mark.OGONEK: self._ogonek, Mark.STROKE: self._stroke}[letter.mark]
         mark, method, source = make(letter)
+        detached_mark = None
         if self.p.pixel_unit:
             path = self._add_pixels(self.p.path(letter.base), mark)
+        elif letter.mark in (Mark.ACUTE, Mark.DOT):
+            base_path = self.p.path(letter.base)
+            mark_clean = g.drop_slivers(mark, (self.p.upm * 0.004) ** 2)
+            if g.is_empty(g.intersection(base_path, mark_clean)):
+                path = pathops.Path()
+                path.addPath(base_path)
+                path.addPath(mark_clean)
+                detached_mark = mark_clean
+            else:
+                path = g.drop_slivers(g.union(base_path, mark), (self.p.upm * 0.004) ** 2)
         else:
-            path = g.drop_slivers(g.union(self.p.path(letter.base), mark), (self.p.upm * 0.004) ** 2)
+            path = g.drop_slivers(g.clean(g.union(self.p.path(letter.base), mark)), (self.p.upm * 0.004) ** 2)
         if self.widen_l and letter.char in ("ł", "Ł"):
             base_box = g.bounds(self.p.path(letter.base))
             res_box = g.bounds(path)
@@ -151,7 +166,7 @@ class Composer:
                 if pad_left > 0 or pad_right > 0:
                     path = g.translated(path, round(pad_left), 0)
                     advance = int(advance + round(pad_left + pad_right))
-        return Built(letter, path, advance, base_glyph, method, source)
+        return Built(letter, path, advance, base_glyph, method, source, detached_mark=detached_mark)
 
     # --- kreska -----------------------------------------------------------------
 
@@ -242,24 +257,90 @@ class Composer:
 
     # --- ogonek -----------------------------------------------------------------
 
+    @staticmethod
+    def _ogonek_connected(base_path: pathops.Path, mark: pathops.Path) -> bool:
+        if g.is_empty(g.intersection(base_path, mark)):
+            return False
+        merged = g.clean(g.union(base_path, mark))
+        return len(g.contours(merged)) <= len(g.contours(base_path))
+
+    def _fallback_right_root(self, base: str, model: synth.OgonekModel) -> tuple[float, float] | None:
+        base_path = self.p.path(base)
+        base_box = self.p.box(base)
+        if base_box is None:
+            return None
+        upper = base.isupper() or self.p.all_caps
+        stem = self.p.cap_stem if upper else self.p.stem
+        best: tuple[float, float] | None = None
+        for i in range(11):
+            frac = 0.55 + 0.40 * i / 10
+            x = base_box.x0 + base_box.width * frac
+            spans = g.v_spans(base_path, x)
+            if not spans:
+                continue
+            y = spans[0][0]
+            if y <= base_box.y0 + 0.18 * base_box.height:
+                if best is None or y < best[1] - stem * 0.1:
+                    best = (x, y)
+        return best
+
+    def _place_donor_ogonek(self, donor: donors.Donor, root_x: float, root_y: float,
+                            model: synth.OgonekModel) -> pathops.Path:
+        box = donor.box
+        top = g.band_box(donor.path, box.y1 - self.p.upm * 0.03, box.y1 + 1) or box
+        dx = root_x - top.cx
+        dy = root_y - box.y1
+        mark = g.translated(donor.path, dx, dy)
+        # mostek w górę, żeby ogonek zrósł się z literą o innym spodzie
+        bridge = g.rect(top.x0 + dx, root_y - self.p.upm * 0.01,
+                        top.x1 + dx, root_y + self.p.upm * model.merge)
+        return g.union(mark, g.intersection(bridge, g.translated(
+            g.rect(box.x0, box.y1 - self.p.upm * 0.03, box.x1, box.y1 + self.p.upm), dx, dy)))
+
     def _ogonek(self, letter: PolishLetter):
         base = letter.base
+        base_path = self.p.path(base)
         model = synth.ogonek_model(self.p)
         root_x, root_y = synth.ogonek_root(self.p, base, model)
-        for donor in donors.ogoneks(self.p, self.skip, letter.upper):
-            box = donor.box
-            # nasada dawcy: środek jego najwyższego pasa (tam stykał się z literą)
-            top = g.band_box(donor.path, box.y1 - self.p.upm * 0.03, box.y1 + 1) or box
-            dx = root_x - top.cx
-            dy = root_y - box.y1
-            mark = g.translated(donor.path, dx, dy)
-            # mostek w górę, żeby ogonek zrósł się z literą o innym spodzie
-            bridge = g.rect(top.x0 + dx, root_y - self.p.upm * 0.01,
-                            top.x1 + dx, root_y + self.p.upm * model.merge)
-            mark = g.union(mark, g.intersection(bridge, g.translated(
-                g.rect(box.x0, box.y1 - self.p.upm * 0.03, box.x1, box.y1 + self.p.upm), dx, dy)))
-            return mark, "font", f"ogonek {donor.source}"
-        return synth.ogonek(self.p, base, model), "rysowany", "ogonek rysowany"
+        if not self.drawn_ogoneks:
+            for donor in donors.ogoneks(self.p, self.skip, letter.upper):
+                try:
+                    mark = self._place_donor_ogonek(donor, root_x, root_y, model)
+                    if self._ogonek_connected(base_path, mark):
+                        return mark, "font", f"ogonek {donor.source}"
+                    alt_root = self._fallback_right_root(base, model)
+                    if alt_root is not None:
+                        alt_mark = self._place_donor_ogonek(donor, alt_root[0], alt_root[1], model)
+                        if self._ogonek_connected(base_path, alt_mark):
+                            return alt_mark, "font", f"ogonek {donor.source}"
+                except pathops.PathOpsError:
+                    continue
+        mark = synth.ogonek(self.p, base, model)
+        if self._ogonek_connected(base_path, mark):
+            return mark, "rysowany", "ogonek rysowany"
+        alt_root = self._fallback_right_root(base, model)
+        if alt_root is not None:
+            em = self.p.upm
+            scale = em * (self.p.x_height / (em * 0.5)) ** model.size_by_xheight
+            base_box = self.p.box(base)
+            upper = base.isupper() or self.p.all_caps
+            if not upper and base_box is not None:
+                ref_h = min(self.p.x_height, base_box.height)
+                if ref_h < 0.44 * em and model.depth > 0:
+                    scale = min(scale, ref_h * (0.28 / model.depth))
+            axis = synth.ogonek_axis(model, scale, alt_root)
+            stem = self.p.cap_stem if upper else self.p.stem
+            min_thick = min(em * 0.03, max(stem * 0.80, em * 0.014))
+            t0 = min(max(stem * model.root, min_thick), em * 0.11)
+            widths = [t0 * (1 - (i / (len(axis) - 1)) * (1 - model.tip))
+                      + t0 * model.swell * math.sin(math.pi * i / (len(axis) - 1))
+                      for i in range(len(axis))]
+            alt_mark = g.stroke_along(axis, widths)
+            if self.p.slant:
+                alt_mark = g.sheared(alt_mark, self.p.slant, alt_root[1])
+            if self._ogonek_connected(base_path, alt_mark):
+                return alt_mark, "rysowany", "ogonek rysowany"
+        return mark, "rysowany", "ogonek rysowany"
 
     # --- przekreślenie ----------------------------------------------------------
 

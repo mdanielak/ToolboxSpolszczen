@@ -87,6 +87,7 @@ def cmd_fix(args) -> int:
         print(f"BŁĄD     {exc}")
         return 1
     options = Options(chars=args.znaki, replace=args.przebuduj,
+                      rebuild_ogoneks=args.przebuduj_ogonki,
                       twin_dirs=None if args.bez_blizniaka else tuple(args.blizniaki or ()),
                       drawn_accents=args.rysowane_akcenty,
                       mirror_grave=not args.bez_lustra_grawisu,
@@ -261,6 +262,7 @@ def cmd_unity_fix(args) -> int:
     try:
         instance = parse_instance(args.instancja)
         font_options = Options(
+            rebuild_ogoneks=args.przebuduj_ogonki,
             drawn_accents=args.rysowane_akcenty,
             mirror_grave=not args.bez_lustra_grawisu,
             widen_l=args.poszerz_l,
@@ -341,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--znaki", help="tylko te litery, np. ąę")
     p.add_argument("--przebuduj", action="store_true",
                    help="złóż od nowa także litery, które font ma (np. brzydkie)")
+    p.add_argument("--przebuduj-ogonki", action="store_true",
+                   help="złóż od nowa wszystkie glify z ogonkiem (ąęĄĘ)")
     p.add_argument("--blizniaki", action="append", metavar="KATALOG",
                    help="gdzie szukać pełnej wersji tego kroju (domyślnie fonty systemowe)")
     p.add_argument("--bez-blizniaka", action="store_true", help="nie szukaj pełnej wersji kroju")
@@ -433,6 +437,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="napraw dynamiczne atlasy TMP (m_IsReadable, .resS inline, MultiAtlas=1)")
     p.add_argument("--rysowane-akcenty", action="store_true",
                    help="rysuj kreski od zera zamiast brać dawców (TTF i atlasy TMP)")
+    p.add_argument("--przebuduj-ogonki", action="store_true",
+                   help="złóż od nowa wszystkie glify z ogonkiem (ąęĄĘ)")
     p.add_argument("--bez-lustra-grawisu", action="store_true",
                    help="nie używaj lustra grawisu (`) jako kreski (TTF i atlasy TMP)")
     p.add_argument("--poszerz-l", action="store_true",

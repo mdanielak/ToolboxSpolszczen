@@ -748,7 +748,7 @@ class SeamTests(unittest.TestCase):
     odczytany ze skanu - wtedy tabela ``glyf`` nie była rozładowana.
     """
 
-    OGONEK_BOX = (300, -200, 400, -60)
+    OGONEK_BOX = (300, -180, 400, 10)
 
     def test_built_letter_has_no_seam_slivers(self):
         font = build_font(extra={"aogonek": ("ą", SHAPES["a"] + _rects(self.OGONEK_BOX))})
@@ -758,7 +758,7 @@ class SeamTests(unittest.TestCase):
         ours = g.glyph_path(glyphs, cmap[ord("ą")])
         base = g.glyph_path(glyphs, cmap[ord("a")])
         mark = g.difference(ours, base)
-        wanted = (self.OGONEK_BOX[2] - self.OGONEK_BOX[0]) * (self.OGONEK_BOX[3] - self.OGONEK_BOX[1])
+        wanted = (self.OGONEK_BOX[2] - self.OGONEK_BOX[0]) * (0 - self.OGONEK_BOX[1])
         self.assertLessEqual(len(list(mark.contours)), 2, "znak ma fragmenty litery bazowej")
         self.assertLessEqual(g.area(mark), wanted * 1.1,
                              "znak jest większy niż narysowany - skrzepki na styku")
@@ -1798,6 +1798,121 @@ class P2RegressionTests(unittest.TestCase):
         self.assertNotIn("DSIG", font)
         self.assertTrue(font["OS/2"].ulCodePageRange1 & (1 << 1))
         self.assertEqual(status(font, "ą").state, State.OK)
+
+
+class OgonekAndAcuteHardeningTests(unittest.TestCase):
+    """Regresje z krojów odręcznych i cienkich: odłączone/przerośnięte ogonki i kreski."""
+
+    def test_detached_ogonek_is_detected_and_rebuilt(self):
+        detached = SHAPES["a"] + _rects((320, -220, 410, -50))
+        font = build_font(extra={"aogonek": ("ą", detached)})
+        st = status(font, "ą")
+        self.assertEqual(st.state, State.BROKEN_OGONEK)
+        self.assertEqual(st.detail, "odłączony ogonek")
+
+        result = fix_face(font, Options(chars="ą", twin_dirs=None))
+        self.assertTrue(result.changed)
+        font = roundtrip(font)
+        self.assertEqual(status(font, "ą").state, State.OK)
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        ours = g.glyph_path(glyphs, cmap[ord("ą")])
+        base = g.glyph_path(glyphs, cmap[ord("a")])
+        self.assertEqual(len(g.contours(ours)), len(g.contours(base)))
+
+    def test_oversized_ogonek_detected_and_cli_rebuild_ogonki_replaces_connected(self):
+        oversized = SHAPES["a"] + _rects((340, -280, 430, 15))
+        font = build_font(extra={"aogonek": ("ą", oversized)})
+        st = status(font, "ą")
+        self.assertEqual(st.state, State.BROKEN_OGONEK)
+        self.assertEqual(st.detail, "przerośnięty ogonek")
+
+        ok_ogonek = SHAPES["a"] + _rects((360, -140, 440, 15))
+        src_font = build_font(extra={
+            "aogonek": ("ą", ok_ogonek),
+            "eogonek": ("ę", SHAPES["e"] + _rects((360, -140, 440, 15))),
+            "Aogonek": ("Ą", SHAPES["A"] + _rects((450, -180, 540, 15))),
+            "Eogonek": ("Ę", SHAPES["E"] + _rects((410, -180, 480, 15))),
+        })
+        self.assertEqual(status(src_font, "ą").state, State.OK)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "hand.ttf"
+            out = Path(tmp) / "out"
+            src_font.save(str(src))
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cli_main(["napraw", str(src), "-o", str(out), "--bez-blizniaka",
+                                 "--znaki", "ą", "--przebuduj-ogonki"])
+            self.assertEqual(code, 0, buf.getvalue())
+            self.assertIn("ogonek rysowany", buf.getvalue())
+
+    def test_detached_donor_skipped_and_uppercase_scaled_for_lowercase(self):
+        # Odłączony Aogonek jest odrzucany; połączony Eogonek w kroju o niskim x_height jest skalowany
+        a_shape = _ring(60, 0, 420, 220) + _rects((340, 0, 420, 340), (60, 260, 420, 340))
+        low_z = _rects((60, 0, 340, 90), (60, 260, 340, 340), (160, 90, 240, 260))
+        big_detached = SHAPES["A"] + _rects((450, -260, 540, -60))
+        big_connected = SHAPES["E"] + _rects((350, -240, 500, 15))
+        font = build_font(override={"a": a_shape, "z": low_z},
+                          extra={"Aogonek": ("Ą", big_detached), "Eogonek": ("Ę", big_connected)})
+        result = fix_face(font, Options(chars="ą", twin_dirs=None))
+        self.assertEqual(sources(result), {"ą": "ogonek z Ę"})
+        font = roundtrip(font)
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        ours = g.glyph_path(glyphs, cmap[ord("ą")])
+        base = g.glyph_path(glyphs, cmap[ord("a")])
+        self.assertEqual(len(g.contours(ours)), len(g.contours(base)))
+        self.assertGreater(g.bounds(ours).y0, -140)
+
+    def test_thin_handwritten_font_uses_ogonek_thin_and_proportional_depth(self):
+        # stem = 26 (0.026 * upm < 0.055), niskie x_height = 350
+        thin_l = _rects((60, 0, 86, 720))
+        thin_a = _ring(60, 0, 340, 220, t=26) + _rects((314, 0, 340, 350), (60, 324, 340, 350))
+        thin_n = _rects((60, 0, 86, 350), (314, 0, 340, 350), (60, 324, 340, 350))
+        thin_i = _rects((60, 0, 86, 350), (60, 430, 86, 460))
+        thin_t = _rects((20, 670, 520, 700), (255, 0, 285, 670))
+        font = build_font(override={"l": thin_l, "a": thin_a, "n": thin_n, "i": thin_i, "T": thin_t})
+        profile = FontProfile(font)
+        self.assertFalse(profile.serif)
+        self.assertLess(profile.stem / profile.upm, 0.055)
+        self.assertIs(synth.ogonek_model(profile), synth.OGONEK_THIN)
+        ogo = synth.ogonek(profile, "a")
+        self.assertGreater(g.bounds(ogo).y0, -120)
+
+    def test_asymmetric_handwritten_a_attaches_ogonek_to_right_leg(self):
+        # Lewy brzuszek schodzi do y=-20, prawa noga kończy się wyżej na y=+30 (powyżej 4% wysokości)
+        asym_a = _rects((60, -20, 200, 350), (60, 270, 420, 350), (340, 30, 420, 350))
+        font = build_font(override={"a": asym_a})
+        profile = FontProfile(font)
+        _left, right, _y = synth.foot(profile, "a")
+        self.assertGreater(right, profile.box("a").cx)
+        fix_face(font, Options(chars="ą", twin_dirs=None))
+        font = roundtrip(font)
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        ours = g.glyph_path(glyphs, cmap[ord("ą")])
+        base = g.glyph_path(glyphs, cmap[ord("a")])
+        self.assertEqual(len(g.contours(ours)), len(g.contours(base)))
+
+    def test_colliding_and_oversized_acute_donors_are_rejected(self):
+        # Przerośnięty dawca w é (height=260 > 0.48*500) + kolizyjny w Ó (y0=680 < O.y1=700)
+        giant_acute = [[(240, 560), (320, 560), (420, 820), (340, 820)]]
+        colliding_acute = [[(260, 680), (330, 680), (410, 820), (340, 820)]]
+        font = build_font(grave=False, extra={
+            "eacute": ("é", SHAPES["e"] + giant_acute),
+            "Oacute": ("Ó", SHAPES["O"] + colliding_acute),
+        })
+        result = fix_face(font, Options(chars="ć", twin_dirs=None))
+        self.assertEqual(methods(result), {"ć": "rysowany"})
+
+    def test_detached_acute_preserves_same_winding_hole_in_base_o(self):
+        # Obrys zewnętrzny i wewnętrzny O o tym samym kierunku nawinięcia (CCW + CCW)
+        same_winding_o = [
+            [(60, 0), (60, 700), (560, 700), (560, 0)],
+            [(150, 90), (150, 610), (470, 610), (470, 90)],
+        ]
+        font = build_font(override={"O": same_winding_o}, extra={"acute": ("\u0301", ACUTE_WEDGE)})
+        fix_face(font, Options(chars="Ó", twin_dirs=None))
+        font = roundtrip(font)
+        glyph_name = font.getBestCmap()[ord("Ó")]
+        self.assertEqual(font["glyf"][glyph_name].numberOfContours, 3)
 
 
 if __name__ == "__main__":

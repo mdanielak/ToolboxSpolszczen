@@ -73,6 +73,7 @@ obsługiwany obok nowego w `tmp-lista`, `tmp-wstaw`, `tmp-podglad` i `unity-napr
 | `--w-miejscu` | nadpisz plik, kopia jako `*.orig` |
 | `--znaki ąę` | tylko wybrane litery |
 | `--przebuduj` | złóż od nowa także litery, które font już ma |
+| `--przebuduj-ogonki` | złóż od nowa wszystkie glify z ogonkiem (`ąęĄĘ`) z czystych baz |
 | `--blizniaki DIR` | gdzie szukać pełnej wersji tego samego kroju (domyślnie fonty systemowe) |
 | `--bez-blizniaka` | nie szukaj pełnej wersji |
 | `--poszerz-l` | poszerza komórkę `ł`/`Ł`, gdy ukośna kreska wystaje poza obrys litery bazowej |
@@ -85,11 +86,12 @@ obsługiwany obok nowego w `tmp-lista`, `tmp-wstaw`, `tmp-podglad` i `unity-napr
 | `unity-napraw` | |
 |---|---|
 | `--napraw-dynamiczne` | naprawia dynamiczne atlasy TMP (`m_IsReadable=True`, osadzenie tekstur z `.resS` inline, `m_IsMultiAtlasTexturesEnabled=1`) |
-| `--rysowane-akcenty`, `--bez-lustra-grawisu`, `--poszerz-l`, `--instancja OSIE`, `--usun-bitmapy`, `--nadpisz-nieuzywane`, `--male-z-wielkich` | przekazywane do naprawy osadzonych fontów TTF i składania w atlasach TMP |
+| `--rysowane-akcenty`, `--bez-lustra-grawisu`, `--przebuduj-ogonki`, `--poszerz-l`, `--instancja OSIE`, `--usun-bitmapy`, `--nadpisz-nieuzywane`, `--male-z-wielkich` | przekazywane do naprawy osadzonych fontów TTF i składania w atlasach TMP |
 
 Rozszerzony podgląd (`podglad` oraz `napraw --podglad`) zawiera sekcję 96 px par litera bazowa
 vs PL oraz podświetlenie dorobionych znaków. `sprawdz` kończy się kodem 3, gdy czegoś brakuje
-— nadaje się do skryptów.
+lub wykryje wadliwy ogonek projektanta (`wadliwy ogonek`: odłączony albo przerośnięty, który
+`napraw` automatycznie naprawia) — nadaje się do skryptów.
 
 ## Skąd się biorą znaki
 
@@ -98,9 +100,14 @@ Od najlepszego źródła (raport `napraw` podaje je przy każdej literze):
 1. **bliźniak** — ten sam krój i styl w pełnej wersji (np. w systemie). Używany tylko wtedy, gdy
    litera bazowa jest identyczna (IoU ≥ 0,985) — nie mieszamy rysunków dwóch wersji kroju.
 2. **font** — znak wycięty z gotowej litery tego fontu (`é` − `e` daje kreskę projektanta),
-   znak samodzielny (`U+0301`, `´`, `˛`), lustro własnego grawisu, kropka znad `i`.
+   znak samodzielny (`U+0301`, `´`, `˛`), lustro własnego grawisu, kropka znad `i`. Dawcy
+   kolizyjni (`gap <= 0`), przerośnięci oraz odłączone ogonki są odrzucane; ogonek z wersalika
+   (`Ą`/`Ę`) użyty pod minuskułą jest skalowany do `x_height / cap_height`.
 3. **rysowany** — ogonek i kreska `ł` z modeli dopasowanych do prawdziwych krojów (osobno dla
-   krojów bezszeryfowych i szeryfowych), kreska i kropka — z grubości laski kroju.
+   krojów bezszeryfowych, szeryfowych i cienkich odręcznych `stem < 0,055 em` z proporcjonalną
+   głębokością przy niskim `x_height`), kreska i kropka — z grubości laski kroju. Przy
+   asymetrycznej stopie (`foot`) skanowane jest dolne `18%` prawej strony litery, a po
+   dołączeniu ogonka sprawdzany jest ciągły styk z literą bazową.
    Decyduje **szeryfowość**, nie pochylenie: pochylony bezszeryfowy (oblique) to wciąż
    bezszeryfowy, a jego ogonek rysujemy jak w bezszeryfowym i tylko przechylamy.
    Pochylenie rozpoznawane jest z konturów, więc oblique liczy się jak kursywa.
@@ -127,7 +134,9 @@ Zasady ustawienia, zmierzone na 98 krojach z prawdziwymi polskimi literami:
 
 Nowa litera dziedziczy kerning litery bazowej (GPOS i stara tabela `kern`) oraz klasę GDEF.
 Ustawiany jest bit strony kodowej 1250 w `OS/2` (Windows/GDI sprawdza go przy polskim tekście).
-Kontury są scalane bez nakładek, więc wyglądają tak samo przy regule nonzero i even-odd.
+Kontury stykające (ogonek, `ł`/`Ł`) są scalane bez nakładek i fałszywych otworów na styku,
+a znaki rozłączne nad literą (akut, kropka) zachowują surowe kontury litery bazowej bez
+upraszczania otworów (np. `O` → `Ó` zachowuje wewnętrzne światło nawet przy niespójnym nawinięciu).
 W fontach pikselowych znaki leżą na siatce pikseli, a kontury litery bazowej zostają nietknięte.
 Plik po zapisie jest otwierany od nowa i sprawdzany.
 

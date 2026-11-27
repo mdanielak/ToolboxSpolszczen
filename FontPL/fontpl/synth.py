@@ -67,6 +67,11 @@ OGONEK_SERIF = OgonekModel(attach_a=0.742, attach_e=0.150, attach_A=0.765, attac
 OGONEK_ITALIC = OgonekModel(attach_a=0.898, attach_e=0.299, attach_A=0.708, attach_E=0.432,
                              bulge=0.163, bend=0.155, bottom_x=0.003, depth=0.200, tip_x=0.027,
                              tip_rise=0.471, root=0.929, tip=1.673, swell=0.033, size_by_xheight=-0.005)
+# cienkie kroje odręczne / bezszeryfowe (stem < 0.055 * upm): zwarty ogonek bez pogrubionego czubka
+OGONEK_THIN = OgonekModel(attach_a=0.650, attach_e=0.350, attach_A=0.550, attach_E=0.550,
+                          bulge=0.075, bend=0.095, bottom_x=0.010, depth=0.145, tip_x=0.085,
+                          tip_rise=0.450, root=0.880, tip=0.800, swell=0.040, size_by_xheight=0.0,
+                          merge=0.030)
 _STEPS = 32
 
 
@@ -89,16 +94,29 @@ def style_bucket(profile: FontProfile) -> str:
 
 def ogonek_model(profile: FontProfile) -> OgonekModel:
     """Model ogonka wg wiaderka stylu (``style_bucket``)."""
-    return {"sans": OGONEK, "serif": OGONEK_SERIF, "italic": OGONEK_ITALIC}[style_bucket(profile)]
+    bucket = style_bucket(profile)
+    if bucket == "sans" and (profile.stem / profile.upm) < 0.055:
+        return OGONEK_THIN
+    return {"sans": OGONEK, "serif": OGONEK_SERIF, "italic": OGONEK_ITALIC}[bucket]
 
 
 def foot(profile: FontProfile, base: str) -> tuple[float, float, float]:
     """Prawa stopa litery: (lewy, prawy koniec, wysokość pomiaru)."""
     path, box = profile.path(base), profile.box(base)
-    y = box.y0 + max(box.height * 0.04, profile.upm * 0.012)
-    spans = g.h_spans(path, y) or [(box.x0, box.x1)]
-    left, right = spans[-1]
-    return left, right, y
+    y0 = box.y0 + max(box.height * 0.04, profile.upm * 0.012)
+    spans0 = g.h_spans(path, y0)
+    if spans0 and spans0[-1][1] >= box.cx:
+        return spans0[-1][0], spans0[-1][1], y0
+    # W pismach odręcznych prawa noga bywa wyżej niż lewy brzuszek: skanuj dolne 18%
+    max_y = box.y0 + box.height * 0.18
+    for i in range(1, 9):
+        y = y0 + (max_y - y0) * i / 8
+        spans = g.h_spans(path, y)
+        right_spans = [s for s in spans if s[1] >= box.cx]
+        if right_spans:
+            return right_spans[-1][0], right_spans[-1][1], y
+    left, right = (spans0 or [(box.x0, box.x1)])[-1]
+    return left, right, y0
 
 
 def ogonek_root(profile: FontProfile, base: str,
@@ -131,11 +149,17 @@ def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) ->
     model = model or ogonek_model(profile)
     em = profile.upm
     scale = em * (profile.x_height / (em * 0.5)) ** model.size_by_xheight
+    upper = base.isupper() or profile.all_caps
+    base_box = profile.box(base)
+    if not upper and base_box is not None:
+        ref_h = min(profile.x_height, base_box.height)
+        if ref_h < 0.44 * em and model.depth > 0:
+            scale = min(scale, ref_h * (0.28 / model.depth))
     root = ogonek_root(profile, base, model)
     axis = ogonek_axis(model, scale, root)
-    upper = base.isupper() or profile.all_caps
     stem = profile.cap_stem if upper else profile.stem
-    t0 = min(max(stem * model.root, em * 0.03), em * 0.11)
+    min_thick = min(em * 0.03, max(stem * 0.80, em * 0.014))
+    t0 = min(max(stem * model.root, min_thick), em * 0.11)
     widths = []
     for i in range(len(axis)):
         t = i / (len(axis) - 1)

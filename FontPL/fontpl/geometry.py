@@ -73,10 +73,14 @@ def area(path: pathops.Path) -> float:
 
 
 def union(*paths: pathops.Path) -> pathops.Path:
-    builder = pathops.OpBuilder(fix_winding=True, keep_starting_points=False)
-    for path in paths:
-        builder.add(path, pathops.PathOp.UNION)
-    return builder.resolve()
+    if not paths:
+        return pathops.Path()
+    out = pathops.Path()
+    out.addPath(paths[0])
+    out = clean(out)
+    for path in paths[1:]:
+        out = pathops.op(out, clean(path), pathops.PathOp.UNION, fix_winding=True)
+    return out
 
 
 def difference(a: pathops.Path, b: pathops.Path) -> pathops.Path:

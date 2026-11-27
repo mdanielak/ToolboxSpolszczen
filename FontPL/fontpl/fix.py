@@ -12,7 +12,7 @@ from . import donors
 from .compose import Built, Composer
 from .corpus import family_style, find_family
 from .inspect import GlyphStatus, report, status
-from .polish import ALL, BY_CHAR, PolishLetter, parse_chars
+from .polish import ALL, BY_CHAR, Mark, PolishLetter, parse_chars
 from .profile import FontProfile
 from .writer import GlyphWriter, check_writable
 
@@ -66,6 +66,7 @@ class FaceResult:
 class Options:
     chars: str | None = None      # None = wszystkie 18
     replace: bool = False         # przebuduj także litery, które font już ma
+    rebuild_ogoneks: bool = False  # przebuduj także wszystkie glify z ogonkiem (ąęĄĘ)
     twin_dirs: tuple[str, ...] | None = ()  # () = szukaj w systemie, None = nie szukaj
     drawn_accents: bool = False   # rysuj kreski od zera zamiast brać dawców z fontu
     mirror_grave: bool = True     # czy używać lustra grawisu (`) jako kreski
@@ -96,7 +97,8 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
     letters = parse_chars(options.chars)
     before = report(font, "".join(letter.char for letter in letters))
     result = FaceResult(f"{family} {style}".strip(), before)
-    todo = [letter for letter, s in zip(letters, before, strict=True) if options.replace or not s.ok]
+    todo = [letter for letter, s in zip(letters, before, strict=True)
+            if options.replace or not s.ok or (options.rebuild_ogoneks and letter.mark is Mark.OGONEK)]
     want_instance = options.instance is not None and "fvar" in font
     want_drop = options.drop_bitmaps and any(tag in font for tag in _BITMAP_TABLES)
     if not todo and not want_instance and not want_drop:
@@ -112,7 +114,8 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
         twin = _twin(font, todo, options)
         try:
             composer = Composer(profile, skip, twin, drawn_accents=options.drawn_accents,
-                                mirror_grave=options.mirror_grave, widen_l=options.widen_l)
+                                mirror_grave=options.mirror_grave, widen_l=options.widen_l,
+                                drawn_ogoneks=options.rebuild_ogoneks)
             writer = GlyphWriter(font, overwrite_unused=options.overwrite_unused)
             if options.lower_from_upper:
                 todo.sort(key=lambda letter: not letter.upper)
@@ -132,7 +135,8 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
                             upper_built = composer.build(BY_CHAR[upper_ch])
                             if upper_built is not None:
                                 upper_glyph = writer.add(BY_CHAR[upper_ch].glyph_name, upper_built.path,
-                                                         upper_built.advance, upper_built.base_glyph)
+                                                         upper_built.advance, upper_built.base_glyph,
+                                                         detached_mark=upper_built.detached_mark)
                                 writer.map(BY_CHAR[upper_ch].codepoint, upper_glyph)
                                 built_names[upper_ch] = upper_glyph
                                 result.built.append(upper_built)
@@ -146,7 +150,8 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
                             continue
                     result.skipped.append((letter.char, f"font nie ma litery bazowej „{letter.base}”"))
                     continue
-                name = writer.add(letter.glyph_name, built.path, built.advance, built.base_glyph)
+                name = writer.add(letter.glyph_name, built.path, built.advance, built.base_glyph,
+                                  detached_mark=built.detached_mark)
                 writer.map(letter.codepoint, name)
                 built_names[letter.char] = name
                 result.built.append(built)

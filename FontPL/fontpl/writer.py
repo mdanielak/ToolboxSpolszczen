@@ -22,6 +22,7 @@ import copy
 
 import pathops
 from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -129,7 +130,8 @@ class GlyphWriter:
         used = {int(n[3:]) for n in self.font.getGlyphOrder() if n.startswith("cid") and n[3:].isdigit()}
         return max(used, default=0) + 1
 
-    def add(self, wanted_name: str, path: pathops.Path, advance: int, base_glyph: str) -> str:
+    def add(self, wanted_name: str, path: pathops.Path, advance: int, base_glyph: str,
+            detached_mark: pathops.Path | None = None) -> str:
         order = list(self.font.getGlyphOrder())
         reused = len(order) >= MAX_GLYPHS
         if reused:
@@ -143,9 +145,9 @@ class GlyphWriter:
             name = self._free_name(wanted_name)
         x_min = round(path.bounds[0])
         if "glyf" in self.font:
-            self._add_truetype(name, path)
+            self._add_truetype(name, path, base_glyph=base_glyph, detached_mark=detached_mark)
         else:
-            self._add_cff(name, path, advance, base_glyph, overwrite=reused)
+            self._add_cff(name, path, advance, base_glyph, overwrite=reused, detached_mark=detached_mark)
         self.font["hmtx"].metrics[name] = (int(advance), x_min)
         if "vmtx" in self.font:
             self.font["vmtx"].metrics[name] = self.font["vmtx"].metrics[base_glyph]
@@ -157,15 +159,23 @@ class GlyphWriter:
         self.added[name] = base_glyph
         return name
 
-    def _add_truetype(self, name: str, path: pathops.Path) -> None:
+    def _add_truetype(self, name: str, path: pathops.Path, *, base_glyph: str | None = None,
+                      detached_mark: pathops.Path | None = None) -> None:
         upm = self.font["head"].unitsPerEm
         pen = TTGlyphPen(None)
-        # pathops daje kontury zewnętrzne przeciwnie do zegara, TrueType chce zgodnie
-        path.draw(Cu2QuPen(ReverseContourPen(pen), max_err=upm / 1000, reverse_direction=False))
+        if detached_mark is not None and base_glyph is not None:
+            glyph_set = self.font.getGlyphSet()
+            rec = DecomposingRecordingPen(glyph_set)
+            glyph_set[base_glyph].draw(rec)
+            rec.replay(pen)
+            detached_mark.draw(Cu2QuPen(ReverseContourPen(pen), max_err=upm / 1000, reverse_direction=False))
+        else:
+            # pathops daje kontury zewnętrzne przeciwnie do zegara, TrueType chce zgodnie
+            path.draw(Cu2QuPen(ReverseContourPen(pen), max_err=upm / 1000, reverse_direction=False))
         self.font["glyf"].glyphs[name] = pen.glyph()
 
     def _add_cff(self, name: str, path: pathops.Path, advance: int, base_glyph: str,
-                 overwrite: bool = False) -> None:
+                 overwrite: bool = False, detached_mark: pathops.Path | None = None) -> None:
         cff = self.font["CFF "].cff
         top = cff.topDictIndex[0]
         strings = top.CharStrings
@@ -177,7 +187,14 @@ class GlyphWriter:
         nominal = getattr(private, "nominalWidthX", 0)
         default = getattr(private, "defaultWidthX", 0)
         pen = T2CharStringPen(None if advance == default else advance - nominal, None)
-        path.draw(pen)
+        if detached_mark is not None:
+            glyph_set = self.font.getGlyphSet()
+            rec = DecomposingRecordingPen(glyph_set)
+            glyph_set[base_glyph].draw(rec)
+            rec.replay(pen)
+            detached_mark.draw(pen)
+        else:
+            path.draw(pen)
         charstring = pen.getCharString(private=private, globalSubrs=cff.GlobalSubrs)
         if overwrite:
             gid = strings.charStrings[name]

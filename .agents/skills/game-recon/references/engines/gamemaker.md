@@ -42,3 +42,4 @@ docelowej z żywym plikiem, zanim zaczniesz tłumaczyć; ID nieobecne w tłumacz
 - `cases/islets.md` — VM; wielojęzyczny INI; nowy chunk w data.win → crash, rekord in-place działa; Scribble czyta glify z `.yy`; nieaktualny eksport tekstu.
 - `cases/keep-driving.md` — YYC; Lyre 2.2.1 z binarnym NSV.
 - `cases/ufo-50.md` — VM; Base64 JSON `ext/ENGLISH/{0..50}_Text.json` + `STRG` `TEXT_META`; sprite-fonty `font_add_sprite_ext` (`sFont*` + `.yytex` `2zoq`).
+- `cases/mindcop.md` — VM; izolacja bytecode slotu French (12 136 wystąpień JSONL); 12 bitmapowych `FONT` z kaflami FontPL.

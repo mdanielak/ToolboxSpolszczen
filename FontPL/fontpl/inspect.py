@@ -13,7 +13,8 @@ from enum import Enum
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 
-from .polish import BY_CHAR, LETTERS
+from . import geometry as g
+from .polish import BY_CHAR, LETTERS, Mark
 
 
 class State(str, Enum):
@@ -22,6 +23,7 @@ class State(str, Enum):
     EMPTY = "pusty glif"
     NOTDEF = ".notdef"
     CLONE = "kopia litery bez znaku"
+    BROKEN_OGONEK = "wadliwy ogonek"
 
 
 @dataclass(frozen=True)
@@ -78,7 +80,37 @@ def status(font: TTFont, char: str, _ascii: dict | None = None) -> GlyphStatus:
             return GlyphStatus(char, State.CLONE, name, f"ten sam glif co „{other}”")
         if other_outline == outline:
             return GlyphStatus(char, State.CLONE, name, f"wygląda jak „{other}”")
+    if letter and letter.mark is Mark.OGONEK and letter.base in ascii_map:
+        base_name = ascii_map[letter.base][0]
+        bad = _check_ogonek(font, glyph_set, name, base_name)
+        if bad:
+            return GlyphStatus(char, State.BROKEN_OGONEK, name, bad)
     return GlyphStatus(char, State.OK, name)
+
+
+def _check_ogonek(font: TTFont, glyph_set, name: str, base_name: str) -> str | None:
+    comp_path = g.glyph_path(glyph_set, name)
+    base_path = g.glyph_path(glyph_set, base_name)
+    comp_box = g.bounds(comp_path)
+    base_box = g.bounds(base_path)
+    if comp_box is None or base_box is None:
+        return None
+    upm = font["head"].unitsPerEm
+    comp_contours = g.contours(comp_path)
+    base_contours = g.contours(base_path)
+    if len(comp_contours) > len(base_contours):
+        for part in comp_contours:
+            pbox = g.bounds(part)
+            if pbox is not None and pbox.y1 < base_box.y0 - 0.005 * upm:
+                return "odłączony ogonek"
+    extra_drop = base_box.y0 - comp_box.y0
+    if base_box.height > 0 and extra_drop > 0.45 * base_box.height:
+        return "przerośnięty ogonek"
+    hhea = font.get("hhea")
+    descent = getattr(hhea, "descent", 0) or 0
+    if descent < 0 and comp_box.y0 < min(descent, -0.30 * upm) - 0.05 * upm and extra_drop > 0.35 * base_box.height:
+        return "przerośnięty ogonek"
+    return None
 
 
 def report(font: TTFont, chars: str | None = None) -> list[GlyphStatus]:
