@@ -14,36 +14,60 @@ Wszystkie środowiska korzystają ze wspólnej bazy skilli i wiedzy o silnikach 
 
 ```mermaid
 flowchart TD
-    A["1. Rekonesans i przygotowanie
-    game-recon → project-init → extract-text → glossary"]
-    B["2. Fonty [fonts]
-    fontpl-v2: sprawdź ąćęłńóśźż → FontPL przy brakach"]
-    C["3. Kalibracja 5–10% gry (UI + początek)
-    translate [translator] → import → spolszcz-review [reviewer]"]
-    G1{{"◆ Bramka 1 (Ty)
-    Akceptacja fontu, poprawek kalibracji, glosariusza i Postaci"}}
-    D["4. Pełny przekład i integracja
-    translate [translator] (ta sama sesja) → integracja i walidacja"]
-    E["5. Końcowy przegląd [reviewer]
-    spolszcz-review (od 1. nieprzejrzanej partii) → docs/REVIEW.md"]
-    G2{{"◆ Bramka 2 (Ty)
-    Decyzje po docs/REVIEW.md"}}
-    F["6. Wydanie paczki
-    poprawki [helper] → integracja → archiwizacja → package (ZIP)"]
-    H["7. Lekcje i ocena końcowa
-    spolszcz-lekcje → ocen-spolszczenie-smart [reviewer] (1–10)"]
+    subgraph R1 ["Etap 1 — Przygotowanie, fonty i kalibracja"]
+        direction LR
+        A["1. Przygotowanie
+        recon → init → extract → glossary"]
+        B["2. Fonty [fonts]
+        fontpl-v2: sprawdź PL → FontPL"]
+        C["3. Kalibracja 5–10%
+        translate → spolszcz-review"]
+        G1{{"◆ Bramka 1 (Ty)
+        font, próbka, glosariusz"}}
+        A --> B --> C --> G1
+    end
 
-    A --> B --> C --> G1 --> D --> E --> G2 --> F --> H
+    subgraph R2 ["Etap 2 — Pełny przekład i końcowy przegląd"]
+        direction LR
+        D["4. Reszta gry [translator]
+        ta sama sesja, z wnioskami"]
+        E["5. Integracja
+        kopie + walidacja skryptem"]
+        F["6. Review [reviewer]
+        całość → docs/REVIEW.md"]
+        G2{{"◆ Bramka 2 (Ty)
+        decyzje po REVIEW.md"}}
+        D --> E --> F --> G2
+    end
+
+    subgraph R3 ["Etap 3 — Wydanie, lekcje i ocena"]
+        direction LR
+        H["7. Poprawki [helper]
+        integracja + archiwizacja"]
+        I["8. Paczka (package)
+        ZIP + instalator + CZYTAJ_MNIE"]
+        J["9. Lekcje
+        spolszcz-lekcje → toolbox"]
+        K["10. Ocena [reviewer]
+        ocen-spolszczenie-smart (1–10)"]
+        H --> I --> J --> K
+    end
+
+    R1 --> R2 --> R3
 
     classDef step fill:#1e293b,stroke:#64748b,color:#f8fafc,stroke-width:1.5px
     classDef agent fill:#1e3a5f,stroke:#38bdf8,color:#f0f9ff,stroke-width:1.5px
     classDef gate fill:#92400e,stroke:#f59e0b,color:#fffbeb,stroke-width:2px
     classDef done fill:#14532d,stroke:#22c55e,color:#f0fdf4,stroke-width:1.5px
 
-    class A,F step
-    class B,C,D,E agent
+    class A,E,H,I,J step
+    class B,C,D,F agent
     class G1,G2 gate
-    class H done
+    class K done
+
+    style R1 fill:transparent,stroke:#64748b,stroke-dasharray:4 4
+    style R2 fill:transparent,stroke:#64748b,stroke-dasharray:4 4
+    style R3 fill:transparent,stroke:#64748b,stroke-dasharray:4 4
 ```
 
 > Szczegółowe diagramy (fonty, kalibracja, pętla wniosków, struktura plików): [docs/PROCES.md](docs/PROCES.md)
