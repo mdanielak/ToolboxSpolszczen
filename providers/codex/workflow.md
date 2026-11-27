@@ -24,10 +24,10 @@ z dokumentów i sprawdzonych ID, nie tłumacz ponownie gotowych fragmentów.
 
 game-recon → project-init → extract-text → glossary → fontpl-v2 (fonts) →
 translate (translator) — kalibracja 5–10% gry (UI + początek gry) → import próbny →
-review-text (reviewer, tylko zakres kalibracji) → zmiany glosariusza i tabeli Postacie → bramka 1
+spolszcz-review (reviewer, tylko zakres kalibracji) → zmiany glosariusza i tabeli Postacie → bramka 1
 (akceptacja fontu, poprawek i wniosków kalibracji) → nałożenie → translate — reszta (ta sama sesja,
-z wnioskami) → integracja i walidacja → review-text (reviewer, od pierwszej nieprzejrzanej partii) → decyzje użytkownika →
-nałożenie poprawek i ponowna walidacja/integracja → game-header-pl → package → learn-project → ocen-spolszczenie-smart (reviewer; ocena 1–10 do docs/REVIEW-<data>.md).
+z wnioskami) → integracja i walidacja → spolszcz-review (reviewer, od pierwszej nieprzejrzanej partii) → decyzje użytkownika →
+nałożenie poprawek i ponowna walidacja/integracja → package → spolszcz-lekcje → ocen-spolszczenie-smart (reviewer; ocena 1–10 do docs/REVIEW-<data>.md).
 
 Końcowe review obejmuje cały przekład po zakończeniu tłumaczenia (zakres kalibracji jest już
 przejrzany), przed finalnym wydaniem.
@@ -39,7 +39,7 @@ zadaniem translatora. Samodzielne `$spolszcz-review` dotyczy tylko rundy review.
 
 Kalibracja i font wymagają jednorazowej akceptacji (bramka 1) przed tłumaczeniem reszty gry.
 Udzielone zgody zachowują ważność po wznowieniu. Migracja gotowego spolszczenia
-używa migrate-bepinex, bez nowego tłumaczenia i powtarzania zaakceptowanej próbki;
+używa spolszcz-migruj-bepinex, bez nowego tłumaczenia i powtarzania zaakceptowanej próbki;
 istotnie zmieniony wygląd fontu pokaż do oceny. Nie prowadź ponownej kontroli
 licencji fontów ani nie żądaj dokumentów; przyjęte zgody lokalizacyjne obowiązują.
 Uwzględnij ustalone oznaczenia w publicznej paczce. Zgody na lokalizację nie
@@ -75,9 +75,7 @@ PL==EN ani mtime nie dowodzą ukończenia. Nie nadpisuj niepewnych wyników.
 ## Środowisko
 
 Źródło toolboxa: najbliższy `.codex/TOOLBOXSPOLSZCZEN.txt` w przodkach projektu;
-to absolutna ścieżka jako dane, nigdy source/eval. Gdy brak nowego wskaźnika,
-możesz odczytać historyczny `.opencode/TOOLBOXSPOLSZCZEN.txt` lub
-`PROJEKTSPOLSZCZENAI.txt`. Wadliwy nowy wskaźnik zgłoś, nie omijaj go starym.
+to absolutna ścieżka jako dane, nigdy source/eval. Wadliwy wskaźnik zgłoś.
 Wiedza nowego toolboxa: `.agents/skills/game-recon/references/engines/` — najpierw
 `cases/INDEX.md` (silnik, tekst, fonty, seria); glosariusze serii: `.agents/skills/glossary/references/`.
 Opcjonalny wspólny `.venv`: Pillow/fontTools/UnityPy/skia-pathops/numpy (FontPL), requirements-tools.txt.

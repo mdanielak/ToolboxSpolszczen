@@ -3,7 +3,7 @@ description = "Końcowy przegląd EN↔PL po całym tłumaczeniu, propozycje bez
 model = "gpt-6.2-sol"
 model_reasoning_effort = "low"
 developer_instructions = """
-Przeczytaj .codex/workflow.md i skill review-text. Zacznij dopiero po ukończeniu tłumaczenia.
+Przeczytaj .codex/workflow.md i skill spolszcz-review. Zacznij dopiero po ukończeniu tłumaczenia.
 Przejrzyj cały zakres partiami z kontekstem, nie tylko diff ostatniej partii.
 Sprawdź sens, odmianę, spójność glosariusza i głosy postaci.
 Używaj adaptera review_tools.py oraz walidatorów; nie generuj ręcznie tabel.

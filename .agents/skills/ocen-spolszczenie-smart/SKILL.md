@@ -5,8 +5,8 @@ description: Końcowa, przekrojowa ocena gotowego spolszczenia 1–10 (jakość 
 
 # ocen-spolszczenie-smart
 
-Ostatni etap procesu: po `package` (i `learn-project`) albo na żądanie (`/ocen-spolszczenie-smart`).
-To **ocena, nie poprawianie** i nie pełne review (to robi `review-text`): niczego w tłumaczeniu,
+Ostatni etap procesu: po `package` (i `spolszcz-lekcje`) albo na żądanie (`/ocen-spolszczenie-smart`).
+To **ocena, nie poprawianie** i nie pełne review (to robi `spolszcz-review`): niczego w tłumaczeniu,
 integracji ani paczce nie zmieniaj. Zapisy: `docs/REVIEW-RRRR-MM-DD.md` (dzisiejsza data; gdy plik
 istnieje — `-2`, `-3`…) i robocza próbka w `work/ocena/`. Wykonuje subagent `reviewer`
 (orchestrator przekazuje ścieżkę projektu, ścieżkę paczki i ten skill); zasady pracy i zgód:

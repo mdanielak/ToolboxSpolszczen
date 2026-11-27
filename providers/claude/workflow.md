@@ -13,7 +13,7 @@ i wywołuje się je narzędziem `Agent` (`subagent_type` = nazwa roli):
 - `expert` (Opus, effort high, **tylko na żądanie**): nieznany format binarny, crash po integracji,
   plugin C#/Harmony/BepInEx niedziałający po dwóch próbach, sprzeczne dowody. Przekaż opis blokady,
   dowody i dozwolone pliki.
-- `reviewer` (Sonnet, effort medium): końcowy przegląd EN↔PL (`review-text`) — tylko propozycje
+- `reviewer` (Sonnet, effort medium): końcowy przegląd EN↔PL (`spolszcz-review`) — tylko propozycje
   w `docs/review-fixNN.json` i `docs/REVIEW.md`; na samym końcu ocena `ocen-spolszczenie-smart`
   (`docs/REVIEW-<data>.md`).
 - `helper` (Haiku, effort low): małe, jednoznaczne poprawki i operacje Git na wyraźne polecenie.
@@ -37,17 +37,17 @@ z dokumentów i sprawdzonych ID, nie tłumacz ponownie gotowych fragmentów.
 
 `game-recon` → `project-init` → `extract-text` → `glossary` → `fontpl-v2` (`fonts`) →
 `translate` (`translator`) — **kalibracja 5–10% gry** (UI + początek gry) → import próbny →
-`review-text` (`reviewer`, tylko zakres kalibracji) → zmiany glosariusza i tabeli Postacie → bramka 1
+`spolszcz-review` (`reviewer`, tylko zakres kalibracji) → zmiany glosariusza i tabeli Postacie → bramka 1
 (`AskUserQuestion`) → nałożenie → `translate` — reszta (ta sama sesja, z wnioskami) →
-integracja i walidacja → `review-text` (`reviewer`, od pierwszej nieprzejrzanej partii) → decyzje użytkownika (`AskUserQuestion`) →
-nałożenie poprawek (orchestrator lub `helper`) i ponowna walidacja/integracja → `game-header-pl` →
-`package` → `learn-project` → `ocen-spolszczenie-smart` (`reviewer`; ocena 1–10 do `docs/REVIEW-<data>.md`).
+integracja i walidacja → `spolszcz-review` (`reviewer`, od pierwszej nieprzejrzanej partii) → decyzje użytkownika (`AskUserQuestion`) →
+nałożenie poprawek (orchestrator lub `helper`) i ponowna walidacja/integracja →
+`package` → `spolszcz-lekcje` → `ocen-spolszczenie-smart` (`reviewer`; ocena 1–10 do `docs/REVIEW-<data>.md`).
 
 Bramki decyzyjne zadawaj narzędziem `AskUserQuestion` (opcje z rekomendacją na pierwszym miejscu):
 1. **Po kalibracji (bramka 1):** pokaż podgląd fontu (ścieżka PNG; obraz możesz obejrzeć narzędziem
    `Read`), propozycje z review kalibracji, proponowane zmiany glosariusza i tabeli Postacie oraz wnioski,
    i zapytaj o akceptację przed tłumaczeniem reszty gry. Wnioski przekaż tłumaczowi przez `SendMessage`.
-2. **Po `review-text`:** gdy `docs/REVIEW.md` jest gotowy, zbierz decyzje (np. „Przyjmij zalecane
+2. **Po `spolszcz-review`:** gdy `docs/REVIEW.md` jest gotowy, zbierz decyzje (np. „Przyjmij zalecane
    i przejdź do spornych (Recommended)”, „Tylko zalecane”, „Własne rozstrzygnięcia”).
 
 Końcowe review obejmuje cały przekład po zakończeniu tłumaczenia (zakres kalibracji jest już
@@ -56,7 +56,7 @@ pełnego ponownego review po każdej poprawce: sprawdź zmienione miejsca i ich 
 propozycji bez akceptacji rundy przez użytkownika.
 
 Kalibracja i font wymagają jednorazowej akceptacji (bramka 1) przed tłumaczeniem reszty gry. Udzielone zgody
-zachowują ważność po wznowieniu. Migracja gotowego spolszczenia używa `migrate-bepinex`, bez nowego
+zachowują ważność po wznowieniu. Migracja gotowego spolszczenia używa `spolszcz-migruj-bepinex`, bez nowego
 tłumaczenia i powtarzania zaakceptowanej próbki; istotnie zmieniony wygląd fontu pokaż do oceny.
 Nie prowadź ponownej kontroli licencji fontów ani nie żądaj dokumentów; przyjęte zgody lokalizacyjne
 obowiązują. Uwzględnij ustalone oznaczenia w publicznej paczce. Zgody na lokalizację nie rozszerzają

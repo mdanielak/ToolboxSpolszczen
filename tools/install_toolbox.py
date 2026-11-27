@@ -6,9 +6,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toolbox_install_common import (  # noqa: E402
-    END as END,
     ENGINE as ENGINE,
-    START as START,
     Profile,
     agent_document as agent_document,
     check_path,
@@ -18,6 +16,7 @@ from toolbox_install_common import (  # noqa: E402
 )
 import toolbox_install_common as common  # noqa: E402
 
+START, END = common.markers('codex')
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = Path('.codex/toolbox-manifest.json')
 POINTER = Path('.codex/TOOLBOXSPOLSZCZEN.txt')
@@ -25,16 +24,14 @@ CONFIG = Path('.codex/config.toml')
 
 
 def codex_files(source):
-    """Konfiguracja Codex: najpierw .codex/ toolboxa, zapasowo providers/codex/."""
+    """Konfiguracja Codex z providers/codex/ toolboxa."""
     provider = source / 'providers/codex'
-    use_provider = (provider / 'agents').is_dir() and not (source / '.codex/agents').is_dir()
-    agents_base = provider / 'agents' if use_provider else source / '.codex/agents'
-    files = tree_files(agents_base, Path('.codex/agents'))
+    files = tree_files(provider / 'agents', Path('.codex/agents'))
     for short in ('config.toml', 'workflow.md'):
-        candidate = source / '.codex' / short
-        if not candidate.is_file():
-            candidate = provider / short
+        candidate = provider / short
         check_path(candidate)
+        if not candidate.is_file():
+            raise ValueError(f'Brak pliku: {candidate}')
         files[Path('.codex') / short] = candidate.read_bytes()
     tomllib.loads(files[CONFIG].decode('utf-8'))
     for relative, data in files.items():
@@ -53,6 +50,8 @@ PROFILE = Profile(
     project_dirs=(Path('.codex'), Path('.agents'), Path('.agents/skills'), Path('.codex/agents')),
     extra_files=codex_files,
     finish_hint='Uruchom codex w katalogu gry. Polecenie: $spolszcz lub $spolszcz-kontynuuj.',
+    marker_tag='codex',
+    foreign_marker_hints=('# ToolboxSpolszczen — Gemini Antigravity',),
 )
 
 

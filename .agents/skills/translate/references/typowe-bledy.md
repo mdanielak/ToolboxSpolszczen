@@ -25,3 +25,6 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Pozostawione bez przekładu pojedyncze zdania/opcje `PL == EN` w dużym korpusie — zawsze uruchamiaj `review_tools.py completeness` przed wydaniem — Murders on the Yangtze River
 - Kalki konstrukcji ilościowych („bez dość X” dla *without enough X*, „z N więcej X” dla *with N more X*) — „nie zabrałeś dość X”, „z +N X” / „z N dodatkowymi X” — UFO 50
 - Pomylenie/przesunięcie kwestii między sąsiednimi kluczami w długiej serii podobnych linii cutscenki — sprawdzaj dokładnie treść EN każdego klucza przy wklejaniu — UFO 50
+- Nazwy kluczowych przedmiotów fabularnych z imionami obcymi (np. *Noah's Lute*) bez ustalonej polskiej odmiany w glosariuszu — wpisuj od razu pełną formę dopełniaczową (np. „Lutnia Noego”), aby uniknąć wahań w dalszych rozdziałach — Final Fantasy III (3D Remake)
+- Przeoczenie powtarzalnych fraz w dalszych rozdziałach po poprawce w kalibracji — po kalibracji przeszukuj cały korpus pod kątem poprawionej frazy — Final Fantasy III (3D Remake)
+- Warianty i synonimy terminów z glosariusza w długich aktach (np. inne tłumaczenie nazwy własnej lub mechaniki niż ustalone) — przy review i po zmianach glosariusza sprawdzaj cały korpus grepem pod kątem konkurencyjnych form — Chained Echoes

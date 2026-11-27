@@ -17,7 +17,7 @@ def load(name, path):
     return mod
 
 
-header = load('pl_header', ROOT / '.agents/skills/game-header-pl/scripts/create_header.py')
+header = load('pl_header', ROOT / '.agents/skills/deprecated-spolszcz-header-jpg/scripts/create_header.py')
 bepinex = load('bepinex_builder', ROOT / '.agents/skills/package/templates/bepinex-portable/build.py')
 
 

@@ -1,22 +1,13 @@
-# ToolboxSpolszczen — Gemini Antigravity (`agy` CLI / IDE) & Codex CLI
+# ToolboxSpolszczen — repozytorium narzędzi autora
 
-To repo narzędzi autora spolszczeń. W grze pracuj w osobnym
-`<Gra>_PolishTranslation`, nigdy nie inicjalizuj Git w katalogu gry.
+To centralne repo narzędzi, skilli i bazy wiedzy do tworzenia spolszczeń gier (`EN→PL`).
 
-Przy zleceniu spolszczenia aktywuj skill `spolszcz` (`$spolszcz`); wznowienie: `spolszcz-kontynuuj`.
-Zasady procesu i subagentów: `.agents/workflow.md` (lub `.codex/workflow.md`) — czytaj
-tylko przy pracy nad spolszczeniem, nie przy zwykłym utrzymaniu toolboxa.
+- **Wspólne skille i wiedza silników/gier:** `.agents/skills/` (ładowane na żądanie).
+- **Konfiguracje providerów (jedyne źródło prawdy):** `providers/antigravity/`, `providers/codex/`, `providers/claude/`.
+- **Praca nad grą:** instaluj toolbox skryptem `instaluj-toolbox.sh` / `.ps1` (`--agy`, `--codex`, `--claude` lub `--all`) do katalogu gry i pracuj w osobnym `<Gra>_PolishTranslation`; nigdy nie inicjalizuj Git w katalogu gry.
 
-Role subagentów w Antigravity (`.agents/subagents.json`):
-- Orchestrator (główna sesja: **Gemini 4 Hydrogen**); Gemini 4 Argon (`pro`, medium) tylko jako `fonts`
-  i na żądanie jako `expert` (trudne przypadki: format, crash, plugin),
-- `translator` (`inherit` — **Gemini 4 Hydrogen (low)**, jedna ciągła sesja `conversationId`),
-- `reviewer` (`inherit` — **Gemini 4 Hydrogen (medium)**), `helper` (`inherit` — **Gemini 4 Hydrogen (low)**, małe poprawki i Git na polecenie),
-- wbudowany `research` (`inherit` — Gemini 4 Hydrogen, read-only sandbox do ciężkiego rekonesansu), `image-generator` (header PL).
-Tłumaczenie sekwencyjne: jeden `translator`, maksymalnie jeden aktywny writer, brak równoległych zapisów.
-Stosuj progressive disclosure: ładuj tylko skill bieżącego etapu i właściwy notes silnika;
-nie wczytuj wszystkich przypadków gier, logów ani tabel tekstów. Bramki decyzyjne przez `ask_question`.
+Przy zwykłym utrzymaniu tego repozytorium nie ładuj `workflow.md` providerów.
+Dla Antigravity w projekcie gry role opisuje `providers/antigravity/subagents.json` (`Model: "pro"` dla `fonts` i na żądanie `expert`, `Model: "inherit"` dla `translator`, `reviewer`, `helper`, wbudowane `research` i opcjonalny `image-generator`; jeden `translator`, maksymalnie jeden aktywny writer, bramki przez `ask_question`).
 
 Oryginały zachowaj. Test na kopii nie potwierdza działania w grze.
-Commit/push tylko na wyraźne polecenie użytkownika. Nie zmieniaj globalnej
-konfiguracji (`~/.gemini`, `~/.codex`) ani współdzielonego `.venv` bez zgody.
+Commit/push tylko na wyraźne polecenie użytkownika. Nie zmieniaj globalnej konfiguracji (`~/.gemini`, `~/.codex`, `~/.claude`) ani współdzielonego `.venv` bez zgody.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Narzędzia przeglądu EN↔PL. Szablon toolboxa ProjektSpolszczenAI (skill review-text).
+"""Narzędzia przeglądu EN↔PL. Szablon toolboxa ToolboxSpolszczen (skill spolszcz-review).
 
 Skopiuj do <projekt>/tools/review_tools.py i dopasuj sekcję ADAPTER do natywnego
 formatu gry. Reszta skryptu nie zna formatu gry.

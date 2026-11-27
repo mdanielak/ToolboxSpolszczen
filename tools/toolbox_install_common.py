@@ -22,6 +22,12 @@ SKILLS = Path('.agents/skills')
 AGENTS_MD = Path('AGENTS.md')
 
 
+def markers(tag=''):
+    if tag:
+        return f'<!-- ToolboxSpolszczen:{tag}:begin -->', f'<!-- ToolboxSpolszczen:{tag}:end -->'
+    return START, END
+
+
 @dataclass(frozen=True)
 class Profile:
     label: str                 # dopisek po "Gotowe", np. ' (Gemini Antigravity)'
@@ -36,6 +42,8 @@ class Profile:
     manifest_extra: dict = field(default_factory=dict)
     skills_target: Path = SKILLS   # gdzie w projekcie trafiaja skille (Claude: .claude/skills)
     agents_doc: Path = AGENTS_MD   # plik z blokiem instrukcji (Claude: CLAUDE.md)
+    marker_tag: str = ''
+    foreign_marker_hints: tuple = ()
 
 
 def check_path(path):
@@ -101,16 +109,27 @@ def engine_note_untouched(current, new, installed_hash):
     return all(line in new_lines for line in _lines(current))
 
 
-def agent_document(existing, instruction):
-    block = f'{START}\n{instruction.strip()}\n{END}\n'
-    if START not in existing and END not in existing:
-        return existing.rstrip() + ('\n\n' if existing.strip() else '') + block
-    if existing.count(START) != 1 or existing.count(END) != 1:
+def _replace_marker_block(existing, start, end, block):
+    if existing.count(start) != 1 or existing.count(end) != 1:
         raise ValueError('Niejednoznaczne znaczniki toolboxa w AGENTS.md')
-    first, last = existing.index(START), existing.index(END)
+    first, last = existing.index(start), existing.index(end)
     if first > last:
         raise ValueError('Odwrocone znaczniki toolboxa w AGENTS.md')
-    return existing[:first] + block.rstrip('\n') + existing[last + len(END):]
+    return first, last, existing[:first] + block.rstrip('\n') + existing[last + len(end):]
+
+
+def agent_document(existing, instruction, *, marker_tag='', foreign_marker_hints=()):
+    start, end = markers(marker_tag)
+    block = f'{start}\n{instruction.strip()}\n{end}\n'
+    if start in existing or end in existing:
+        _, _, updated = _replace_marker_block(existing, start, end, block)
+        return updated
+    if marker_tag and (START in existing or END in existing):
+        first, last, updated = _replace_marker_block(existing, START, END, block)
+        legacy_body = existing[first + len(START):last]
+        if not any(hint in legacy_body for hint in foreign_marker_hints):
+            return updated
+    return existing.rstrip() + ('\n\n' if existing.strip() else '') + block
 
 
 def install(profile, project, *, source, update=False, change_source=False, write=None):
@@ -150,7 +169,12 @@ def install(profile, project, *, source, update=False, change_source=False, writ
     check_path(agents_src)
     instruction = agents_src.read_text(encoding='utf-8')
     existing_agents = agents.read_text(encoding='utf-8') if agents.exists() else ''
-    payload[agents_doc] = agent_document(existing_agents, instruction).encode('utf-8')
+    payload[agents_doc] = agent_document(
+        existing_agents,
+        instruction,
+        marker_tag=profile.marker_tag,
+        foreign_marker_hints=profile.foreign_marker_hints,
+    ).encode('utf-8')
     payload[profile.pointer] = (str(source) + '\n').encode('utf-8')
     changes, skipped, preserved = {}, [], []
     installed = (old_manifest or {}).get('engine_hashes', {})

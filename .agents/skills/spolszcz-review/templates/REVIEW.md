@@ -31,7 +31,7 @@ Ocena propozycji:
 
 **Najsłabsze obszary:** …
 
-**Wnioski ogólne** (niezależne od tej gry — `learn-project` przenosi je do toolboxa):
+**Wnioski ogólne** (niezależne od tej gry — `spolszcz-lekcje` przenosi je do toolboxa):
 - …
 
 ---

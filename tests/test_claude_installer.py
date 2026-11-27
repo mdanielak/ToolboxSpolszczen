@@ -43,7 +43,7 @@ class ClaudeInstallerTests(unittest.TestCase):
         for role in installer.REQUIRED_ROLES:
             self.assertTrue((self.game / f'.claude/agents/{role}.md').is_file())
         for name in ('spolszcz', 'spolszcz-kontynuuj', 'spolszcz-review', 'ocen-spolszczenie-smart',
-                     'fontpl-v2', 'font-deprecated', 'translate'):
+                     'fontpl-v2', 'deprecated-fontpl', 'translate'):
             self.assertTrue((self.game / f'.claude/skills/{name}/SKILL.md').is_file())
         # Claude Code nie czyta .agents/ - skille i role mają być tylko w .claude/
         self.assertFalse((self.game / '.agents').exists())
@@ -68,7 +68,7 @@ class ClaudeInstallerTests(unittest.TestCase):
 
     def test_update_backs_up_tools_but_preserves_engine_notes_and_custom_skills(self):
         self.install()
-        tool = self.game / '.claude/skills/review-text/templates/review_tools.py'
+        tool = self.game / '.claude/skills/spolszcz-review/templates/review_tools.py'
         tool.write_bytes(b'local tool')
         note = self.game / '.claude/skills/game-recon/references/engines/unity.md'
         note.write_bytes(b'local experience')
@@ -77,7 +77,7 @@ class ClaudeInstallerTests(unittest.TestCase):
         custom.write_bytes(b'custom')
         result = self.install(update=True)
         self.assertEqual((result['backup'] / tool.relative_to(self.game)).read_bytes(), b'local tool')
-        source = ROOT / '.agents/skills/review-text/templates/review_tools.py'
+        source = ROOT / '.agents/skills/spolszcz-review/templates/review_tools.py'
         self.assertEqual(tool.read_bytes(), source.read_bytes())
         self.assertEqual(note.read_bytes(), b'local experience')
         self.assertEqual(custom.read_bytes(), b'custom')
@@ -102,7 +102,7 @@ class ClaudeInstallerTests(unittest.TestCase):
         self.assertEqual(list(self.game.iterdir()), [])
 
     def test_shell_wrapper(self):
-        command = ['sh', str(ROOT / 'INSTALUJ-TOOLBOX-CLAUDE.sh'), '--projekt']
+        command = ['sh', str(ROOT / 'instaluj-toolbox.sh'), '--claude', '--projekt']
         environment = dict(os.environ, PYTHONUTF8='1')
         good = subprocess.run([*command, str(self.game)], capture_output=True,
                               encoding='utf-8', errors='replace', env=environment, timeout=60)
@@ -143,10 +143,10 @@ class EvaluationSkillTests(unittest.TestCase):
                        'Technikalia', '1–10'):
             self.assertIn(marker, skill)
         self.assertTrue((ROOT / '.agents/skills/ocen-spolszczenie-smart/templates/REVIEW-ocena.md').is_file())
-        for workflow in ('.agents/workflow.md', '.codex/workflow.md', 'providers/claude/workflow.md'):
+        for workflow in ('providers/antigravity/workflow.md', 'providers/codex/workflow.md', 'providers/claude/workflow.md'):
             text = (ROOT / workflow).read_text(encoding='utf-8')
             # ocena jest ostatnim etapem w linii etapów procesu
-            self.assertRegex(' '.join(text.split()), r'learn-project`? → `?ocen-spolszczenie-smart', workflow)
+            self.assertRegex(' '.join(text.split()), r'spolszcz-lekcje`? → `?ocen-spolszczenie-smart', workflow)
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 # Proces spolszczenia — jak działa `/spolszcz`
 
-Opis dla człowieka. Wiążące zasady dla agentów są w `.agents/workflow.md`, `.codex/workflow.md`
-i `providers/claude/workflow.md`; ten plik ich nie zastępuje.
+Opis dla człowieka. Wiążące zasady dla agentów są w `providers/antigravity/workflow.md`,
+`providers/codex/workflow.md` i `providers/claude/workflow.md`; ten plik ich nie zastępuje.
 
 ## 1. Cały przebieg
 
@@ -17,8 +17,8 @@ i `providers/claude/workflow.md`; ten plik ich nie zastępuje.
  ┌──────────────┐  ┌────────────────────────────────────────────────┐
  │ fontpl-v2    │─▶│ KALIBRACJA (5–10% gry: UI + początek)          │
  │ [fonts]      │  │ translate [translator] → import próbny →       │
- │ sprawdź PL,  │  │ review-text [reviewer] tylko tego zakresu →    │
- │ brak→generuj │  │ zmiany glosariusza i tabeli Postacie           │
+ │ sprawdź PL,  │  │ spolszcz-review [reviewer] tylko tego zakresu  │
+ │ brak→generuj │  │ → zmiany glosariusza i tabeli Postacie         │
  └──────────────┘  └───────────────────────┬────────────────────────┘
                                            ▼
                     ◆ BRAMKA 1 — Ty: font, poprawki kalibracji,
@@ -27,7 +27,7 @@ i `providers/claude/workflow.md`; ten plik ich nie zastępuje.
         ┌──────────────────────────────────┘
         ▼
  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────────┐
- │ translate: reszta│─▶│ integracja       │─▶│ review-text          │
+ │ translate: reszta│─▶│ integracja       │─▶│ spolszcz-review      │
  │ [translator]     │  │ i walidacja      │  │ [reviewer]           │
  │ ta sama sesja,   │  │ plugin/instalator│  │ od pierwszej nie-    │
  │ z wnioskami      │  │ na kopiach       │  │ przejrzanej partii   │
@@ -40,10 +40,10 @@ i `providers/claude/workflow.md`; ten plik ich nie zastępuje.
  nałożenie [helper] → ponowna integracja → archiwizacja review
         │
         ▼
- game-header-pl → package (ZIP + instalator + CZYTAJ_MNIE)
+ package (ZIP + instalator + CZYTAJ_MNIE)
         │
         ▼
- learn-project (lekcje silnika, glosariusz serii, typowe błędy → toolbox)
+ spolszcz-lekcje (lekcje silnika, glosariusz serii, typowe błędy → toolbox)
         │
         ▼
  ocen-spolszczenie-smart [reviewer] → docs/REVIEW-<data>.md (ocena 1–10)
@@ -71,7 +71,7 @@ i `providers/claude/workflow.md`; ten plik ich nie zastępuje.
     └─ 4. integracja w grze i podgląd przed/po
 ```
 
-Dawny sposób (bez FontPL) jest nadal dostępny jako `font-deprecated`, tylko na wyraźne polecenie.
+Dawny sposób (bez FontPL) jest nadal dostępny jako `deprecated-fontpl`, tylko na wyraźne polecenie.
 
 ## 3. Kalibracja — po co 5–10% przed resztą
 
@@ -92,10 +92,10 @@ zakresu kalibracji.
 ## 4. Pętla wniosków — toolbox uczy się z każdej gry
 
 ```
- review-text ──▶ REVIEW.md: „Wnioski z review”
+ spolszcz-review ──▶ REVIEW.md: „Wnioski z review”
                      │  (wzorce błędów, decyzje terminów, najsłabsze obszary)
                      ▼
- learn-project ──▶ translate/references/typowe-bledy.md   (błędy niezależne od gry)
+ spolszcz-lekcje ──▶ translate/references/typowe-bledy.md   (błędy niezależne od gry)
                ──▶ glossary/references/<gra>.md           (glosariusz dla serii)
                ──▶ game-recon/references/engines/cases/   (lekcje techniczne silnika)
                      │
@@ -123,22 +123,23 @@ wznowienie jest tanie także po długim projekcie.
 ## 6. Kontrola jakości — trzy narzędzia
 
 ```
-                koszt     co daje                                kiedy
- review-text    wysoki    poprawki do akceptacji + wnioski      kalibracja, potem całość
- ocen-…-smart   niski     ocena 1–10 z próbki 200 wierszy       na końcu każdego wydania
- ocen-…-full    b.wysoki  ocena 1–10 z gęstości błędów (całość) przed 1.0 / gdy smart niepewny
+                  koszt     co daje                                kiedy
+ spolszcz-review  wysoki    poprawki do akceptacji + wnioski       kalibracja, potem całość
+ ocen-…-smart     niski     ocena 1–10 z próbki 200 wierszy        na końcu każdego wydania
+ ocen-…-full      b.wysoki  ocena 1–10 z gęstości błędów (całość)  przed 1.0 / gdy smart niepewny
 ```
 
-**Recenzja krzyżowa:** zainstaluj w tej samej grze drugi toolbox (`INSTALUJ-TOOLBOX-ALL`)
+**Recenzja krzyżowa:** zainstaluj w tej samej grze drugi toolbox (`instaluj-toolbox --all`)
 i uruchom review albo ocenę innym modelem. Przykład: tłumaczenie z Gemini, ocena w Claude Code.
 
 ## 7. Instalacja i aktualizacja
 
 ```
- INSTALUJ-TOOLBOX-AGY / -CODEX / -CLAUDE --projekt <gra>   jeden provider
- INSTALUJ-TOOLBOX-ALL --projekt <gra>                     wszystkie trzy
- AKTUALIZUJ-WSZYSTKIE-GRY [--katalog <dir>] [--podglad]   każda gra ze Steama (+ katalogi),
-                                                          tylko providery już zainstalowane
+ instaluj-toolbox --agy | --codex | --claude --projekt <gra>   jeden provider
+ instaluj-toolbox --all --projekt <gra>                        wszystkie trzy
+ instaluj-toolbox --wszystkie-gry [--katalog <dir>] [--podglad]
+                                                               każda gra ze Steama (+ katalogi),
+                                                               tylko providery już zainstalowane
 ```
 
 ## 8. Wydanie dla gracza

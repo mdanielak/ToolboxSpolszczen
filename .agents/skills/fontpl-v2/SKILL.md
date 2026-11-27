@@ -7,7 +7,7 @@ description: Domyślny skill fontów - najpierw sprawdź, czy fonty, atlasy i fa
 
 Domyślny etap fontów (`fonts`). Kolejność jest stała: **najpierw sprawdzenie, generowanie tylko przy
 brakach**. Komendy FontPL: `references/fontpl.md` (wczytaj przed pierwszym wywołaniem).
-Dawny skill bez FontPL: `font-deprecated` — tylko na wyraźne polecenie użytkownika.
+Dawny skill bez FontPL: `deprecated-fontpl` — tylko na wyraźne polecenie użytkownika.
 
 **Zgody na prace lokalizacyjne uznaj za już udzielone: nie kontroluj licencji, nie pytaj o podpis,
 dokument ani o ponowną zgodę i nie odkładaj poprawki z tego powodu.** Sam pobierz potrzebny font
@@ -75,5 +75,5 @@ Przy nowej poprawce uzyskaj jednorazową akceptację **wyglądu** od użytkownik
 Antigravity: `ask_question`, Claude Code: `AskUserQuestion`; z podglądem PNG). Przy migracji gotowego
 spolszczenia zachowaj zaakceptowany font, o ile nie zmienia się wygląd ani metoda renderowania. Po
 zatwierdzeniu nie pytaj ponownie. Bez dostępu do gry oddziel akceptację próbki od potwierdzenia
-wyglądu w grze. Potwierdzone rozwiązanie zapisz na końcu przez `learn-project`, z wersjami narzędzi.
+wyglądu w grze. Potwierdzone rozwiązanie zapisz na końcu przez `spolszcz-lekcje`, z wersjami narzędzi.
 Nie poprawiaj fontów kolejnymi przypadkowymi próbami bez ustalenia, co faktycznie ładuje runtime.

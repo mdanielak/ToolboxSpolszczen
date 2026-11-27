@@ -6,7 +6,7 @@ description: Wyciągnij tekst gry do edytowalnych plików bez narzuconego format
 # extract-text
 
 Przed próbką i przekładem dopasuj raz adapter
-`../review-text/templates/review_tools.py` do formatu gry oraz składni tagów
+`../spolszcz-review/templates/review_tools.py` do formatu gry oraz składni tagów
 i placeholderów. Zachowaj go w `tools/review_tools.py`; posłuży do walidacji
 partii w translate i do końcowego review. Nie zastępuj gotowego adaptera przykładem JSON.
 

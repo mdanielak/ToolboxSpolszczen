@@ -1,11 +1,12 @@
 ---
-name: game-header-pl
-description: Kwadratowy header PL — scena rozszerzona do 1:1 w stylu gry (AI) i mała flaga Polski tuż obok tytułu; oryginał zachowany.
+name: deprecated-spolszcz-header-jpg
+description: [DEPRECATED] Kwadratowy header PL (scena 1:1 + flaga obok tytułu) — tylko na wyraźne polecenie użytkownika, wyłączone z domyślnego procesu.
 ---
 
-# game-header-pl
+# deprecated-spolszcz-header-jpg
 
-Przed pakowaniem lub samodzielnie przez `$spolszcz-header-jpg`. Agent **sam tworzy pliki**.
+Uruchamiany wyłącznie ręcznie na wyraźne polecenie użytkownika (`$deprecated-spolszcz-header-jpg`),
+poza domyślnym procesem `/spolszcz` i `package`. Agent **sam tworzy pliki**.
 Nie potrzebuje ukończonego tłumaczenia.
 
 ## Wzorzec wyglądu (zaakceptowany przez użytkownika — Islets)
@@ -49,7 +50,7 @@ Odczytaj z podglądu kwadratu prostokąt samego napisu tytułu (`X0,Y0,X1,Y1` w 
 tytule w kilku linijkach — wszystkich linii razem i podaj ich liczbę w `--title-lines`) i uruchom:
 
 ```bash
-"<python z Pillow>" "<toolbox>/.agents/skills/game-header-pl/scripts/create_header.py" \
+"<python z Pillow>" "<toolbox>/.agents/skills/deprecated-spolszcz-header-jpg/scripts/create_header.py" \
   --source "work/header/kwadrat_ai.png" --square --original "work/header/oryginal.jpg" \
   --title "Tytuł Gry" --output-dir package --flag-after-title X0,Y0,X1,Y1 [--title-lines 2] \
   --check work/header/kontrola.png
@@ -76,4 +77,4 @@ i `package/<Tytul>_header_PL.jpeg` (kwadrat, JPEG q95).
 Skrypt nie nadpisuje istniejących plików bez `--overwrite` — nie niszcz ręcznej wersji użytkownika.
 **Obejrzyj gotowy obraz** i potwierdź: flaga przy tytule, biały u góry, tytuł nienaruszony, brak szwów.
 Nie dodawaj grafik do `GameFiles/` ani do gry. Na końcu podaj źródło, metodę (AI czy rozmyte tło),
-wymiary i obie ścieżki; jedna wzmianka w `docs/PAKOWANIE.md` wystarczy.
+wymiary i obie ścieżki; jedna wzmianka w `docs/PAKOWANIE.md` wystarczy. Zakończ po przygotowaniu grafik.

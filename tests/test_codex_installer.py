@@ -45,7 +45,7 @@ class CodexInstallerTests(unittest.TestCase):
         for role in ('translator', 'fonts', 'reviewer', 'helper'):
             self.assertTrue((self.game / f'.codex/agents/{role}.toml').is_file())
         for name in ('spolszcz', 'spolszcz-kontynuuj', 'spolszcz-review', 'spolszcz-lekcje',
-                     'spolszcz-header-jpg', 'spolszcz-migruj-bepinex'):
+                     'deprecated-spolszcz-header-jpg', 'spolszcz-migruj-bepinex'):
             self.assertTrue((self.game / f'.agents/skills/{name}/SKILL.md').is_file())
 
     def test_existing_instructions_and_opencode_survive(self):
@@ -62,7 +62,7 @@ class CodexInstallerTests(unittest.TestCase):
 
     def test_update_backs_up_tools_but_preserves_engine_notes_and_custom_skills(self):
         self.install()
-        tool = self.game / '.agents/skills/review-text/templates/review_tools.py'
+        tool = self.game / '.agents/skills/spolszcz-review/templates/review_tools.py'
         tool.write_bytes(b'local tool')
         note = self.game / '.agents/skills/game-recon/references/engines/unity.md'
         note.write_bytes(b'local experience')
@@ -80,10 +80,8 @@ class CodexInstallerTests(unittest.TestCase):
         source = self.base / 'toolbox-kopia'
         shutil.copytree(ROOT / '.agents/skills', source / '.agents/skills',
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-        shutil.copytree(ROOT / '.codex', source / '.codex',
+        shutil.copytree(ROOT / 'providers/codex', source / 'providers/codex',
                         ignore=shutil.ignore_patterns('toolbox-*', 'TOOLBOXSPOLSZCZEN.txt'))
-        (source / 'providers/codex').mkdir(parents=True)
-        shutil.copy2(ROOT / 'providers/codex/AGENTS.md', source / 'providers/codex/AGENTS.md')
         return source
 
     def test_engine_note_untouched_since_install_is_updated(self):
@@ -218,7 +216,7 @@ class CodexInstallerTests(unittest.TestCase):
         if not powershell:
             self.skipTest('PowerShell unavailable')
         command = [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-                   str(ROOT / 'INSTALUJ-TOOLBOX-CODEX.ps1'), '--projekt']
+                   str(ROOT / 'instaluj-toolbox.ps1'), '--codex', '--projekt']
         environment = dict(os.environ, PYTHONUTF8='1')
         good = subprocess.run([*command, str(self.game)], capture_output=True,
                               encoding='utf-8', errors='replace', env=environment, timeout=30)
@@ -230,13 +228,13 @@ class CodexInstallerTests(unittest.TestCase):
 
 class CodexConfigurationTests(unittest.TestCase):
     def test_models_efforts_and_single_worker_limit(self):
-        config = tomllib.loads((ROOT / '.codex/config.toml').read_text(encoding='utf-8'))
+        config = tomllib.loads((ROOT / 'providers/codex/config.toml').read_text(encoding='utf-8'))
         self.assertEqual((config['model'], config['model_reasoning_effort']), ('gpt-6-sol', 'medium'))
         self.assertEqual(config['agents']['max_concurrent_threads_per_session'], 1)
         expected = {'translator': ('gpt-6-sol', 'medium'), 'fonts': ('gpt-6-sol', 'high'),
                     'reviewer': ('gpt-6.2-sol', 'low'), 'helper': ('gpt-6-luna', 'medium')}
         for name, setting in expected.items():
-            role = tomllib.loads((ROOT / f'.codex/agents/{name}.toml').read_text(encoding='utf-8'))
+            role = tomllib.loads((ROOT / f'providers/codex/agents/{name}.toml').read_text(encoding='utf-8'))
             self.assertEqual((role['model'], role['model_reasoning_effort']), setting)
             self.assertEqual(role['name'], name)
             self.assertTrue(role['developer_instructions'])

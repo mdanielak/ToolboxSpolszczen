@@ -10,4 +10,4 @@ i wersje. Opisuj wyniki rzeczywistej pracy, nie hipotezy jako fakty. Aktualizacj
 jako sekcję „Aktualizacja RRRR-MM-DD”, nie usuwaj starszych dowodów.
 
 Każdy przypadek ma wiersz w `INDEX.md` i link z notesu silnika. Gry bez tytułu (na prośbę użytkownika):
-`gra-<silnik>-N.md`, bez tytułu i nazw — patrz `learn-project`.
+`gra-<silnik>-N.md`, bez tytułu i nazw — patrz `spolszcz-lekcje`.

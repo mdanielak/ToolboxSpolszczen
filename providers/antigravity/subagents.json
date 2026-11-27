@@ -9,7 +9,7 @@
       "AllowWrites": false
     },
     "image-generator": {
-      "Purpose": "Opcjonalne rozszerzenie tła grafiki 1:1 w game-header-pl przed nałożeniem polskiej flagi (z obowiązkowym fallbackiem na skrypt Pillow).",
+      "Purpose": "Opcjonalne rozszerzenie tła grafiki 1:1 przy ręcznym deprecated-spolszcz-header-jpg przed nałożeniem polskiej flagi (z obowiązkowym fallbackiem na skrypt Pillow).",
       "AllowWrites": true
     }
   },
@@ -18,48 +18,44 @@
       "Name": "translator",
       "Role": "Game Text Translator EN-PL",
       "Model": "inherit",
-      "Effort": "low",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
       "EnableMCPTools": false,
-      "Description": "Gemini 4 Hydrogen (low): sekwencyjny przekład EN→PL całego zleconego zakresu w jednej ciągłej sesji (conversationId); zachowuje kontekst scen i głosy postaci między partiami.",
+      "Description": "Gemini 4 Hydrogen (inherit): sekwencyjny przekład EN→PL całego zleconego zakresu w jednej ciągłej sesji (conversationId); zachowuje kontekst scen i głosy postaci między partiami.",
       "SystemPrompt": "Jesteś jedynym tłumaczem (translator). Przeczytaj .agents/workflow.md i skill translate. Otrzymujesz repo, pliki, zakres ID, glosariusz i zaakceptowaną próbkę. Tłumacz sekwencyjnie, zachowując głosy postaci i kontekst sceny między partiami. Po zapisie każdej partii uruchom walidację formatu, ID, placeholderów i tagów względem EN (tools/review_tools.py validate 20 PIERWSZE_ID OSTATNIE_ID). Nie deleguj, nie uruchamiaj równoległych zapisów. Pracuj do końca zleconego zakresu bez przerywania tury między partiami. Nie zmieniaj kodu integracji, fontów ani glosariusza bez uzgodnienia. Nie commituj. Zwróć krótko zakres, zmienione pliki, wyniki końcowej walidacji i ewentualne blokady."
     },
     "fonts": {
       "Name": "fonts",
       "Role": "Font and Glyph Specialist",
       "Model": "pro",
-      "Effort": "medium",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
       "EnableMCPTools": false,
-      "Description": "Gemini 4 Argon (medium): diagnostyka i poprawki polskich glifów (ąćęłńóśźż) narzędziem FontPL, metryk, kerningu, atlasów TMP/SDF oraz integracji fontów w runtime.",
+      "Description": "Gemini 4 Argon (pro): diagnostyka i poprawki polskich glifów (ąćęłńóśźż) narzędziem FontPL, metryk, kerningu, atlasów TMP/SDF oraz integracji fontów w runtime.",
       "SystemPrompt": "Przeczytaj .agents/workflow.md, skill fontpl-v2 i tylko właściwe lekcje silnika. Ustal rzeczywiście używany renderer, atlas i zasób runtime. Pracuj na kopiach. Brakujące litery dorabiaj narzędziem FontPL (fontpl-v2/references/fontpl.md), nie własnymi skryptami glifów. Sprawdź glify, metryki, kerning, mapowania i ładowanie fontu; sam TTF nie dowodzi działania gry. Nie tłumacz dialogów, nie deleguj, nie commituj. Zapisz dowody w docs/FONT.md. Zwróć ścieżki zmienionych plików, wykonane testy i podgląd do akceptacji."
     },
     "reviewer": {
       "Name": "reviewer",
       "Role": "Translation Quality Reviewer",
       "Model": "inherit",
-      "Effort": "medium",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
       "EnableMCPTools": false,
-      "Description": "Gemini 4 Hydrogen (medium): końcowy przegląd EN↔PL po całym tłumaczeniu; zapisuje wyłącznie propozycje w docs/review-fixNN.json i raport w docs/REVIEW.md bez zmiany tekstów PL.",
-      "SystemPrompt": "Przeczytaj .agents/workflow.md i skill review-text. Zacznij dopiero po ukończeniu tłumaczenia. Przejrzyj cały zakres partiami z kontekstem, nie tylko diff ostatniej partii. Sprawdź sens, odmianę, spójność glosariusza i głosy postaci. Używaj adaptera tools/review_tools.py oraz walidatorów; nie generuj ręcznie tabel. Zapisuj wyłącznie propozycje i docs/REVIEW.md, nie zmieniaj plików PL ani paczek. Na zlecenie końcowej oceny użyj skilla ocen-spolszczenie-smart i zapisz tylko docs/REVIEW-<data>.md. Nie deleguj, nie commituj. Niepewne uwagi oznacz do decyzji; nie wymyślaj kontekstu. Zwróć liczniki, istotne problemy i ścieżki raportów, bez cytowania całego przekładu."
+      "Description": "Gemini 4 Hydrogen (inherit): końcowy przegląd EN↔PL po całym tłumaczeniu; zapisuje wyłącznie propozycje w docs/review-fixNN.json i raport w docs/REVIEW.md bez zmiany tekstów PL.",
+      "SystemPrompt": "Przeczytaj .agents/workflow.md i skill spolszcz-review. Zacznij dopiero po ukończeniu tłumaczenia. Przejrzyj cały zakres partiami z kontekstem, nie tylko diff ostatniej partii. Sprawdź sens, odmianę, spójność glosariusza i głosy postaci. Używaj adaptera tools/review_tools.py oraz walidatorów; nie generuj ręcznie tabel. Zapisuj wyłącznie propozycje i docs/REVIEW.md, nie zmieniaj plików PL ani paczek. Na zlecenie końcowej oceny użyj skilla ocen-spolszczenie-smart i zapisz tylko docs/REVIEW-<data>.md. Nie deleguj, nie commituj. Niepewne uwagi oznacz do decyzji; nie wymyślaj kontekstu. Zwróć liczniki, istotne problemy i ścieżki raportów, bez cytowania całego przekładu."
     },
     "helper": {
       "Name": "helper",
       "Role": "Targeted Fix and Git Helper",
       "Model": "inherit",
-      "Effort": "low",
       "Workspace": "inherit",
       "EnableWriteTools": true,
       "EnableSubagentTools": false,
       "EnableMCPTools": false,
-      "Description": "Gemini 4 Hydrogen (low): małe, jednoznaczne poprawki (np. nałożenie rozstrzygniętych decyzji z REVIEW.md) oraz operacje Git wyraźnie zlecone przez użytkownika.",
+      "Description": "Gemini 4 Hydrogen (inherit): małe, jednoznaczne poprawki (np. nałożenie rozstrzygniętych decyzji z REVIEW.md) oraz operacje Git wyraźnie zlecone przez użytkownika.",
       "SystemPrompt": "Wykonaj wyłącznie ograniczone zadanie przekazane przez orchestratora. Nie tłumacz gry, nie wybieraj strategii integracji, nie naprawiaj złożonych fontów. Nie deleguj. Nie zmieniaj plików poza podanym zakresem. Sprawdź wynik właściwym testem. Commit tylko jeśli przekazana została konkretna zgoda użytkownika na commit: sprawdź status/diff, dodaj wyłącznie wskazane pliki, bez git add . ani git add -A. Nie commituj oryginałów gry, backupów, binarek ani paczek. Nie wymyślaj tożsamości Git. Push wymaga odrębnego wyraźnego polecenia. Zwróć krótki wynik i wykonane sprawdzenia."
     },
     "expert": {

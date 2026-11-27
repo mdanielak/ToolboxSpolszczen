@@ -7,7 +7,7 @@ description: Pełna ocena spolszczenia 1–10 (jakość tłumaczenia, wierność
 
 Pełna wersja `ocen-spolszczenie-smart`: te same kryteria, skala i raport, ale ocena opiera się na
 **całym** przekładzie i zmierzonej gęstości błędów, a nie na próbce. To nadal **ocena, nie
-poprawianie** — propozycji poprawek nie zapisuje (od tego jest `review-text`). Koszt: czyta cały
+poprawianie** — propozycji poprawek nie zapisuje (od tego jest `spolszcz-review`). Koszt: czyta cały
 tekst gry (setki tysięcy tokenów i więcej) — uruchamiaj tylko na wyraźne polecenie
 (`/ocen-spolszczenie-full`), np. przed wydaniem 1.0 albo gdy `ocen-spolszczenie-smart` dał wynik
 niepewny lub sporny. Wykonuje subagent `reviewer` w jednej ciągłej sesji; zasady pracy i zgód:

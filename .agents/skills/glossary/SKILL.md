@@ -33,5 +33,5 @@ i „Glosariusz” (lub wynik `game-recon` w `ANALIZA.md`).
   bez przenoszenia nazw własnych.
 - Inne gry: nie używaj ich glosariuszy.
 
-Glosariusz po zakończeniu gry trafia do toolboxa przez `learn-project`
+Glosariusz po zakończeniu gry trafia do toolboxa przez `spolszcz-lekcje`
 (`references/<slug>.md`: tylko tabela i krótki nagłówek, bez tekstów gry).

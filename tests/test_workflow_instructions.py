@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = ('.agents/workflow.md', '.codex/workflow.md', 'providers/claude/workflow.md')
+WORKFLOWS = ('providers/antigravity/workflow.md', 'providers/codex/workflow.md', 'providers/claude/workflow.md')
 
 
 def read(relative):
@@ -39,7 +39,11 @@ class WorkflowInstructionsTests(unittest.TestCase):
         self.assertIn('maks. 3', contract)
         for workflow in WORKFLOWS:
             with self.subTest(workflow=workflow):
-                self.assertIn('instalator kopiujący', flat(read(workflow)))
+                content = flat(read(workflow))
+                self.assertIn('instalator kopiujący', content)
+                self.assertNotIn('game-header-pl', content)
+                self.assertNotIn('→ `deprecated-spolszcz-header-jpg`', content)
+                self.assertNotIn('→ deprecated-spolszcz-header-jpg', content)
 
     def test_readme_templates_have_no_jargon(self):
         for name in ('CZYTAJ_MNIE.txt',):

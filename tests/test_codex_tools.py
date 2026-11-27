@@ -22,7 +22,7 @@ def load(name, path):
     return module
 
 
-review = load('codex_review', SKILLS / 'review-text/templates/review_tools.py')
+review = load('codex_review', SKILLS / 'spolszcz-review/templates/review_tools.py')
 builder = load('codex_bepinex', SKILLS / 'package/templates/bepinex-portable/build.py')
 
 
@@ -99,7 +99,7 @@ class CodexValidationTests(unittest.TestCase):
             project = Path(tmp)
             script = project / 'tools/review_tools.py'
             script.parent.mkdir()
-            shutil.copyfile(SKILLS / 'review-text/templates/review_tools.py', script)
+            shutil.copyfile(SKILLS / 'spolszcz-review/templates/review_tools.py', script)
             for language, data in (('en', {'a': 'Hello {name}'}), ('pl', {'a': 'Cześć {name}'})):
                 path = project / f'translation/{language}/strings.json'
                 path.parent.mkdir(parents=True)

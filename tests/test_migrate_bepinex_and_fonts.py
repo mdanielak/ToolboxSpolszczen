@@ -16,11 +16,9 @@ class MigrationAndFontTests(unittest.TestCase):
     def read(self, name):
         return (ROOT / name).read_text(encoding='utf-8')
 
-    def test_migration_command_routes_to_actionable_skill(self):
-        cmd = self.read('.agents/skills/spolszcz-migruj-bepinex/SKILL.md')
-        skill = self.read('.agents/skills/migrate-bepinex/SKILL.md')
-        self.assertIn('../migrate-bepinex/SKILL.md', cmd)
-        self.assertIn('nie rozpoczynaj nowego tłumaczenia', cmd.casefold())
+    def test_migration_skill_is_actionable_and_flattened(self):
+        skill = self.read('.agents/skills/spolszcz-migruj-bepinex/SKILL.md')
+        self.assertFalse((ROOT / '.agents/skills/migrate-bepinex').exists())
         for marker in (
             'nie rozpoczynaj nowego tłumaczenia',
             'czystych plikach oryginalnej gry',
@@ -37,18 +35,17 @@ class MigrationAndFontTests(unittest.TestCase):
             '.agents/skills/package/SKILL.md',
             '.agents/skills/package/references/bepinex-portable.md',
             '.agents/skills/package/references/bepinex-plugin-development.md',
-            '.agents/skills/spolszcz-migruj-bepinex/SKILL.md',
         ):
             p = ROOT / rel
             content = p.read_text(encoding='utf-8')
-            self.assertIn('migrate-bepinex/SKILL.md', content)
-            for link in re.findall(r'`([^`]*migrate-bepinex/SKILL\.md)`', content):
+            self.assertIn('spolszcz-migruj-bepinex/SKILL.md', content)
+            for link in re.findall(r'`([^`]*spolszcz-migruj-bepinex/SKILL\.md)`', content):
                 self.assertTrue((p.parent / link).resolve().is_file(), f'{p}: invalid {link}')
 
     def test_font_work_without_licence_rechecking(self):
-        workflow = self.read('.codex/workflow.md')
+        workflow = self.read('providers/codex/workflow.md')
         font = self.read('.agents/skills/fontpl-v2/SKILL.md')
-        migrate = self.read('.agents/skills/migrate-bepinex/SKILL.md')
+        migrate = self.read('.agents/skills/spolszcz-migruj-bepinex/SKILL.md')
         for doc in (workflow, font, migrate):
             self.assertTrue(any(x in doc.casefold() for x in ('nie pytaj', 'nie żądaj', 'nie kontroluj', 'nie prowadź')),
                             'Brak zakazu pytań/audytu')
@@ -67,7 +64,7 @@ class MigrationAndFontTests(unittest.TestCase):
                 module.install(game, update=True)
                 skills = game / '.agents/skills'
                 self.assertTrue((skills / 'spolszcz-migruj-bepinex/SKILL.md').is_file())
-                self.assertTrue((skills / 'migrate-bepinex/SKILL.md').is_file())
+                self.assertFalse((skills / 'migrate-bepinex').exists())
                 self.assertIn('nie kontroluj licencji',
                               (skills / 'fontpl-v2/SKILL.md').read_text(encoding='utf-8').casefold())
 

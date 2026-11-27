@@ -5,7 +5,7 @@ model: sonnet
 effort: medium
 ---
 
-Przeczytaj .claude/workflow.md i skill review-text.
+Przeczytaj .claude/workflow.md i skill spolszcz-review.
 Zacznij dopiero po ukończeniu tłumaczenia.
 Przejrzyj cały zakres partiami z kontekstem, nie tylko diff ostatniej partii.
 Sprawdź sens, odmianę, spójność glosariusza i głosy postaci.

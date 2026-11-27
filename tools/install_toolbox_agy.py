@@ -6,9 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toolbox_install_common import (  # noqa: E402
-    END as END,
     ENGINE as ENGINE,
-    START as START,
     Profile,
     agent_document as agent_document,
     check_path,
@@ -17,6 +15,7 @@ from toolbox_install_common import (  # noqa: E402
 )
 import toolbox_install_common as common  # noqa: E402
 
+START, END = common.markers('antigravity')
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = Path('.agents/toolbox-manifest.json')
 POINTER = Path('.agents/TOOLBOXSPOLSZCZEN.txt')
@@ -44,13 +43,11 @@ def validate_subagents(raw_bytes):
 
 
 def agy_files(source):
-    """Konfiguracja Antigravity: najpierw providers/antigravity/, zapasowo .agents/ toolboxa."""
+    """Konfiguracja Antigravity z providers/antigravity/ toolboxa."""
     provider = source / 'providers/antigravity'
     files = {}
     for relative in (SUBAGENTS, WORKFLOW):
         path = provider / relative.name
-        if not path.is_file():
-            path = source / relative
         check_path(path)
         if not path.is_file():
             raise ValueError(f'Brak pliku: {path}')
@@ -70,6 +67,8 @@ PROFILE = Profile(
     extra_files=agy_files,
     finish_hint='Uruchom agy (lub Antigravity IDE) w katalogu gry. Skill: spolszcz lub spolszcz-kontynuuj.',
     manifest_extra={'platform': 'gemini-antigravity'},
+    marker_tag='antigravity',
+    foreign_marker_hints=('# ToolboxSpolszczen — Codex CLI',),
 )
 
 

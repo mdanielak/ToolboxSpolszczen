@@ -45,7 +45,7 @@ class AntigravityInstallerTests(unittest.TestCase):
         self.assertTrue((self.game / '.agents/subagents.json').is_file())
         self.assertTrue((self.game / '.agents/workflow.md').is_file())
         for name in ('spolszcz', 'spolszcz-kontynuuj', 'spolszcz-review', 'spolszcz-lekcje',
-                     'spolszcz-header-jpg', 'spolszcz-migruj-bepinex'):
+                     'deprecated-spolszcz-header-jpg', 'spolszcz-migruj-bepinex'):
             self.assertTrue((self.game / f'.agents/skills/{name}/SKILL.md').is_file())
 
     def test_existing_instructions_codex_and_opencode_survive(self):
@@ -66,7 +66,7 @@ class AntigravityInstallerTests(unittest.TestCase):
 
     def test_update_backs_up_tools_but_preserves_engine_notes_and_custom_skills(self):
         self.install()
-        tool = self.game / '.agents/skills/review-text/templates/review_tools.py'
+        tool = self.game / '.agents/skills/spolszcz-review/templates/review_tools.py'
         tool.write_bytes(b'local tool')
         note = self.game / '.agents/skills/game-recon/references/engines/unity.md'
         note.write_bytes(b'local experience')
@@ -147,7 +147,7 @@ class AntigravityInstallerTests(unittest.TestCase):
         if not powershell:
             self.skipTest('PowerShell unavailable')
         command = [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-                   str(ROOT / 'INSTALUJ-TOOLBOX-AGY.ps1'), '--projekt']
+                   str(ROOT / 'instaluj-toolbox.ps1'), '--agy', '--projekt']
         environment = dict(os.environ, PYTHONUTF8='1')
         good = subprocess.run([*command, str(self.game)], capture_output=True,
                               encoding='utf-8', errors='replace', env=environment, timeout=30)
@@ -159,7 +159,7 @@ class AntigravityInstallerTests(unittest.TestCase):
 
 class AntigravityConfigurationTests(unittest.TestCase):
     def test_subagents_models_and_single_writer_policy(self):
-        cfg = json.loads((ROOT / '.agents/subagents.json').read_text(encoding='utf-8'))
+        cfg = json.loads((ROOT / 'providers/antigravity/subagents.json').read_text(encoding='utf-8'))
         self.assertEqual(cfg['platform'], 'gemini-antigravity')
         self.assertEqual(cfg['max_concurrent_writers'], 1)
         self.assertIn('research', cfg['builtin_subagents'])
@@ -182,53 +182,44 @@ class AntigravityConfigurationTests(unittest.TestCase):
             self.assertFalse(role['EnableMCPTools'])
             self.assertTrue(role['SystemPrompt'])
 
-    def test_fonts_does_not_run_on_default_xhigh(self):
-        """Bez Effort Argon działa na najwyższym poziomie rozumowania (xhigh) -
-        w sesji Windblown to było ~1,1 mln tokenów wejścia na sam etap fontów."""
-        cfg = json.loads((ROOT / '.agents/subagents.json').read_text(encoding='utf-8'))
-        self.assertEqual(cfg['subagents']['fonts'].get('Effort'), 'medium')
+    def test_fonts_uses_pro_and_no_unsupported_effort_keys(self):
+        cfg = json.loads((ROOT / 'providers/antigravity/subagents.json').read_text(encoding='utf-8'))
+        self.assertEqual(cfg['subagents']['fonts']['Model'], 'pro')
         self.assertIn('FontPL', cfg['subagents']['fonts']['SystemPrompt'])
+        for name, role in cfg['subagents'].items():
+            self.assertNotIn('Effort', role, name)
 
     def test_workflow_contains_token_optimizations_and_native_tools(self):
-        workflow = (ROOT / '.agents/workflow.md').read_text(encoding='utf-8')
+        workflow = (ROOT / 'providers/antigravity/workflow.md').read_text(encoding='utf-8')
         for marker in ('define_subagent', 'invoke_subagent', 'send_message',
                        'ask_question', 'research', 'image-generator',
                        'Progressive Disclosure', '.agents/TOOLBOXSPOLSZCZEN.txt'):
             self.assertIn(marker, workflow)
 
-    def test_providers_directory_layout_is_complete_and_in_sync(self):
-        self.assertEqual(
-            (ROOT / 'providers/antigravity/subagents.json').read_text(encoding='utf-8'),
-            (ROOT / '.agents/subagents.json').read_text(encoding='utf-8'),
+    def test_providers_directory_is_single_source_of_truth(self):
+        expected = (
+            'providers/antigravity/AGENTS.md',
+            'providers/antigravity/subagents.json',
+            'providers/antigravity/workflow.md',
+            'providers/codex/AGENTS.md',
+            'providers/codex/config.toml',
+            'providers/codex/workflow.md',
+            'providers/codex/agents/translator.toml',
+            'providers/codex/agents/fonts.toml',
+            'providers/codex/agents/reviewer.toml',
+            'providers/codex/agents/helper.toml',
+            'providers/claude/CLAUDE.md',
+            'providers/claude/workflow.md',
+            'providers/claude/agents/translator.md',
+            'providers/claude/agents/fonts.md',
+            'providers/claude/agents/expert.md',
+            'providers/claude/agents/reviewer.md',
+            'providers/claude/agents/helper.md',
         )
-        self.assertEqual(
-            (ROOT / 'providers/antigravity/workflow.md').read_text(encoding='utf-8'),
-            (ROOT / '.agents/workflow.md').read_text(encoding='utf-8'),
-        )
-        self.assertEqual(
-            (ROOT / 'providers/codex/config.toml').read_text(encoding='utf-8'),
-            (ROOT / '.codex/config.toml').read_text(encoding='utf-8'),
-        )
-        self.assertEqual(
-            (ROOT / 'providers/codex/workflow.md').read_text(encoding='utf-8'),
-            (ROOT / '.codex/workflow.md').read_text(encoding='utf-8'),
-        )
-        for role in ('translator', 'fonts', 'reviewer', 'helper'):
-            self.assertEqual(
-                (ROOT / f'providers/codex/agents/{role}.toml').read_text(encoding='utf-8'),
-                (ROOT / f'.codex/agents/{role}.toml').read_text(encoding='utf-8'),
-            )
-
-    def test_sync_providers_reports_no_drift(self):
-        """Każda kopia w providers/ (także blok ról w AGENTS.md) = źródło."""
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('sync_providers', ROOT / 'tools/sync_providers.py')
-        sync = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sync)
-        for path, text in sync.plan():
-            with self.subTest(path=str(path.relative_to(ROOT))):
-                self.assertEqual(path.read_text(encoding='utf-8'), text,
-                                 'uruchom: python3 tools/sync_providers.py')
+        for rel in expected:
+            self.assertTrue((ROOT / rel).is_file(), rel)
+        for duplicate in ('.codex', '.agents/workflow.md', '.agents/subagents.json', 'tools/sync_providers.py'):
+            self.assertFalse((ROOT / duplicate).exists(), duplicate)
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / '.agents/skills/review-text/templates/review_tools.py'
+SCRIPT = Path(__file__).resolve().parents[1] / '.agents/skills/spolszcz-review/templates/review_tools.py'
 MARKER = '<!-- tabela: docs/review-fix01.json -->'
 
 

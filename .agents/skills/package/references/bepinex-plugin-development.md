@@ -1,6 +1,6 @@
 # Unity: agent sam pisze i buduje plugin BepInEx
 
-Ten plik jest obowiązkowy przed generowaniem paczki portable Unity. Jeżeli źródłem jest istniejąca paczka z deltami, najpierw uruchom dodatkowy workflow `../../migrate-bepinex/SKILL.md` i wykorzystaj **dotychczas przetłumaczone teksty i poprawki fontu**, nie tłumacz od nowa.
+Ten plik jest obowiązkowy przed generowaniem paczki portable Unity. Jeżeli źródłem jest istniejąca paczka z deltami, najpierw uruchom dodatkowy workflow `../../spolszcz-migruj-bepinex/SKILL.md` i wykorzystaj **dotychczas przetłumaczone teksty i poprawki fontu**, nie tłumacz od nowa.
 **Odpowiedzialność za działającą DLL leży po stronie agenta Codex CLI, a NIE użytkownika.**
 `templates/bepinex-portable/build.py` to tylko archiwizator przygotowanego wydania.
 Nie pytaj użytkownika o gotowy plugin, plik `.cs` ani o samodzielną kompilację.

@@ -4,8 +4,7 @@ Domyślny dla silników innych niż Unity jest **instalator kopiujący**
 (`../templates/copy-installer/`). Deltę wybierz tylko wtedy, gdy pełne pliki są
 nieracjonalnie duże (np. setki MB do zmiany kilku tekstów), i zapisz powód w
 `docs/PAKOWANIE.md`. To zadanie programistyczne AGENTA: sam napisz generator patchy
-oraz instalator dla formatu tej gry. Historyczne przykłady: `bloomtown.md`,
-`beacon-pines.md` — nie kopiuj z nich pytań ani złożoności.
+oraz instalator dla formatu tej gry. Historyczne przykłady z innych projektów znajdziesz w `../../game-recon/references/engines/cases/` — nie kopiuj z nich zbędnych pytań ani złożoności.
 
 ## Zachowanie dla gracza
 

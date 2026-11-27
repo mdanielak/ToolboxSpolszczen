@@ -5,7 +5,7 @@ description: Unity preferuje BepInEx, inne silniki prosty instalator kopiujący;
 
 # package
 
-Przed wydaniem RC: jeśli `docs/REVIEW.md` ma zamknięte (nałożone) rundy, zarchiwizuj je `tools/archiwizuj_review.py --wykonaj` (skill `review-text`), a `docs/POSTEP.md` skróć do stanu bieżącego i 3 ostatnich wpisów.
+Przed wydaniem RC: jeśli `docs/REVIEW.md` ma zamknięte (nałożone) rundy, zarchiwizuj je `tools/archiwizuj_review.py --wykonaj` (skill `spolszcz-review`), a `docs/POSTEP.md` skróć do stanu bieżącego i 3 ostatnich wpisów.
 
 Wynik: wersjonowany folder i ZIP, źródła budowy oraz krótki zapis rzeczywistych
 sprawdzeń. Wspólne zasady zgód i pracy określa `.agents/workflow.md` (lub `.codex/workflow.md`, `.claude/workflow.md`).
@@ -22,9 +22,8 @@ Ustal tytuł, stały slug, wersję, platformy, charakterystyczne znaczniki gry,
 maks. 3 kluczowe pliki do sprawdzenia wersji, pliki integracji, slot językowy i zakres. Windows pod Protonem nie jest natywnym Linux;
 nie mieszaj ich zasobów. Nie dołączaj całej gry, backupów, zapisów ani niepotrzebnych oryginalnych assetów. Projekty pracują na podstawie uzyskanych zgód; nie zatrzymuj budowy na ponownej kontroli licencji i nie dołączaj odrębnego audytu. Przy dystrybucji zachowaj wymagane informacje o komponentach zewnętrznych i zakres udzielonych uprawnień (w szczególności dla binarnych fontów).
 
-Załaduj `game-header-pl`: istniejące grafiki zachowaj, brak grafiki nie blokuje
-ZIP. Headery zostają w projektowym `package/`, obok materiałów do publikacji,
-nie w payloadzie gry.
+Ewentualne ręcznie przygotowane grafiki nagłówkowe zostają w projektowym `package/`,
+obok materiałów do publikacji, nie w payloadzie gry.
 
 ## 2. Dobór formatu — reguła domyślna
 
@@ -45,7 +44,7 @@ Najpierw skopiuj **oba** katalogi `templates/bepinex-portable/` i `templates/cop
 
 **Delta tylko wyjątkowo** — gdy pełne pliki są nieracjonalnie duże. Wtedy `references/deltas.md` (ten sam kontrakt dla gracza, agent pisze generator i instalator). Zapisz powód w `docs/PAKOWANIE.md`.
 
-**Gdy użytkownik chce przepisać gotowe spolszczenie Unity z instalatora delta na BepInEx**, wykonaj `../migrate-bepinex/SKILL.md` oraz `references/bepinex-plugin-development.md`. Nie wykorzystuj powyższej uwagi o zachowaniu starej metody jako pretekstu do odmowy podjęcia migracji. Zachowaj stare, działające wydanie jako bezpieczny fallback i buduj nowe obok; raportuj realną niewykonalność dopiero po analizie i próbach. Przy innych istniejących projektach zachowaj obecną, działającą metodę, jeśli migracja grozi regresją; nowe domyślne preferencje stosuj przy nowych projektach i świadomych przebudowach wydania. Nagłówki pozostają obok paczki, nie w payloadzie. Generator BepInEx i instalator kopiujący to różne workflow; nie uruchamiaj budowy copy-installer dla ZIP-a BepInEx.
+**Gdy użytkownik chce przepisać gotowe spolszczenie Unity z instalatora delta na BepInEx**, wykonaj `../spolszcz-migruj-bepinex/SKILL.md` oraz `references/bepinex-plugin-development.md`. Nie wykorzystuj powyższej uwagi o zachowaniu starej metody jako pretekstu do odmowy podjęcia migracji. Zachowaj stare, działające wydanie jako bezpieczny fallback i buduj nowe obok; raportuj realną niewykonalność dopiero po analizie i próbach. Przy innych istniejących projektach zachowaj obecną, działającą metodę, jeśli migracja grozi regresją; nowe domyślne preferencje stosuj przy nowych projektach i świadomych przebudowach wydania. Nagłówki pozostają obok paczki, nie w payloadzie. Generator BepInEx i instalator kopiujący to różne workflow; nie uruchamiaj budowy copy-installer dla ZIP-a BepInEx.
 
 ## 3. Obsługa bez zbędnych pytań
 

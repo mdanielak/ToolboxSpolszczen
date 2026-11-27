@@ -1,7 +1,0 @@
-# ToolboxSpolszczen managed config v1
-model = "gpt-6-sol"
-model_reasoning_effort = "medium"
-
-[agents]
-enabled = true
-max_concurrent_threads_per_session = 1

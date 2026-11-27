@@ -11,7 +11,7 @@ pliku fontu (litery składane w atlasie).
 
 W ToolboxSpolszczen to domyślny skill fontów `fontpl-v2` (najpierw sprawdza polskie znaki, generuje
 tylko brakujące; polecenia: `.agents/skills/fontpl-v2/references/fontpl.md`). Dawny skill bez FontPL
-to `font-deprecated` — tylko na wyraźne polecenie.
+to `deprecated-fontpl` — tylko na wyraźne polecenie.
 
 ## Instalacja
 
@@ -144,7 +144,7 @@ rozkładane na odcinki i dla każdego wiersza siatki (1000 px/em) liczone są do
 wg reguły nonzero — tej samej, której używają TrueType i CFF. „Znak” to `max(0, litera − litera
 bazowa)` na pokryciu: wspólne krawędzie znoszą się liczbowo, więc nie zostają szwy, a wynik nie
 może przekroczyć 1. Wcześniejsza miara na `union`/`difference` ze skia-pathops potrafiła zwrócić
-pole większe niż cała litera (zob. `docs/AUDYT-CLAUDE-2026-11-21.md`).
+pole większe niż cała litera (zob. `docs/archiwum/AUDYT-CLAUDE-2026-11-21.md`).
 
 | miara | co mierzy | po co |
 |---|---|---|
@@ -250,7 +250,7 @@ kreska `ł` była o 59% za długa (teraz 1,02 długości projektanta). ASCII, Io
 `ł` 0,173 → 0,237, `Ł` 0,483 → 0,513; na całym korpusie `ł` 0,367 → 0,395, `Ł` 0,455 → 0,509.
 
 Rekalibracja modeli ogonka i kreski `ł` na części treningowej dała wyniki gorsze na sprawdzianie —
-modele zostały bez zmian (szczegóły i ślepe zaułki: `docs/AUDYT-CLAUDE-2026-11-21.md`).
+modele zostały bez zmian (szczegóły i ślepe zaułki: `docs/archiwum/AUDYT-CLAUDE-2026-11-21.md`).
 
 Porównanie z OgonekFix (miara z 20.11, operacje boolowskie): IoU całej litery Latin-1 0,928 vs
 0,851; zła szerokość `ą` 3 vs 81 na 98, `Ą`/`Ę` 4/3 vs 68/71 (OgonekFix poszerza literę).

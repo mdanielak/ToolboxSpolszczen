@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Instaluj lub aktualizuj toolbox dla wszystkich providerów naraz.
+"""Instaluj lub aktualizuj toolbox dla wybranych lub wszystkich providerów.
 
-  install_toolbox_all.py --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
-      Antigravity, Codex i Claude Code w jednym projekcie (jak trzy osobne instalatory).
+  install_toolbox_all.py --agy --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
+  install_toolbox_all.py --codex --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
+  install_toolbox_all.py --claude --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
+  install_toolbox_all.py --all --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
+      Można też łączyć flagi providerów (np. --agy --claude).
 
   install_toolbox_all.py --wszystkie-gry [--katalog DIR ...] [--podglad] [--zmien-zrodlo]
       Znajdź gry z zainstalowanym toolboxem (biblioteki Steam + podane katalogi)
@@ -116,8 +119,12 @@ def update_all(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument('--projekt', type=Path, help='katalog gry: zainstaluj wszystkie trzy toolboxy')
+    target.add_argument('--projekt', type=Path, help='katalog gry do instalacji lub aktualizacji')
     target.add_argument('--wszystkie-gry', action='store_true', help='zaktualizuj toolbox we wszystkich grach')
+    parser.add_argument('--agy', action='store_true', help='Gemini Antigravity')
+    parser.add_argument('--codex', action='store_true', help='Codex CLI')
+    parser.add_argument('--claude', action='store_true', help='Claude Code')
+    parser.add_argument('--all', action='store_true', help='wszystkie trzy providery naraz')
     parser.add_argument('--aktualizuj', action='store_true')
     parser.add_argument('--zmien-zrodlo', action='store_true', help='Jawnie zaakceptuj nowa sciezke toolboxa')
     parser.add_argument('--katalog', action='append', default=[],
@@ -125,8 +132,17 @@ def main():
     parser.add_argument('--podglad', action='store_true', help='z --wszystkie-gry: tylko wypisz gry')
     args = parser.parse_args()
     if args.wszystkie_gry:
+        if args.agy or args.codex or args.claude or args.all:
+            parser.error('Nie łącz --wszystkie-gry z flagami providerów (aktualizuje tylko zainstalowane providery).')
         return update_all(args)
-    results = run(args.projekt, PROVIDERS, update=args.aktualizuj, change_source=args.zmien_zrodlo)
+    selected = [
+        PROVIDERS[i]
+        for i, enabled in enumerate((args.all or args.agy, args.all or args.codex, args.all or args.claude))
+        if enabled
+    ]
+    if not selected:
+        parser.error('Wybierz providera: --agy, --codex, --claude lub --all')
+    results = run(args.projekt, selected, update=args.aktualizuj, change_source=args.zmien_zrodlo)
     for name, error, _ in results:
         if error:
             print(f'Blad ({name}): {error}', file=sys.stderr)
