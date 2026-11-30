@@ -182,5 +182,13 @@ def main():
         print("UWAGA: bez --postac próbka nie obejmuje głosów konkretnych postaci")
 
 
+def utf8_stdio():
+    """Wyjście przechwycone przez agenta na Windows ma stronę kodową (cp1250), która nie zna m.in. ≠ i →."""
+    for stream in (sys.stdout, sys.stderr):
+        if (stream.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8')
+
+
 if __name__ == "__main__":
+    utf8_stdio()
     main()

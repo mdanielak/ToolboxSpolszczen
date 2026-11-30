@@ -148,7 +148,7 @@ def main():
         sys.exit(f'błąd: brak {REVIEW.relative_to(ROOT)} (uruchom z katalogu głównego repo spolszczenia)')
 
     raw = REVIEW.read_bytes()
-    text = raw.decode('utf-8')
+    text = raw.decode('utf-8').replace('\r\n', '\n')  # REVIEW.md zapisany na Windows może mieć CRLF
     archive_file = ARCHIVE / f'REVIEW-{args.data}.md'
     keep, move = plan(text, archive_file.name)
     moved_marks = [name for _, _, body in move for name, _ in MARK.findall(body)]
@@ -203,5 +203,13 @@ def main():
           f'REVIEW.md: {len(new_review.encode("utf-8")) // 1024} KB; następny: review-fix{next_number:02d}.json')
 
 
+def utf8_stdio():
+    """Wyjście przechwycone przez agenta na Windows ma stronę kodową (cp1250), która nie zna m.in. ≠ i →."""
+    for stream in (sys.stdout, sys.stderr):
+        if (stream.encoding or '').lower().replace('-', '') != 'utf8' and hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8')
+
+
 if __name__ == '__main__':
+    utf8_stdio()
     main()

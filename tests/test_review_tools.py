@@ -44,7 +44,8 @@ class ReviewToolsTest(unittest.TestCase):
         env = dict(os.environ, TMPDIR=str(TEST_TMP), PYTHONDONTWRITEBYTECODE='1')
         return subprocess.run([sys.executable, '-B', *(['-O'] if optimized else []),
                                str(self.root / 'tools/review_tools.py'), *args],
-                              capture_output=True, text=True, env=env, cwd=self.root, check=False)
+                              capture_output=True, text=True, encoding='utf-8', env=env, cwd=self.root,
+                              check=False)
 
     def assert_failed_unchanged(self, optimized, args, message):
         original = self.pl.read_bytes(), self.review.read_bytes()
@@ -452,7 +453,7 @@ class ArchiveReviewTest(unittest.TestCase):
     def tool(self, *args):
         env = dict(os.environ, TMPDIR=str(TEST_TMP), PYTHONDONTWRITEBYTECODE='1')
         return subprocess.run([sys.executable, '-B', *args], capture_output=True, text=True,
-                              env=env, cwd=self.root, check=False)
+                              encoding='utf-8', env=env, cwd=self.root, check=False)
 
     def open_table(self):
         text = self.review.read_text(encoding='utf-8')

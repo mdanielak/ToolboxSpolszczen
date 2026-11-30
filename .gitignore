@@ -21,3 +21,7 @@ __pycache__/
 /SPRZATAJ-PROJEKTY.py
 /SPRZATANIE.md
 /tests/test_project_cleanup.py
+
+# skille zewnętrzne instalowane lokalnie (npx skills), nie są częścią toolboxa
+/.claude/skills/setup-matt-pocock-skills/
+/skills-lock.json
