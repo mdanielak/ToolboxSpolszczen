@@ -6,10 +6,10 @@ Wspólny opis kroków instalacji, listy skilli, kalibracji i aktualizacji wszyst
 ## Instalacja i pliki w projekcie
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --claude --projekt "C:\Gry\Nazwa Gry"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --claude --katalog-gry "C:\Gry\Nazwa Gry"
 ```
 ```sh
-sh ./instaluj-toolbox.sh --claude --projekt "/sciezka/do/gry"
+sh ./instaluj-toolbox.sh --claude --katalog-gry "/sciezka/do/gry"
 ```
 
 Instalator zapisuje w folderze gry `.claude/skills/`, `.claude/agents/*.md`, `.claude/workflow.md`, `.claude/TOOLBOXSPOLSZCZEN.txt` i `.claude/toolbox-manifest.json`, a instrukcje dopisuje między znacznikami w `CLAUDE.md`. Nie zmienia `~/.claude`, `.claude/settings*.json`, `.agents`, `.codex` ani `AGENTS.md`. Przy własnym, różnym `.claude/workflow.md` bez manifestu przerywa przed zapisem.

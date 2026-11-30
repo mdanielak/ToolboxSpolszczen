@@ -66,30 +66,6 @@ class ClaudeInstallerTests(unittest.TestCase):
         self.assertEqual(agents.read_text(encoding='utf-8'), 'Instrukcje Codex\n')
         self.assertEqual(codex_cfg.read_bytes(), b'model = "gpt-6-sol"\n')
 
-    def test_update_backs_up_tools_but_preserves_engine_notes_and_custom_skills(self):
-        self.install()
-        tool = self.game / '.claude/skills/spolszcz-review/templates/review_tools.py'
-        tool.write_bytes(b'local tool')
-        note = self.game / '.claude/skills/game-recon/references/engines/unity.md'
-        note.write_bytes(b'local experience')
-        custom = self.game / '.claude/skills/custom/SKILL.md'
-        custom.parent.mkdir()
-        custom.write_bytes(b'custom')
-        result = self.install(update=True)
-        self.assertEqual((result['backup'] / tool.relative_to(self.game)).read_bytes(), b'local tool')
-        source = ROOT / '.agents/skills/spolszcz-review/templates/review_tools.py'
-        self.assertEqual(tool.read_bytes(), source.read_bytes())
-        self.assertEqual(note.read_bytes(), b'local experience')
-        self.assertEqual(custom.read_bytes(), b'custom')
-
-    def test_foreign_workflow_is_not_overwritten(self):
-        workflow = self.game / '.claude/workflow.md'
-        workflow.parent.mkdir()
-        workflow.write_text('moj proces\n', encoding='utf-8')
-        with self.assertRaises(ValueError):
-            self.install()
-        self.assertEqual(workflow.read_text(encoding='utf-8'), 'moj proces\n')
-
     def test_broken_role_definition_is_refused_before_any_write(self):
         source = self.base / 'toolbox'
         shutil.copytree(ROOT / '.agents/skills', source / '.agents/skills',
@@ -101,6 +77,7 @@ class ClaudeInstallerTests(unittest.TestCase):
             self.install(source=source)
         self.assertEqual(list(self.game.iterdir()), [])
 
+    @unittest.skipUnless(shutil.which('sh'), 'Wymagany sh (Linux lub Git Bash)')
     def test_shell_wrapper(self):
         command = ['sh', str(ROOT / 'instaluj-toolbox.sh'), '--claude', '--projekt']
         environment = dict(os.environ, PYTHONUTF8='1')
@@ -134,19 +111,6 @@ class ClaudeConfigurationTests(unittest.TestCase):
             self.assertIn(marker, ' '.join(workflow.split()))
         for foreign in ('ask_question', 'invoke_subagent', 'conversationId', 'Hydrogen'):
             self.assertNotIn(foreign, workflow)
-
-
-class EvaluationSkillTests(unittest.TestCase):
-    def test_final_evaluation_skill_is_wired_into_every_workflow(self):
-        skill = (ROOT / '.agents/skills/ocen-spolszczenie-smart/SKILL.md').read_text(encoding='utf-8')
-        for marker in ('docs/REVIEW-RRRR-MM-DD.md', 'Jakość tłumaczenia', 'Wierność', 'Klimat',
-                       'Technikalia', '1–10'):
-            self.assertIn(marker, skill)
-        self.assertTrue((ROOT / '.agents/skills/ocen-spolszczenie-smart/templates/REVIEW-ocena.md').is_file())
-        for workflow in ('providers/antigravity/workflow.md', 'providers/codex/workflow.md', 'providers/claude/workflow.md'):
-            text = (ROOT / workflow).read_text(encoding='utf-8')
-            # ocena jest ostatnim etapem w linii etapów procesu
-            self.assertRegex(' '.join(text.split()), r'spolszcz-lekcje`? → `?ocen-spolszczenie-smart', workflow)
 
 
 if __name__ == '__main__':

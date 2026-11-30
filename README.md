@@ -81,13 +81,13 @@ Wybierz flagę providera (`--agy`, `--codex`, `--claude`, `--all` albo dowolną 
 **Windows (PowerShell):**
 ```powershell
 Set-Location -LiteralPath "C:\sciezka\do\ToolboxSpolszczen"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --agy --projekt "C:\Gry\Nazwa Gry"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --agy --katalog-gry "C:\Gry\Nazwa Gry"
 ```
 
 **Linux / Steam Deck:**
 ```sh
 cd "/sciezka/do/ToolboxSpolszczen"
-sh ./instaluj-toolbox.sh --agy --projekt "/sciezka/do/gry"
+sh ./instaluj-toolbox.sh --agy --katalog-gry "/sciezka/do/gry"
 ```
 
 | Flaga | Efekt |
@@ -96,6 +96,7 @@ sh ./instaluj-toolbox.sh --agy --projekt "/sciezka/do/gry"
 | `--codex` | Codex CLI (`.codex/`, `.agents/skills/`, izolowany blok `:codex:` w `AGENTS.md`) |
 | `--claude` | Claude Code (`.claude/`, `CLAUDE.md`) |
 | `--all` | Wszystkie trzy providery naraz w jednym folderze gry |
+| `--katalog-gry <ścieżka>` | Katalog gry, do którego trafia toolbox (dawna nazwa `--projekt` nadal działa) |
 
 ---
 
@@ -147,10 +148,10 @@ Model, który tłumaczył, ma te same ślepe plamki przy recenzji. Zainstaluj w 
 Po zmianach w `ToolboxSpolszczen` uruchom ten sam skrypt z flagą **`--aktualizuj`** (istniejące tłumaczenie i lokalne notatki zostają nietknięte, zmieniane pliki narzędzi dostają backup; przy zmianie ścieżki źródła dopisz `--zmien-zrodlo`):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --agy --projekt "C:\Gry\Nazwa Gry" --aktualizuj
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --agy --katalog-gry "C:\Gry\Nazwa Gry" --aktualizuj
 ```
 ```sh
-sh ./instaluj-toolbox.sh --agy --projekt "/sciezka/do/gry" --aktualizuj
+sh ./instaluj-toolbox.sh --agy --katalog-gry "/sciezka/do/gry" --aktualizuj
 ```
 
 **Wszystkie gry naraz (`--wszystkie-gry`):** znajduje gry z toolboxem w bibliotekach Steam (`libraryfolders.vdf`) oraz opcjonalnych katalogach `--katalog` i aktualizuje w każdej tylko już zainstalowane providery (`--podglad` wypisuje listę bez zapisu):

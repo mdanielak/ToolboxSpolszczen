@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Instaluj lub aktualizuj toolbox dla wybranych lub wszystkich providerów.
 
-  install_toolbox_all.py --agy --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
-  install_toolbox_all.py --codex --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
-  install_toolbox_all.py --claude --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
-  install_toolbox_all.py --all --projekt <gra> [--aktualizuj] [--zmien-zrodlo]
-      Można też łączyć flagi providerów (np. --agy --claude).
+  install_toolbox_all.py --agy --katalog-gry <gra> [--aktualizuj] [--zmien-zrodlo]
+  install_toolbox_all.py --codex --katalog-gry <gra> [--aktualizuj] [--zmien-zrodlo]
+  install_toolbox_all.py --claude --katalog-gry <gra> [--aktualizuj] [--zmien-zrodlo]
+  install_toolbox_all.py --all --katalog-gry <gra> [--aktualizuj] [--zmien-zrodlo]
+      Można też łączyć flagi providerów (np. --agy --claude). --projekt to dawna nazwa --katalog-gry.
 
   install_toolbox_all.py --wszystkie-gry [--katalog DIR ...] [--podglad] [--zmien-zrodlo]
       Znajdź gry z zainstalowanym toolboxem (biblioteki Steam + podane katalogi)
@@ -14,7 +14,6 @@
 
 import argparse
 import contextlib
-import importlib.util
 import io
 import os
 import re
@@ -24,33 +23,30 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 
-# (nazwa, moduł instalatora, manifest świadczący o instalacji)
+import install_toolbox  # noqa: E402
+import install_toolbox_agy  # noqa: E402
+import install_toolbox_claude  # noqa: E402
+
+# (nazwa, moduł instalatora); manifest świadczący o instalacji zna profil modułu.
 PROVIDERS = (
-    ('Antigravity', 'install_toolbox_agy.py', Path('.agents/toolbox-manifest.json')),
-    ('Codex', 'install_toolbox.py', Path('.codex/toolbox-manifest.json')),
-    ('Claude Code', 'install_toolbox_claude.py', Path('.claude/toolbox-manifest.json')),
+    ('Antigravity', install_toolbox_agy),
+    ('Codex', install_toolbox),
+    ('Claude Code', install_toolbox_claude),
 )
 
 
-def load(module_file):
-    spec = importlib.util.spec_from_file_location(module_file[:-3], TOOLS / module_file)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def installed(project):
-    return [provider for provider in PROVIDERS if (project / provider[2]).is_file()]
+    return [provider for provider in PROVIDERS if (project / provider[1].PROFILE.manifest).is_file()]
 
 
 def run(project, providers, *, update, change_source, quiet=False):
     """Uruchom instalatory po kolei; zwróć listę (nazwa, błąd lub None, liczba zmian)."""
     results = []
-    for name, module_file, _ in providers:
+    for name, module in providers:
         output = io.StringIO()
         try:
             with contextlib.redirect_stdout(output) if quiet else contextlib.nullcontext():
-                result = load(module_file).install(project, update=update, change_source=change_source)
+                result = module.install(project, update=update, change_source=change_source)
             results.append((name, None, result.get('changed', 0)))
         except (OSError, ValueError) as error:
             results.append((name, str(error), 0))
@@ -58,14 +54,28 @@ def run(project, providers, *, update, change_source, quiet=False):
     return results
 
 
-def steam_libraries():
-    """Katalogi steamapps/common ze standardowych miejsc i z libraryfolders.vdf."""
+STEAM_ROOTS_ENV = 'TOOLBOX_STEAM_ROOTS'
+# Katalogi Steama względem $HOME na Linuksie / Steam Decku; ta sama lista jest w instaluj.sh.in.
+LINUX_STEAM_ROOTS = ('.steam/steam', '.steam/root', '.steam/debian-installation', '.local/share/Steam',
+                     '.var/app/com.valvesoftware.Steam/.local/share/Steam')
+
+
+def default_steam_roots():
+    """Standardowe katalogi Steama. TOOLBOX_STEAM_ROOTS (lista os.pathsep, pusta = żadnych) je zastępuje."""
+    if STEAM_ROOTS_ENV in os.environ:
+        return [Path(p) for p in os.environ[STEAM_ROOTS_ENV].split(os.pathsep) if p]
     home = Path.home()
-    steam_roots = [home / '.steam/steam', home / '.steam/debian-installation', home / '.local/share/Steam',
-                   home / '.var/app/com.valvesoftware.Steam/.local/share/Steam']
+    roots = [home / root for root in LINUX_STEAM_ROOTS]
     for variable in ('ProgramFiles(x86)', 'ProgramFiles'):
         if os.environ.get(variable):
-            steam_roots.append(Path(os.environ[variable]) / 'Steam')
+            roots.append(Path(os.environ[variable]) / 'Steam')
+    return roots
+
+
+def steam_libraries(steam_roots=None):
+    """Katalogi steamapps/common z podanych korzeni Steama i ich libraryfolders.vdf."""
+    if steam_roots is None:
+        steam_roots = default_steam_roots()
     libraries = []
     for root in steam_roots:
         libraries.append(root)
@@ -101,7 +111,7 @@ def update_all(args):
     failures = 0
     for project in projects:
         providers = installed(project)
-        names = ', '.join(name for name, _, _ in providers)
+        names = ', '.join(name for name, _ in providers)
         if args.podglad:
             print(f'{project}  [{names}]')
             continue
@@ -119,7 +129,8 @@ def update_all(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument('--projekt', type=Path, help='katalog gry do instalacji lub aktualizacji')
+    target.add_argument('--katalog-gry', '--projekt', dest='projekt', type=Path,
+                        help='katalog gry do instalacji lub aktualizacji (--projekt: dawna nazwa)')
     target.add_argument('--wszystkie-gry', action='store_true', help='zaktualizuj toolbox we wszystkich grach')
     parser.add_argument('--agy', action='store_true', help='Gemini Antigravity')
     parser.add_argument('--codex', action='store_true', help='Codex CLI')

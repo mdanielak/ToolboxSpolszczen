@@ -8,10 +8,10 @@ Wspólny opis kroków instalacji, listy skilli, kalibracji i aktualizacji wszyst
 Wymagany Codex CLI 0.164.0 z dostępem do `gpt-6.2-sol` i `gpt-6-luna` (modele nie są podmieniane automatycznie).
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --codex --projekt "C:\Gry\Nazwa Gry"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --codex --katalog-gry "C:\Gry\Nazwa Gry"
 ```
 ```sh
-sh ./instaluj-toolbox.sh --codex --projekt "/sciezka/do/gry"
+sh ./instaluj-toolbox.sh --codex --katalog-gry "/sciezka/do/gry"
 ```
 
 Instalator zapisuje `.agents/skills/`, `.codex/config.toml`, `.codex/agents/*.toml`, `.codex/workflow.md`, `.codex/TOOLBOXSPOLSZCZEN.txt` i `.codex/toolbox-manifest.json`, a instrukcje dopisuje między znacznikami `<!-- ToolboxSpolszczen:codex:begin -->` / `end` w `AGENTS.md` (współistnieje bezpiecznie z `.agents` Antigravity i `.claude`). Nie zmienia `~/.codex`. Przy własnym, różnym `.codex/config.toml` bez manifestu przerywa przed zapisem.

@@ -5,15 +5,6 @@ import sys
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolbox_install_common import (  # noqa: E402
-    ENGINE as ENGINE,
-    Profile,
-    agent_document as agent_document,
-    check_path,
-    main as run_main,
-    tree_files,
-    write_atomic,
-)
 import toolbox_install_common as common  # noqa: E402
 
 START, END = common.markers('codex')
@@ -21,48 +12,38 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = Path('.codex/toolbox-manifest.json')
 POINTER = Path('.codex/TOOLBOXSPOLSZCZEN.txt')
 CONFIG = Path('.codex/config.toml')
+AGENTS_DIR = Path('.codex/agents')
 
 
-def codex_files(source):
-    """Konfiguracja Codex z providers/codex/ toolboxa."""
-    provider = source / 'providers/codex'
-    files = tree_files(provider / 'agents', Path('.codex/agents'))
-    for short in ('config.toml', 'workflow.md'):
-        candidate = provider / short
-        check_path(candidate)
-        if not candidate.is_file():
-            raise ValueError(f'Brak pliku: {candidate}')
-        files[Path('.codex') / short] = candidate.read_bytes()
-    tomllib.loads(files[CONFIG].decode('utf-8'))
+def validate(files):
+    """config.toml i role w .codex/agents/*.toml musza byc poprawnym TOML."""
     for relative, data in files.items():
-        if relative.parent == Path('.codex/agents') and relative.suffix == '.toml':
+        if relative == CONFIG or (relative.parent == AGENTS_DIR and relative.suffix == '.toml'):
             tomllib.loads(data.decode('utf-8'))
-    return files
 
 
-PROFILE = Profile(
+PROFILE = common.Profile(
     label='',
     manifest=MANIFEST,
     pointer=POINTER,
     backup_root=Path('.codex'),
     protected=CONFIG,
     agents_source=Path('providers/codex/AGENTS.md'),
-    project_dirs=(Path('.codex'), Path('.agents'), Path('.agents/skills'), Path('.codex/agents')),
-    extra_files=codex_files,
+    project_dirs=(Path('.codex'), Path('.agents'), Path('.agents/skills'), AGENTS_DIR),
+    provider_dir=Path('providers/codex'),
+    provider_files=(('config.toml', CONFIG), ('workflow.md', Path('.codex/workflow.md'))),
+    provider_trees=(('agents', AGENTS_DIR),),
+    validate=validate,
     finish_hint='Uruchom codex w katalogu gry. Polecenie: $spolszcz lub $spolszcz-kontynuuj.',
     marker_tag='codex',
     foreign_marker_hints=('# ToolboxSpolszczen — Gemini Antigravity',),
 )
 
-
-def install(project, *, source=ROOT, update=False, change_source=False):
-    # Zapis przez globalna nazwe modulu, aby testy mogly podmienic write_atomic.
-    return common.install(PROFILE, project, source=source, update=update, change_source=change_source,
-                          write=lambda path, data: write_atomic(path, data))
+install = common.installer(PROFILE, ROOT)
 
 
 def main():
-    return run_main('Instaluj lokalny toolbox Codex CLI (Python 3.11+).', install)
+    return common.main('Instaluj lokalny toolbox Codex CLI (Python 3.11+).', install)
 
 
 if __name__ == '__main__':

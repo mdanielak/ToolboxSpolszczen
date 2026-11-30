@@ -1,10 +1,13 @@
 """instaluj-toolbox (--agy/--codex/--claude/--all/--wszystkie-gry) na sztucznych projektach, offline."""
+import importlib.util
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'tools/install_toolbox_all.py'
@@ -19,12 +22,21 @@ class InstallAllTests(unittest.TestCase):
         self.games = self.base / 'Gry ze spacjami'
         self.games.mkdir()
 
+        # Bezpiecznik: zanim jakikolwiek test uruchomi --wszystkie-gry bez --podglad, sprawdź
+        # w trybie tylko do odczytu, że narzędzie nie widzi żadnej prawdziwej gry autora.
+        probe = self.base / 'pusty'
+        probe.mkdir()
+        preview = self.tool('--wszystkie-gry', '--katalog', str(probe), '--podglad')
+        if 'Nie znaleziono' not in preview.stdout:
+            self.fail('Izolacja Steama nie działa, test widzi prawdziwe gry:\n' + preview.stdout)
+
     def tool(self, *args):
-        env = dict(os.environ, HOME=str(self.base / 'home'), PYTHONDONTWRITEBYTECODE='1')
-        env.pop('ProgramFiles(x86)', None)
-        env.pop('ProgramFiles', None)
+        # Pusta lista korzeni Steama zamiast zgadywania zmiennych środowiska: na Windows klucze
+        # środowiska są wielkimi literami (PROGRAMFILES), a Path.home() czyta USERPROFILE, nie HOME.
+        env = dict(os.environ, HOME=str(self.base / 'home'), USERPROFILE=str(self.base / 'home'),
+                   TOOLBOX_STEAM_ROOTS='', PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8')
         return subprocess.run([sys.executable, '-B', str(SCRIPT), *args], capture_output=True, text=True,
-                              env=env, check=False)
+                              encoding='utf-8', env=env, check=False)
 
     def game(self, name):
         path = self.games / name
@@ -124,10 +136,45 @@ class InstallAllTests(unittest.TestCase):
         game = self.game('Gra')
         self.tool('--all', '--projekt', str(game))
         link = self.base / 'link'
-        link.symlink_to(self.games, target_is_directory=True)
+        try:
+            link.symlink_to(self.games, target_is_directory=True)
+        except OSError as error:  # Windows bez trybu dewelopera: brak uprawnień do dowiązań
+            self.skipTest(f'Dowiązania symboliczne niedostępne: {error}')
         result = self.tool('--wszystkie-gry', '--katalog', str(link))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f'OK   Gra  [{", ".join(MANIFESTS.values())}]', result.stdout)
+
+    def test_game_directory_flag_and_legacy_alias(self):
+        for flag in ('--katalog-gry', '--projekt'):
+            with self.subTest(flag=flag):
+                game = self.game(f'Gra {flag}')
+                result = self.tool('--codex', flag, str(game))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertTrue((game / '.codex/toolbox-manifest.json').is_file())
+
+    def test_steam_roots_are_explicit_and_env_override_is_honoured(self):
+        spec = importlib.util.spec_from_file_location('install_toolbox_all', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        root = self.base / 'steam'
+        (root / 'steamapps').mkdir(parents=True)
+        extra = self.base / 'Biblioteka'
+        vdf_path = str(extra).replace('\\', '\\\\')  # Steam zapisuje ukośniki odwrotne podwojone
+        (root / 'steamapps/libraryfolders.vdf').write_text(f'"0" {{ "path" "{vdf_path}" }}', encoding='utf-8')
+        self.assertEqual(module.steam_libraries([root]),
+                         [root / 'steamapps/common', extra / 'steamapps/common'])
+        self.assertEqual(module.steam_libraries([]), [])
+        with mock.patch.dict(os.environ, {module.STEAM_ROOTS_ENV: ''}):
+            self.assertEqual(module.default_steam_roots(), [])
+
+    def test_linux_steam_roots_match_player_installer(self):
+        spec = importlib.util.spec_from_file_location('install_toolbox_all', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        template = (ROOT / '.agents/skills/package/templates/copy-installer/instaluj.sh.in').read_text(encoding='utf-8')
+        loop = template[template.index('for root in "$HOME/'):]
+        loop = loop[:loop.index('; do')]
+        self.assertEqual(tuple(re.findall(r'"\$HOME/([^"]+)"', loop)), module.LINUX_STEAM_ROOTS)
 
     def test_no_games_found(self):
         result = self.tool('--wszystkie-gry', '--katalog', str(self.games))

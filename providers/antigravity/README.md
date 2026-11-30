@@ -6,10 +6,10 @@ Wspólny opis kroków instalacji, listy skilli, kalibracji i aktualizacji wszyst
 ## Instalacja i pliki w projekcie
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --agy --projekt "C:\Gry\Nazwa Gry"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --agy --katalog-gry "C:\Gry\Nazwa Gry"
 ```
 ```sh
-sh ./instaluj-toolbox.sh --agy --projekt "/sciezka/do/gry"
+sh ./instaluj-toolbox.sh --agy --katalog-gry "/sciezka/do/gry"
 ```
 
 Instalator zapisuje w folderze gry `.agents/skills/`, `.agents/subagents.json`, `.agents/workflow.md`, `.agents/TOOLBOXSPOLSZCZEN.txt` i `.agents/toolbox-manifest.json`, a instrukcje dopisuje między znacznikami `<!-- ToolboxSpolszczen:antigravity:begin -->` / `end` w `AGENTS.md` (współistnieje bezpiecznie z `.codex` i `.claude`). Przy własnym, różnym `.agents/subagents.json` bez manifestu przerywa przed zapisem.

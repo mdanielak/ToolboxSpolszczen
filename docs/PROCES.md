@@ -135,11 +135,11 @@ i uruchom review albo ocenę innym modelem. Przykład: tłumaczenie z Gemini, oc
 ## 7. Instalacja i aktualizacja
 
 ```
- instaluj-toolbox --agy | --codex | --claude --projekt <gra>   jeden provider
- instaluj-toolbox --all --projekt <gra>                        wszystkie trzy
+ instaluj-toolbox --agy | --codex | --claude --katalog-gry <gra>   jeden provider
+ instaluj-toolbox --all --katalog-gry <gra>                        wszystkie trzy
  instaluj-toolbox --wszystkie-gry [--katalog <dir>] [--podglad]
-                                                               każda gra ze Steama (+ katalogi),
-                                                               tylko providery już zainstalowane
+                                                                   każda gra ze Steama (+ katalogi),
+                                                                   tylko providery już zainstalowane
 ```
 
 ## 8. Wydanie dla gracza

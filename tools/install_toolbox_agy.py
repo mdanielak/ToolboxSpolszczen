@@ -5,14 +5,6 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolbox_install_common import (  # noqa: E402
-    ENGINE as ENGINE,
-    Profile,
-    agent_document as agent_document,
-    check_path,
-    main as run_main,
-    write_atomic,
-)
 import toolbox_install_common as common  # noqa: E402
 
 START, END = common.markers('antigravity')
@@ -42,21 +34,7 @@ def validate_subagents(raw_bytes):
             raise ValueError(f'Rola {required} wymaga Description oraz SystemPrompt')
 
 
-def agy_files(source):
-    """Konfiguracja Antigravity z providers/antigravity/ toolboxa."""
-    provider = source / 'providers/antigravity'
-    files = {}
-    for relative in (SUBAGENTS, WORKFLOW):
-        path = provider / relative.name
-        check_path(path)
-        if not path.is_file():
-            raise ValueError(f'Brak pliku: {path}')
-        files[relative] = path.read_bytes()
-    validate_subagents(files[SUBAGENTS])
-    return files
-
-
-PROFILE = Profile(
+PROFILE = common.Profile(
     label=' (Gemini Antigravity)',
     manifest=MANIFEST,
     pointer=POINTER,
@@ -64,22 +42,21 @@ PROFILE = Profile(
     protected=SUBAGENTS,
     agents_source=Path('providers/antigravity/AGENTS.md'),
     project_dirs=(Path('.agents'), Path('.agents/skills'), WORKFLOW),
-    extra_files=agy_files,
+    provider_dir=Path('providers/antigravity'),
+    provider_files=(('subagents.json', SUBAGENTS), ('workflow.md', WORKFLOW)),
+    provider_trees=(),
+    validate=lambda files: validate_subagents(files[SUBAGENTS]),
     finish_hint='Uruchom agy (lub Antigravity IDE) w katalogu gry. Skill: spolszcz lub spolszcz-kontynuuj.',
     manifest_extra={'platform': 'gemini-antigravity'},
     marker_tag='antigravity',
     foreign_marker_hints=('# ToolboxSpolszczen — Codex CLI',),
 )
 
-
-def install(project, *, source=ROOT, update=False, change_source=False):
-    # Zapis przez globalna nazwe modulu, aby testy mogly podmienic write_atomic.
-    return common.install(PROFILE, project, source=source, update=update, change_source=change_source,
-                          write=lambda path, data: write_atomic(path, data))
+install = common.installer(PROFILE, ROOT)
 
 
 def main():
-    return run_main('Instaluj lokalny toolbox Gemini Antigravity (Python 3.11+).', install)
+    return common.main('Instaluj lokalny toolbox Gemini Antigravity (Python 3.11+).', install)
 
 
 if __name__ == '__main__':

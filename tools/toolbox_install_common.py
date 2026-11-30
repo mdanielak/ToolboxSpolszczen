@@ -37,7 +37,10 @@ class Profile:
     protected: Path            # obcej wersji nie nadpisujemy bez manifestu
     agents_source: Path        # wzgledem toolboxa; zapasowo glowny AGENTS.md
     project_dirs: tuple        # katalogi sprawdzane przed zapisem
-    extra_files: Callable      # source -> {sciezka_w_projekcie: bajty}
+    provider_dir: Path         # wzgledem toolboxa, np. providers/codex
+    provider_files: tuple      # (nazwa w provider_dir, sciezka w projekcie) - pliki wymagane
+    provider_trees: tuple      # (podkatalog provider_dir, katalog w projekcie)
+    validate: Callable         # {sciezka_w_projekcie: bajty} -> None albo ValueError
     finish_hint: str
     manifest_extra: dict = field(default_factory=dict)
     skills_target: Path = SKILLS   # gdzie w projekcie trafiaja skille (Claude: .claude/skills)
@@ -89,6 +92,28 @@ def tree_files(base, target):
     return files
 
 
+def text_lf(data):
+    """Pliki konfiguracji providera zawsze z LF: kopia toolboxa z CRLF (Windows, ZIP) daje te same bajty."""
+    return data.replace(b'\r\n', b'\n')
+
+
+def provider_files(profile, source):
+    """Pliki providera z toolboxa: drzewa i wymagane pliki, z LF, po walidacji providera."""
+    base = source / profile.provider_dir
+    files = {}
+    for subdir, target in profile.provider_trees:
+        files.update(tree_files(base / subdir, target))
+    for name, target in profile.provider_files:
+        path = base / name
+        check_path(path)
+        if not path.is_file():
+            raise ValueError(f'Brak pliku: {path}')
+        files[target] = path.read_bytes()
+    files = {relative: text_lf(data) for relative, data in files.items()}
+    profile.validate(files)
+    return files
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -109,23 +134,23 @@ def engine_note_untouched(current, new, installed_hash):
     return all(line in new_lines for line in _lines(current))
 
 
-def _replace_marker_block(existing, start, end, block):
+def _replace_marker_block(existing, start, end, block, document):
     if existing.count(start) != 1 or existing.count(end) != 1:
-        raise ValueError('Niejednoznaczne znaczniki toolboxa w AGENTS.md')
+        raise ValueError(f'Niejednoznaczne znaczniki toolboxa w {document}')
     first, last = existing.index(start), existing.index(end)
     if first > last:
-        raise ValueError('Odwrocone znaczniki toolboxa w AGENTS.md')
+        raise ValueError(f'Odwrocone znaczniki toolboxa w {document}')
     return first, last, existing[:first] + block.rstrip('\n') + existing[last + len(end):]
 
 
-def agent_document(existing, instruction, *, marker_tag='', foreign_marker_hints=()):
+def agent_document(existing, instruction, *, marker_tag='', foreign_marker_hints=(), document='AGENTS.md'):
     start, end = markers(marker_tag)
     block = f'{start}\n{instruction.strip()}\n{end}\n'
     if start in existing or end in existing:
-        _, _, updated = _replace_marker_block(existing, start, end, block)
+        _, _, updated = _replace_marker_block(existing, start, end, block, document)
         return updated
     if marker_tag and (START in existing or END in existing):
-        first, last, updated = _replace_marker_block(existing, START, END, block)
+        first, last, updated = _replace_marker_block(existing, START, END, block, document)
         legacy_body = existing[first + len(START):last]
         if not any(hint in legacy_body for hint in foreign_marker_hints):
             return updated
@@ -159,7 +184,7 @@ def install(profile, project, *, source, update=False, change_source=False, writ
             raise ValueError(f'Inne zrodlo: {previous}; nowe: {source}. '
                              'Uzyj --aktualizuj --zmien-zrodlo po sprawdzeniu sciezek.')
     payload = tree_files(source / SKILLS, profile.skills_target)
-    payload.update(profile.extra_files(source))
+    payload.update(provider_files(profile, source))
     agents = project / agents_doc
     if agents.exists() and not agents.is_file():
         raise ValueError(f'Konflikt plik/katalog: {agents}')
@@ -167,13 +192,14 @@ def install(profile, project, *, source, update=False, change_source=False, writ
     if not agents_src.is_file():
         agents_src = source / AGENTS_MD
     check_path(agents_src)
-    instruction = agents_src.read_text(encoding='utf-8')
+    instruction = text_lf(agents_src.read_bytes()).decode('utf-8')
     existing_agents = agents.read_text(encoding='utf-8') if agents.exists() else ''
     payload[agents_doc] = agent_document(
         existing_agents,
         instruction,
         marker_tag=profile.marker_tag,
         foreign_marker_hints=profile.foreign_marker_hints,
+        document=agents_doc.as_posix(),
     ).encode('utf-8')
     payload[profile.pointer] = (str(source) + '\n').encode('utf-8')
     changes, skipped, preserved = {}, [], []
@@ -242,11 +268,19 @@ def install(profile, project, *, source, update=False, change_source=False, writ
     return {'changed': len(changes), 'backup': backup, 'preserved': preserved}
 
 
+def installer(profile, default_source):
+    """Funkcja instalacji jednego providera; `write` to adapter zapisu (testy podają własny)."""
+    def install_provider(project, *, source=default_source, update=False, change_source=False, write=None):
+        return install(profile, project, source=source, update=update, change_source=change_source, write=write)
+    return install_provider
+
+
 def main(description, install_fn):
     import argparse
     import sys
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument('--projekt', required=True, type=Path)
+    parser.add_argument('--katalog-gry', '--projekt', dest='projekt', required=True, type=Path,
+                        help='katalog gry (instalacja gry z oryginałami); --projekt to dawna nazwa')
     parser.add_argument('--aktualizuj', action='store_true')
     parser.add_argument('--zmien-zrodlo', action='store_true', help='Jawnie zaakceptuj nowa sciezke toolboxa')
     args = parser.parse_args()
