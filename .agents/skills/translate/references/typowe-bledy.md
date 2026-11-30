@@ -32,3 +32,4 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Dryf płci i rejestru (`pan`/`pani` ↔ `ty`) w drugich połowach długich bloków w płaskim słowniku bez kolumny mówcy — przypisuj przedziały ID do par mówca↔rozmówca i weryfikuj końcówki 1./2. osoby skryptem — Mindcop
 - Kopiowanie powtarzalnych kwestii szablonowych (np. okazywanie dowodów, formuły aresztowania) bez dostosowania rodzaju gramatycznego i formy grzecznościowej do adresata — sprawdzaj wystąpienia w kontekście każdego NPC — Mindcop
 - Niesprawdzone ciągi tekstowe zahardkodowane bezpośrednio w kodzie/skryptach poza główną tabelą tłumaczeń — po ukończeniu korpusu wykonuj statyczną inspekcję zasobów pod kątem pozostałych napisów gracza — Mindcop
+- W opisach podobnych ruchów porównuj warunek, moment aktywacji i skutek w każdym równoległym opisie. Przy zaimkach i pokrewieństwie zestawiaj kwestię z opisem uczestników sceny — Ender Magnolia

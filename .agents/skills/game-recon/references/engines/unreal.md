@@ -13,4 +13,4 @@ Rozpoznanie: Engine/, Content/Paks/, .pak/.utoc/.ucas. Szukaj .locres i systemu 
 - `cases/dragon-quest-iii-hd-2d-remake.md` — UE4.27 Pak v3 + AES-256 + 116 tabel DataTable (brak Locres); natywne fonty PlantinMTPro z pełnym PL; makra płci `<IfGender_HERO>` i solo `<IfSolo>`.
 - `cases/queens-domain-demo.md` — UE4 Pak v11 + Locres; font menu to Rockwell, nie Codec (korekta).
 - `cases/ender-lilies.md` — UE4.26 Pak v11 + IoStore; Locres v3 (`StringTables` `en` + `en-US`, `Subtitles`); `FOT-PearlStd-L.ufont` (CFF CID-keyed) + `OgonekFix` z kaligraficznym ogonkiem.
-- `cases/ender-magnolia.md` — UE5 Pak v11 (Oodle) + IoStore; Locres v3 (`Game` + `Event` `en-US`, 3744 wpisy); `FOT-PearlStd-L.ufont` (CFF CID-keyed, klasyczne ogonki CFF od zera + skrócone kreski `ć ń ó ś ź`).
+- `cases/ender-magnolia.md` — UE5 Pak v11 (Oodle) + IoStore; Locres v3 (`Game` + `Event` `en-US`, 4005 wpisów z `Game/ab` + 12 SRT); `FOT-PearlStd-L.ufont` (CFF CID-keyed, klasyczne ogonki CFF od zera + skrócone kreski `ć ń ó ś ź`).

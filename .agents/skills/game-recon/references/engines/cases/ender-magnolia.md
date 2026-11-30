@@ -26,3 +26,13 @@ Projekt w `EnderMagnolia_PolishTranslation/`.
 ## 4. Pakowanie i status testów
 - **Paczka:** `EnderMagnolia_PL_1.0.0-rc1.zip` (copy-installer, payload: `EnderMagnolia-Windows_P.pak`, 3.29 MB).
 - **Testy:** `review_tools.py validate 20` (`wiersze=3744; puste_PL=0; PL==EN=173; błędy=0`), `locres_tool.py verify` (2/2 roundtrip OK), test instalatora na kopii gry (`test copy łódź`) OK. Test w uruchomionej grze: **NIEPOTWIERDZONE**.
+
+## 5. Uzupełnienie zakresu i rc3
+
+- Na Steam 1.1.1 (22380, AppID 2725260) cztery zrzuty użytkownika z rc1 potwierdziły częściowe działanie. Menu, ustawienia i intro nadal pokazywały wybrane teksty po angielsku mimo zgodności 3744 wpisów PAK z eksportem.
+- `Game.locmeta` i `Event.locmeta` wskazują natywną kulturę `ab`. `Game/ab` miało 2314 kluczy, `Game/en-US` 2053. Dodano 261 brakujących kluczy do nakładki `en-US`, korzystając z hashy natywnego Game. Dla wspólnych 2053 identyfikatorów wartości EN pochodzą z `en-US`, a hashe źródłowe są zgodne w obu kulturach.
+- `Event/ab` miało 27 dodatkowych identyfikatorów z wartościami liczbowymi w roli numerów kwestii. Sprawdzony zasób `es-ES` pozostawia je puste. Event w paczce ma 1691 wpisów.
+- Luźne `EnderMagnolia/Content/Media/Movies/*_en.srt` zawierają 101 segmentów w 12 plikach. Instalator podmienia je w ich oryginalnym miejscu. Kodowanie UTF-8 bez BOM, CRLF, indeksy i czasy jak w oryginale. Opisowe etykiety mówców w nawiasach kątowych są lokalizowane również w oficjalnych napisach.
+- Odczyt `repak get` 0.2.3 do `cache/orig/Localization/`, następnie `tools/locres_tool.py extract`, `build-pak` i `verify`. Gotowy PAK v11 zawiera 4005 wpisów i ten sam zatwierdzony font.
+- Rc3 zawiera 115 nałożonych propozycji po pełnym przeglądzie. Walidator wykazał 0 błędów, kontrola roundtrip dwa zgodne locres. ZIP zawiera PAK i 12 SRT. Instalacja i odinstalowanie na kopii przeszły w Windows PowerShell, po czym zainstalowano paczkę na lokalnej grze. Porównano wszystkie 13 plików oraz 12 zachowanych angielskich kopii zapasowych.
+- Wyświetlanie poprawek rc3 w uruchomionej grze: **NIEPOTWIERDZONE**. W zasobach silnika są ogólne etykiety klawiszy, np. `InputKeys`, których widoczność w grze pozostała nieustalona.
