@@ -1,6 +1,6 @@
 # Ion Fury — EDuke32 (Build) / natywny Linux, CON + DEF `localization`, fonty kafelkowe ART (`tilefont`)
 
-Studio / seria: Voidpoint / 3D Realms. Silnik: EDuke32 (Build), `fury.bin` natywny Linux x64 (Steam).
+Studio / seria: Voidpoint / 3D Realms / seria Bombshell. Silnik: EDuke32 (Build), `fury.bin` natywny Linux x64 (Steam).
 Tekst: skrypty CON (`definequote`, `redefinequote`, `qputs`, `definelevelname`, `definevolumename`,
 `defineskillname`, `dcd` — opisy kodów) + `fury.def` bloki `localization` + `menu.def` (`name "…"`).
 Fonty: kafle ART w `tiles000.art` mapowane przez `tilefont <baza> { chr "X" tile }` w `content.def`.
@@ -64,3 +64,14 @@ offline i wgrane do gry instalatorem; **runtime (wygląd w grze) NIEPOTWIERDZONE
   brakujące na podstawie `strings fury.bin` wokół już przetłumaczonych. Komunikaty z `\n"%s"` mają klucz z prawdziwą
   nową linią; parser DEF (scriptfile) zna tylko escape `\"`, nie zamienia `\n`, enter w cudzysłowie dzieli token,
   `//` w cudzysłowie zaczyna komentarz (źródło: mirror EDuke32 na GitHub). Warianty z `\n` dodane w rc12 — NIEPOTWIERDZONE.
+
+## Aktualizacja 2026-11-30 — wcześniejsza ścieżka Windows (rc1)
+
+Źródło: pierwotna wersja tego przypadku (rc1, 2026-11-08), zachowana tylko w kopiach toolboxa w grach
+i odzyskana z backupów; nie powtórzona w rc4–rc12. Warunki inne niż powyżej (Windows x64, nie natywny Linux).
+- Integracja przez katalog nakładek EDuke32 `autoload/fury.grp/`: pliki stamtąd są montowane z wyższym
+  priorytetem niż zasoby bazowego `fury.grp`, bez modyfikacji oryginałów; instalator kopiujący tworzył tę
+  nakładkę i pozwalał na czyste odinstalowanie. Bieżąca metoda (luźne pliki w katalogu gry) jest prostsza;
+  `autoload/` to alternatywa, gdy luźne pliki kolidują z innymi modami.
+- Wpis rc1 podawał „gra i instalator przetestowane ✔” na Windows; obecny stan rc10+ na Linuksie pozostaje
+  runtime NIEPOTWIERDZONE — to dwa różne buildy i platformy, nie przenoś potwierdzenia między nimi.
