@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from . import tmp_atlas as ta
+from .tmp_format import is_font_asset
 from .polish import ALL
 
 BUNDLE_SIGNATURES = (b"UnityFS", b"UnityWeb", b"UnityRaw")
@@ -52,11 +53,6 @@ class FontAsset:
         return "".join(c for c in chars if ord(c) not in have)
 
 
-def _is_font_asset(tree: dict) -> bool:
-    return isinstance(tree, dict) and (("m_GlyphTable" in tree and "m_CharacterTable" in tree)
-                                       or "m_glyphInfoList" in tree)
-
-
 def _borrowed_nodes(typetree_from: Path | None):
     """Typetree font assetu TMP z innego pliku (np. bundla), gdy ten go nie ma."""
     if typetree_from is None:
@@ -68,9 +64,42 @@ def _borrowed_nodes(typetree_from: Path | None):
                 tree = obj.read_typetree()
             except Exception:
                 continue
-            if _is_font_asset(tree):
+            if is_font_asset(tree):
                 return obj.serialized_type.nodes
     raise ValueError(f"{typetree_from}: brak font assetu TMP z typetree")
+
+
+def load_env(*paths: str | Path):
+    """Środowisko UnityPy z podanych plików (oryginały tylko czytane)."""
+    return _unitypy().load(*[str(p) for p in paths])
+
+
+def preview_sheet(assets, text: str, scale: float = 1.0, skip_unreadable: bool = False):
+    """Arkusz PIL: nazwa font assetu i tekst złożony z jego atlasu, wiersz pod wierszem; ``None`` bez wierszy.
+
+    ``skip_unreadable`` pomija assety, których atlasu nie da się odczytać (np. w innym pliku).
+    """
+    from PIL import Image, ImageDraw
+
+    rows = []
+    for asset in assets:
+        try:
+            atlases = [page[0] for page in atlas_images(asset)]
+        except ValueError:
+            if skip_unreadable:
+                continue
+            raise
+        rows.append((asset.name, 255 - ta.render_text(asset.tree, atlases, text, scale=scale)))
+    if not rows:
+        return None
+    width = max(img.shape[1] for _, img in rows) + 20
+    sheet = Image.new("L", (width, sum(img.shape[0] + 24 for _, img in rows) + 10), 255)
+    draw, y = ImageDraw.Draw(sheet), 5
+    for name, img in rows:
+        draw.text((10, y), name, fill=120)
+        sheet.paste(Image.fromarray(img), (10, y + 16))
+        y += img.shape[0] + 24
+    return sheet
 
 
 def font_assets(env, typetree_from: Path | None = None) -> list[FontAsset]:
@@ -93,7 +122,7 @@ def font_assets(env, typetree_from: Path | None = None) -> list[FontAsset]:
                     tree = None
         if tree is None:
             continue
-        if _is_font_asset(tree):
+        if is_font_asset(tree):
             out.append(FontAsset(tree.get("m_Name", "?"), obj.path_id, tree, obj, used))
     return out
 
@@ -222,8 +251,8 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
     target_idx = len(pages) - 1
     target_atlas, target_tex, target_tex_obj, tex_pptr = pages[target_idx]
     atlas_arg = [p[0] for p in pages] if len(pages) > 1 else target_atlas
-    _, _, pad, point_size, _, _ = ta._atlas_info(t)
-    render_mode = ta._render_mode(t)
+    _, _, pad, point_size, _, _ = ta.atlas_info(t)
+    render_mode = ta.atlas_render_mode(t)
     if font is not None:
         tiles = ta.render_tiles(font, todo, point_size, pad, render_mode, spread=spread)
         sources, why = {}, "font źródłowy nie ma tej litery"
@@ -300,7 +329,7 @@ def verify(path: Path, chars: str = ALL, typetree_from: Path | None = None) -> d
                 if "atlas w innym pliku" not in str(exc):
                     missing = str(exc)
             else:
-                atlas_w, atlas_h, _, _, _, _ = ta._atlas_info(asset.tree)
+                atlas_w, atlas_h, _, _, _, _ = ta.atlas_info(asset.tree)
                 if pages[0][0].shape != (atlas_h, atlas_w):
                     missing = f"atlas {pages[0][0].shape[::-1]} ≠ asset {atlas_w}x{atlas_h}"
         out[asset.name] = missing

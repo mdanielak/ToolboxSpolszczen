@@ -27,15 +27,12 @@ import numpy as np
 from fontTools.ttLib import TTFont
 
 from . import coverage as cov
+from .tmp_format import (  # noqa: F401 - is_old_format/characters to część interfejsu modułu
+    HINTED_MODES, ROUNDED_MODES, SDF_MODES, atlas_info, atlas_render_mode, characters, is_old_format,
+)
 from .polish import BY_CHAR, Mark
 from .render import sdf
 
-# GlyphRenderMode z TextCore. Pole odległości: SDF, SDF8, SDF16, SDF32, SDFAA, SDFAA_HINTED.
-# Bez pola: RASTER 4118, RASTER_HINTED 4122, SMOOTH 4117, SMOOTH_HINTED 4121.
-SDF_MODES = {4134, 8230, 16422, 32806, 4165, 4169}
-HINTED_MODES = {4121, 4122, 4169}   # SMOOTH_HINTED, RASTER_HINTED, SDFAA_HINTED
-# klasyczne SDF (SDF, SDF8, SDF16, SDF32): ramka glifu z zaokrąglonych krawędzi, nie floor/ceil
-ROUNDED_MODES = {4134, 8230, 16422, 32806}
 SUPERSAMPLE = 8
 SUPERSAMPLE_BUDGET = 192   # docelowy rozmiar kafelka w nadpróbkowanych pikselach
 
@@ -192,49 +189,6 @@ def _blit(atlas: np.ndarray, box: dict, image: np.ndarray) -> None:
     atlas[top:top + image.shape[0], box["m_X"]:box["m_X"] + image.shape[1]] = image
 
 
-def is_old_format(t: dict) -> bool:
-    """Czy font asset pochodzi ze starego TMP (< 1.4: ``m_glyphInfoList``)."""
-    return "m_glyphInfoList" in t and "m_GlyphTable" not in t
-
-
-def _render_mode(t: dict) -> int:
-    if is_old_format(t):
-        raw = int((t.get("fontCreationSettings") or {}).get("renderMode", 6))
-        if raw in SDF_MODES or raw in HINTED_MODES or raw in (4117, 4118):
-            return raw
-        if raw == 0:
-            return 4117
-        if raw == 1:
-            return 4121
-        if raw == 2:
-            return 4118
-        if raw == 3:
-            return 4122
-        return 4134
-    return int(t.get("m_AtlasRenderMode", 4165))
-
-
-def _atlas_info(t: dict) -> tuple[int, int, int, float, float, float]:
-    """``(atlas_w, atlas_h, pad, point_size, ascent, descent)`` dla obu formatów TMP."""
-    if is_old_format(t):
-        info = t.get("m_fontInfo") or {}
-        w = int(info.get("AtlasWidth", 0))
-        h = int(info.get("AtlasHeight", 0))
-        pad = int(info.get("Padding", 5))
-        pt = float(info.get("PointSize", 32))
-        ascent = float(info.get("Ascender", h * 0.1))
-        descent = float(info.get("Descender", -ascent * 0.3))
-        return w, h, pad, pt, ascent, descent
-    w = int(t["m_AtlasWidth"])
-    h = int(t["m_AtlasHeight"])
-    pad = int(t["m_AtlasPadding"])
-    face = t.get("m_FaceInfo") or {}
-    pt = float(face.get("m_PointSize", 32))
-    ascent = float(face.get("m_AscentLine", h * 0.1))
-    descent = float(face.get("m_DescentLine", -ascent * 0.3))
-    return w, h, pad, pt, ascent, descent
-
-
 def _pages(atlas: np.ndarray | list[np.ndarray] | tuple[np.ndarray, ...]) -> list[np.ndarray]:
     return list(atlas) if isinstance(atlas, (list, tuple)) else [atlas]
 
@@ -342,13 +296,6 @@ def _inherit_kerning(t: dict, new_from_base: dict[int, int]) -> int:
     return added
 
 
-def characters(t: dict) -> dict[int, int]:
-    """Kod znaku -> indeks glifu."""
-    if is_old_format(t):
-        return {int(g["id"]): int(g["id"]) for g in (t.get("m_glyphInfoList") or []) if g.get("id") is not None}
-    return {c["m_Unicode"]: c["m_GlyphIndex"] for c in t.get("m_CharacterTable") or []}
-
-
 def _initial_free_rects(t: dict, atlas_w: int, atlas_h: int, pad: int, atlas_index: int = 0) -> list[dict]:
     if not is_old_format(t):
         if atlas_index == 0 and t.get("m_FreeGlyphRects") is not None:
@@ -385,7 +332,7 @@ def patch(t: dict, atlas: np.ndarray, tiles: list[Tile], replace: bool = False,
     """
     report = PatchReport()
     old_fmt = is_old_format(t)
-    atlas_w, atlas_h, pad, _, _, _ = _atlas_info(t)
+    atlas_w, atlas_h, pad, _, _, _ = atlas_info(t)
     atlas = atlas.copy()
     if atlas_index == 0 and atlas.shape != (atlas_h, atlas_w):
         raise ValueError(f"atlas {atlas.shape[::-1]} nie zgadza się z assetem {atlas_w}x{atlas_h}")
@@ -480,8 +427,8 @@ def render_text(t: dict, atlas: np.ndarray | list[np.ndarray], text: str, scale:
     Znak spoza assetu rysuje się jako pusta ramka.
     """
     pages = _pages(atlas)
-    mode = render_mode if render_mode is not None else _render_mode(t)
-    _, _, pad, _, ascent, descent = _atlas_info(t)
+    mode = render_mode if render_mode is not None else atlas_render_mode(t)
+    _, _, pad, _, ascent, descent = atlas_info(t)
     chars = characters(t)
     glyphs = _normalized_glyphs(t, pages[0].shape[0])
     k = scale
@@ -536,7 +483,7 @@ def _frame_left_top(metrics: dict, render_mode: int) -> tuple[int, int]:
 def glyph_tile(t: dict, atlas: np.ndarray | list[np.ndarray], glyph: dict) -> np.ndarray:
     """Kafelek glifu z atlasu razem z marginesem (wiersz 0 = góra)."""
     tex = _page(atlas, glyph)
-    _, _, pad, _, _, _ = _atlas_info(t)
+    _, _, pad, _, _, _ = atlas_info(t)
     if "m_GlyphRect" not in glyph:
         gw, gh = int(round(glyph["width"])), int(round(glyph["height"]))
         gx = int(round(glyph["x"]))
@@ -569,8 +516,8 @@ def reconstruct_font(t: dict, atlas: np.ndarray | list[np.ndarray], scale: int =
     from . import geometry as g
 
     pages = _pages(atlas)
-    _, _, pad, point_size, raw_ascent, raw_descent = _atlas_info(t)
-    mode = _render_mode(t)
+    _, _, pad, point_size, raw_ascent, raw_descent = atlas_info(t)
+    mode = atlas_render_mode(t)
     face = t.get("m_FaceInfo") or {}
     old_info = t.get("m_fontInfo") or {}
     glyphs = _normalized_glyphs(t, pages[0].shape[0])
@@ -739,8 +686,8 @@ def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, 
     from .profile import FontProfile
 
     pages = _pages(atlas)
-    _, _, pad, point_size, _, _ = _atlas_info(t)
-    mode = _render_mode(t)
+    _, _, pad, point_size, _, _ = atlas_info(t)
+    mode = atlas_render_mode(t)
     spread = float(spread if spread is not None else pad + 1)
     if scale is None:
         ps = max(point_size, 1.0)

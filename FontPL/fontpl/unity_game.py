@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .polish import ALL
+from . import tmp_format
 
 CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
 TEXT_FIELDS = ("m_fontAsset", "m_Font")          # TMP_Text, UI.Text (w m_FontData)
@@ -217,31 +218,17 @@ def _dynamic_texture_issue(obj, tree: dict) -> str:
 
 def _tmp_entry(tree: dict, file: str, path_id: int, chars: str, names: dict,
                texture_issue: str = "", obj=None, labels: dict[str, str] | None = None) -> TmpEntry:
-    from . import tmp_atlas
-    old = "m_glyphInfoList" in tree and "m_GlyphTable" not in tree
-    if old:
-        info = tree.get("m_fontInfo") or {}
-        have = {g["id"] for g in tree.get("m_glyphInfoList") or []}
-        settings = tree.get("fontCreationSettings") or {}
-        return TmpEntry(file, path_id, tree.get("m_Name", "?"), True, old_format=True,
-                        atlas=f"{int(info.get('AtlasWidth', 0))}x{int(info.get('AtlasHeight', 0))}",
-                        point_size=float(info.get("PointSize", 0)), padding=int(info.get("Padding", 0)),
-                        render_mode=int(settings.get("renderMode", 0)),
-                        missing="".join(c for c in chars if ord(c) not in have),
-                        fallbacks=[names.get(_key(file, p, obj, labels), "?")
-                                   for p in tree.get("fallbackFontAssets") or []])
-    have = tmp_atlas.characters(tree)
-    source = tree.get("m_SourceFontFile") or {}
-    return TmpEntry(file, path_id, tree.get("m_Name", "?"), True,
-                    dynamic=tree.get("m_AtlasPopulationMode") == 1,
-                    atlas=f"{tree.get('m_AtlasWidth')}x{tree.get('m_AtlasHeight')}",
-                    point_size=float((tree.get("m_FaceInfo") or {}).get("m_PointSize", 0)),
-                    padding=int(tree.get("m_AtlasPadding", 0)), render_mode=int(tree.get("m_AtlasRenderMode", 0)),
+    old = tmp_format.is_old_format(tree)
+    width, height, padding, point_size, _, _ = tmp_format.atlas_info(tree)
+    have = tmp_format.characters(tree)
+    source = {} if old else (tree.get("m_SourceFontFile") or {})
+    return TmpEntry(file, path_id, tree.get("m_Name", "?"), True, old_format=old,
+                    dynamic=tmp_format.is_dynamic(tree), atlas=f"{width}x{height}",
+                    point_size=point_size, padding=padding, render_mode=tmp_format.atlas_render_mode(tree),
                     source_font=(names.get(_key(file, source, obj, labels), "")
                                  if source.get("m_PathID") else ""),
                     missing="".join(c for c in chars if ord(c) not in have),
-                    fallbacks=[names.get(_key(file, p, obj, labels), "?")
-                               for p in tree.get("m_FallbackFontAssetTable") or []],
+                    fallbacks=[names.get(_key(file, p, obj, labels), "?") for p in tmp_format.fallback_pptrs(tree)],
                     texture_issue=texture_issue)
 
 
@@ -290,9 +277,7 @@ def _scan_env(env, files_of, chars: str) -> tuple[list[FontEntry], list[TmpEntry
         elif kind == "MonoBehaviour":
             fields_ = _field_names(obj)
             if fields_ is not None:
-                # atlas sprite'ów TMP też ma m_GlyphTable - font rozpoznaje m_CharacterTable + m_FaceInfo
-                is_font = ({"m_GlyphTable", "m_CharacterTable", "m_FaceInfo"} <= fields_
-                           or "m_glyphInfoList" in fields_)
+                is_font = tmp_format.is_font_asset(fields_)
                 is_text = "m_fontAsset" in fields_ or "m_FontData" in fields_ and "m_Text" in fields_
             else:
                 cls = _class_name(obj)
@@ -359,8 +344,7 @@ def tmp_donor_nodes(data_dir: Path):
         for obj in env.objects:
             if obj.type.name == "MonoBehaviour":
                 names = _field_names(obj)
-                if names and ({"m_GlyphTable", "m_CharacterTable", "m_FaceInfo"} <= names
-                              or "m_glyphInfoList" in names):
+                if names and tmp_format.is_font_asset(names):
                     return obj.serialized_type.node
         del env
     return None
@@ -527,9 +511,9 @@ def font_matches_atlas(ttf, tree: dict, probe: str = "aenoH") -> bool:
     from . import tmp_atlas
     have = tmp_atlas.characters(tree)
     glyphs = tmp_atlas._normalized_glyphs(tree, 0)
-    _, _, pad, point_size, _, _ = tmp_atlas._atlas_info(tree)
+    _, _, pad, point_size, _, _ = tmp_atlas.atlas_info(tree)
     tiles = tmp_atlas.render_tiles(ttf, [c for c in probe if ord(c) in have],
-                                   point_size, pad, tmp_atlas._render_mode(tree))
+                                   point_size, pad, tmp_atlas.atlas_render_mode(tree))
     if len(tiles) < 3:
         return False
     good = 0
@@ -826,9 +810,7 @@ def _update_catalogs(data_dir: Path, game_root: Path, out_dir: Path, changed, re
 def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> None:
     import tempfile
 
-    from PIL import Image
-
-    from . import render, tmp_atlas, unity_tmp
+    from . import render, unity_tmp
     UnityPy = _unitypy()
     for name, before, after in report.font_pairs:   # osadzone TTF: przed / po
         with tempfile.TemporaryDirectory() as tmp:
@@ -857,28 +839,12 @@ def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> 
         envs.append((p, UnityPy.load(str(p)), None))
     for path, env, only_names in envs:
         env.typetree_generator, env.fontpl_tmp_nodes = report.readers
-        rows = []
-        for asset in unity_tmp.font_assets(env):
-            if only_names is not None:
-                fname = Path(str(getattr(asset.obj.assets_file, "name", ""))).name.casefold()
-                if fname not in only_names:
-                    continue
-            if asset.missing(chars):
-                continue
-            try:
-                atlases = [p[0] for p in unity_tmp.atlas_images(asset)]
-            except ValueError:
-                continue
-            rows.append((asset.name, 255 - tmp_atlas.render_text(asset.tree, atlases, sample, scale=0.6)))
-        if rows:
-            width = max(r[1].shape[1] for r in rows) + 20
-            sheet = Image.new("L", (width, sum(r[1].shape[0] + 24 for r in rows) + 10), 255)
-            from PIL import ImageDraw
-            draw, y = ImageDraw.Draw(sheet), 5
-            for name, img in rows:
-                draw.text((10, y), name, fill=120)
-                sheet.paste(Image.fromarray(img), (10, y + 16))
-                y += img.shape[0] + 24
+        assets = [asset for asset in unity_tmp.font_assets(env)
+                  if (only_names is None
+                      or Path(str(getattr(asset.obj.assets_file, "name", ""))).name.casefold() in only_names)
+                  and not asset.missing(chars)]
+        sheet = unity_tmp.preview_sheet(assets, sample, scale=0.6, skip_unreadable=True)
+        if sheet is not None:
             png = out_dir / "podglad" / (path.name + ".png")
             png.parent.mkdir(parents=True, exist_ok=True)
             sheet.save(png)

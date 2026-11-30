@@ -1594,21 +1594,21 @@ class P2RegressionTests(unittest.TestCase):
             "atlas": {"m_FileID": 0, "m_PathID": 10},
         }
         multi_tree = {
-            "m_Name": "MultiTMP",
+            "m_Name": "MultiTMP", "m_FaceInfo": {"m_PointSize": 32},
             "m_AtlasWidth": 32, "m_AtlasHeight": 16, "m_AtlasPadding": 5,
             "m_GlyphTable": [{"m_Index": 1}],
             "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
             "m_AtlasTextures": [{"m_FileID": 0, "m_PathID": 10}, {"m_FileID": 0, "m_PathID": 11}],
         }
         bad_tree = {
-            "m_Name": "BadSize",
+            "m_Name": "BadSize", "m_FaceInfo": {"m_PointSize": 32},
             "m_AtlasWidth": 64, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
             "m_GlyphTable": [{"m_Index": 1}],
             "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
             "m_AtlasTextures": [{"m_FileID": 0, "m_PathID": 10}],
         }
         ext_tree = {
-            "m_Name": "ExtTex",
+            "m_Name": "ExtTex", "m_FaceInfo": {"m_PointSize": 32},
             "m_AtlasWidth": 32, "m_AtlasHeight": 16, "m_AtlasPadding": 5,
             "m_GlyphTable": [{"m_Index": 1}],
             "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
@@ -1665,7 +1665,7 @@ class P2RegressionTests(unittest.TestCase):
             read=lambda: SimpleNamespace(m_Name="GameFont", m_FontData=raw_font),
         )
         fb_tree = {
-            "m_Name": "FallbackTMP", "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_Name": "FallbackTMP", "m_FaceInfo": {"m_PointSize": 32}, "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
             "m_AtlasRenderMode": 4165, "m_AtlasPopulationMode": 1,
             "m_GlyphTable": [], "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
         }
@@ -1675,7 +1675,7 @@ class P2RegressionTests(unittest.TestCase):
             read_typetree=lambda *_: fb_tree,
         )
         dyn_tree = {
-            "m_Name": "LevelTMP", "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_Name": "LevelTMP", "m_FaceInfo": {"m_PointSize": 32}, "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
             "m_AtlasRenderMode": 4165, "m_AtlasPopulationMode": 1,
             "m_GlyphTable": [], "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
             "m_SourceFontFile": {"m_FileID": 1, "m_PathID": 10},
@@ -1748,7 +1748,7 @@ class P2RegressionTests(unittest.TestCase):
         from fontpl import unity_game
 
         tree = {
-            "m_Name": "DynTMP",
+            "m_Name": "DynTMP", "m_FaceInfo": {"m_PointSize": 32},
             "m_AtlasPopulationMode": 1,
             "m_IsMultiAtlasTexturesEnabled": 0,
             "m_GlyphTable": [],
@@ -1913,6 +1913,60 @@ class OgonekAndAcuteHardeningTests(unittest.TestCase):
         font = roundtrip(font)
         glyph_name = font.getBestCmap()[ord("Ó")]
         self.assertEqual(font["glyf"][glyph_name].numberOfContours, 3)
+
+
+class TmpFormatTests(unittest.TestCase):
+    """Jedno miejsce wiedzy o formacie TMP: skan gry i edycja atlasów widzą to samo."""
+
+    OLD = {"m_Name": "OldTMP", "m_glyphInfoList": [{"id": 97}], "fallbackFontAssets": [],
+           "m_fontInfo": {"AtlasWidth": 64, "AtlasHeight": 32, "Padding": 4, "PointSize": 24},
+           "fontCreationSettings": {"renderMode": 2}}
+
+    def test_sprite_atlas_is_not_a_font_asset(self):
+        from fontpl import tmp_format
+        sprite = {"m_GlyphTable": [], "m_CharacterTable": [], "m_SpriteInfoList": []}
+        font = dict(sprite, m_FaceInfo={})
+        self.assertFalse(tmp_format.is_font_asset(sprite))
+        self.assertFalse(tmp_format.is_font_asset(set(sprite)))
+        self.assertTrue(tmp_format.is_font_asset(font))
+        self.assertTrue(tmp_format.is_font_asset({"m_glyphInfoList"}))
+        self.assertFalse(tmp_format.is_font_asset(None))
+
+    def test_game_scan_reports_old_format_like_tmp_list(self):
+        from fontpl import tmp_atlas, tmp_format, unity_game
+        entry = unity_game._tmp_entry(self.OLD, "level0", 5, "aą", {})
+        self.assertTrue(entry.old_format)
+        self.assertEqual(entry.render_mode, tmp_format.atlas_render_mode(self.OLD))
+        self.assertEqual(entry.render_mode, 4118)  # renderMode 2 starego TMP = RASTER
+        self.assertEqual((entry.atlas, entry.padding, entry.point_size), ("64x32", 4, 24.0))
+        self.assertEqual(entry.missing, "ą")
+        self.assertIs(tmp_atlas.is_old_format, tmp_format.is_old_format)
+
+
+class PreviewSheetTests(unittest.TestCase):
+    """Jeden arkusz podglądu TMP dla ``tmp-podglad`` i ``unity-napraw``."""
+
+    def test_rows_stack_and_unreadable_atlas_is_skipped_only_on_request(self):
+        import numpy as np
+        from unittest import mock
+
+        from fontpl import unity_tmp
+        good = unity_tmp.FontAsset("Dobry", 1, {}, None)
+        bad = unity_tmp.FontAsset("Zly", 2, {}, None)
+
+        def pages(asset):
+            if asset is bad:
+                raise ValueError("atlas w innym pliku")
+            return [(np.zeros((8, 8), np.uint8), None, None, {})]
+
+        with mock.patch.object(unity_tmp, "atlas_images", side_effect=pages), \
+                mock.patch.object(unity_tmp.ta, "render_text", return_value=np.full((10, 30), 255, np.uint8)):
+            sheet = unity_tmp.preview_sheet([good, good], "Zażółć", skip_unreadable=False)
+            self.assertEqual(sheet.size, (50, 2 * (10 + 24) + 10))
+            self.assertEqual(sheet.getpixel((10, 5 + 16)), 0)   # tusz napisu na białym tle
+            self.assertIsNone(unity_tmp.preview_sheet([bad], "x", skip_unreadable=True))
+            with self.assertRaises(ValueError):
+                unity_tmp.preview_sheet([bad], "x")
 
 
 if __name__ == "__main__":

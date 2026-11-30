@@ -80,22 +80,26 @@ def _target(src: Path, args) -> Path:
     return Path(args.o) / f"{src.stem}{src.suffix}" if args.o else src.with_name(f"{src.stem}_PL{src.suffix}")
 
 
+def _font_options(args, **extra) -> Options:
+    """Wspólne flagi naprawy fontu (``napraw`` i ``unity-napraw``) -> Options; ValueError przy złej instancji."""
+    return Options(rebuild_ogoneks=args.przebuduj_ogonki,
+                   drawn_accents=args.rysowane_akcenty,
+                   mirror_grave=not args.bez_lustra_grawisu,
+                   widen_l=args.poszerz_l,
+                   instance=parse_instance(args.instancja),
+                   drop_bitmaps=args.usun_bitmapy,
+                   overwrite_unused=args.nadpisz_nieuzywane,
+                   lower_from_upper=args.male_z_wielkich,
+                   **extra)
+
+
 def cmd_fix(args) -> int:
     try:
-        instance = parse_instance(args.instancja)
+        options = _font_options(args, chars=args.znaki, replace=args.przebuduj,
+                                twin_dirs=None if args.bez_blizniaka else tuple(args.blizniaki or ()))
     except ValueError as exc:
         print(f"BŁĄD     {exc}")
         return 1
-    options = Options(chars=args.znaki, replace=args.przebuduj,
-                      rebuild_ogoneks=args.przebuduj_ogonki,
-                      twin_dirs=None if args.bez_blizniaka else tuple(args.blizniaki or ()),
-                      drawn_accents=args.rysowane_akcenty,
-                      mirror_grave=not args.bez_lustra_grawisu,
-                      widen_l=args.poszerz_l,
-                      instance=instance,
-                      drop_bitmaps=args.usun_bitmapy,
-                      overwrite_unused=args.nadpisz_nieuzywane,
-                      lower_from_upper=args.male_z_wielkich)
     failed = False
     for src in _expand(args.fonty):
         dst = _target(src, args)
@@ -148,22 +152,21 @@ def cmd_glyphs(args) -> int:
 # --- TextMeshPro (UnityPy) ---------------------------------------------------------
 
 def cmd_tmp_list(args) -> int:
-    from . import unity_tmp
+    from . import tmp_format, unity_tmp
     chars = "".join(letter.char for letter in parse_chars(args.znaki))
     incomplete = False
     for path in args.pliki:
-        env = unity_tmp._unitypy().load(path)
+        env = unity_tmp.load_env(path)
         found = unity_tmp.font_assets(env, Path(args.typetree_z) if args.typetree_z else None)
         if not found:
             print(f"BRAK TMP  {path}")
             continue
         for a in found:
-            from . import tmp_atlas
             t = a.tree
             missing = a.missing(chars)
             incomplete |= bool(missing)
-            w, h, pad, pt, _, _ = tmp_atlas._atlas_info(t)
-            mode = tmp_atlas._render_mode(t)
+            w, h, pad, pt, _, _ = tmp_format.atlas_info(t)
+            mode = tmp_format.atlas_render_mode(t)
             kind = "stary format" if a.old_format else a.mode
             print(f"{'OK' if not missing else 'BRAKUJE':9} {path} [{a.name}] {kind}, "
                   f"atlas {w}x{h}, pt {pt}, padding {pad}, tryb {mode}, "
@@ -205,29 +208,14 @@ def cmd_tmp_patch(args) -> int:
 
 
 def cmd_tmp_preview(args) -> int:
-    from PIL import Image
-
-    from . import tmp_atlas, unity_tmp
-    env = unity_tmp._unitypy().load(args.plik)
+    from . import unity_tmp
+    env = unity_tmp.load_env(args.plik)
     assets = [a for a in unity_tmp.font_assets(env, Path(args.typetree_z) if args.typetree_z else None)
               if not args.asset or a.name in args.asset]
     if not assets:
         print("nie znaleziono pasujących font assetów TMP")
         return 1
-    rows = []
-    for a in assets:
-        atlases = [p[0] for p in unity_tmp.atlas_images(a)]
-        img = tmp_atlas.render_text(a.tree, atlases, args.tekst, scale=args.skala)
-        rows.append((a.name, 255 - img))
-    width = max(r[1].shape[1] for r in rows) + 20
-    sheet = Image.new("L", (width, sum(r[1].shape[0] + 24 for r in rows) + 10), 255)
-    y = 5
-    from PIL import ImageDraw
-    draw = ImageDraw.Draw(sheet)
-    for name, img in rows:
-        draw.text((10, y), name, fill=120)
-        sheet.paste(Image.fromarray(img), (10, y + 16))
-        y += img.shape[0] + 24
+    sheet = unity_tmp.preview_sheet(assets, args.tekst, scale=args.skala)
     Path(args.o).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(args.o)
     print(args.o)
@@ -260,17 +248,7 @@ def cmd_unity_fix(args) -> int:
     out = Path(args.o)
     twins = None if args.bez_blizniaka else tuple(args.blizniaki or ())
     try:
-        instance = parse_instance(args.instancja)
-        font_options = Options(
-            rebuild_ogoneks=args.przebuduj_ogonki,
-            drawn_accents=args.rysowane_akcenty,
-            mirror_grave=not args.bez_lustra_grawisu,
-            widen_l=args.poszerz_l,
-            instance=instance,
-            drop_bitmaps=args.usun_bitmapy,
-            overwrite_unused=args.nadpisz_nieuzywane,
-            lower_from_upper=args.male_z_wielkich,
-        )
+        font_options = _font_options(args)
         before, report = unity_game.fix_game(Path(args.gra), out, chars, bundles=not args.bez_bundli,
                                              twin_dirs=twins, previews=not args.bez_podgladu,
                                              only=tuple(args.tylko or ()), skip=tuple(args.pomin or ()),
