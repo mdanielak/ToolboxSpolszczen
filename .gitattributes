@@ -1,0 +1,25 @@
+# Jedna konwencja końców linii niezależnie od core.autocrlf: LF w repo i w kopii roboczej.
+# Instalator toolboxa kopiuje pliki bajt w bajt do gier, a skrypty .sh muszą mieć LF na Steam Decku.
+* text=auto eol=lf
+
+# Pliki wsadowe cmd.exe wymagają CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaria (fonty, obrazy, archiwa, biblioteki) bez konwersji.
+*.ttf binary
+*.otf binary
+*.ttc binary
+*.woff binary
+*.woff2 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.7z binary
+*.dll binary
+*.exe binary
+*.bundle binary
+*.assets binary
