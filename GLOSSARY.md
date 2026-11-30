@@ -83,6 +83,17 @@ _Avoid_: główny agent, koordynator
 **Lekcja**:
 Pojedyncza sprawdzona obserwacja z gry: metoda, pułapka albo poprawka, z zaznaczeniem, czy potwierdzono ją w grze.
 
+**Lekcja lokalna**:
+Lekcja zapisana w projekcie spolszczenia w trakcie pracy nad grą, która czeka na przeniesienie do toolboxa.
+_Avoid_: notatka w grze
+
+**Kopia toolboxa w grze**:
+Zainstalowana w katalogu gry kopia skilli i bazy lekcji; służy wyłącznie do odczytu, a lekcje nigdy nie są w niej zapisywane.
+_Avoid_: toolbox (bez dookreślenia), lokalny toolbox
+
+**Wykorzystane lekcje**:
+Zapis na starcie gry, które przypadki i glosariusze z bazy lekcji dopasowano, co z nich przejęto i czego nie przenosić.
+
 **Przypadek**:
 Zapis jednej gry w bazie lekcji, zbierający jej lekcje; gra zablokowana też jest przypadkiem, z takim wynikiem.
 _Avoid_: case study, notatka gry
@@ -90,6 +101,10 @@ _Avoid_: case study, notatka gry
 **Notes silnika**:
 Wiedza o jednym silniku gier, wskazująca wszystkie przypadki na tym silniku.
 _Avoid_: notatka silnika, dokumentacja silnika
+
+**Seria**:
+Gry, które dzielą świat, postacie lub terminologię: kolejne części, prequele, spin-offy oraz demo i pełna wersja tej samej gry. Nowa gra serii zaczyna od lekcji i glosariusza poprzednich.
+_Avoid_: uniwersum, franczyza
 
 **Indeks przypadków**:
 Lista wszystkich przypadków, z której agent dopasowuje podobne gry na starcie nowego spolszczenia.

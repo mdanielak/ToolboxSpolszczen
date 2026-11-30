@@ -48,6 +48,21 @@ class LessonsIndexTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertIn(f'cases/{name}', notes)
 
+    def test_series_are_written_one_way_so_sequels_find_each_other(self):
+        """Seria w kolumnie „Studio / seria” to zawsze `/ seria <Nazwa>`, a ta sama seria ma jedną pisownię."""
+        spellings = {}
+        for row in index_rows():
+            studio = row[2]
+            if 'seria' not in studio.casefold():
+                continue
+            with self.subTest(case=row[0]):
+                match = re.search(r'(?:^|/ )seria ([^;(]+?)\s*(?:\((?:cz\. \d+|demo)\))?\s*(?:;|$)', studio)
+                self.assertIsNotNone(match, f'zapis serii poza konwencją „<studio> / seria <Nazwa>”: {studio}')
+                name = match.group(1).strip()
+                spellings.setdefault(name.casefold(), set()).add(name)
+        for variants in spellings.values():
+            self.assertEqual(len(variants), 1, f'różna pisownia tej samej serii: {sorted(variants)}')
+
     def test_untitled_cases_have_no_studio_or_glossary(self):
         for row in index_rows():
             if row[0].startswith('`gra-'):

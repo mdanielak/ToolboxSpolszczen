@@ -1,6 +1,6 @@
 # Typowe błędy tłumaczenia EN→PL (z review poprzednich gier)
 
-Uzupełnia `learn-project` na podstawie sekcji „Wnioski z review” w `docs/REVIEW.md` projektów.
+Uzupełnia `spolszcz-lekcje` na podstawie sekcji „Wnioski z review” w `docs/REVIEW.md` projektów.
 Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / liczba gier.
 
 ## Kalki i frazeologia

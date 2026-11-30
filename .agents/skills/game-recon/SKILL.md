@@ -13,14 +13,28 @@ najbliższy `.agents/TOOLBOXSPOLSZCZEN.txt`, `.codex/TOOLBOXSPOLSZCZEN.txt` lub 
 fallbackiem przy niedostępnym źródle.
 
 **Lekcje z wcześniejszych gier.** Najpierw przeczytaj w całości `references/engines/cases/INDEX.md`
-(jedna tabela). Dopasuj wiersze po: silniku i wersji/backendzie, systemie tekstu
-(np. I2, Yarn, locres, PHashTranslation), rendererze fontów (TMP/SDF, BMFont, bitmapa,
-dynamiczny TTF) oraz studiu/serii. Przeczytaj właściwy notes silnika i **maks. 3**
-najlepiej pasujące przypadki. W `ANALIZA.md` zapisz sekcję „Wykorzystane lekcje”:
-które przypadki, co pasuje, czego nie przenosić. Ta sama seria lub uniwersum
-(np. druga część) → przekaż to do `glossary`, który zacznie od glosariusza poprzedniej gry.
+(jedna tabela) i dobierz przypadki w tej kolejności:
+
+1. **Seria** — kolumna „Studio / seria” z tą samą „seria <nazwa>” (kolejne części, prequel,
+   spin-off, demo ↔ pełna gra). Przypadki serii czytaj **zawsze, ponad limit**, a ich glosariusze
+   przekaż do `glossary` (nowa gra zaczyna od glosariusza poprzedniej).
+2. **Ten sam silnik** — przeczytaj notes silnika i **maks. 3** przypadki z tego silnika, wybierane po
+   kolei po: backendzie i wersji (np. Mono / IL2CPP, Unity 6), systemie tekstu (np. I2, Unity
+   Localization, Yarn, locres, PHashTranslation) i rendererze fontów (TMP statyczny / dynamiczny,
+   BMFont, bitmapa, dynamiczny TTF).
+3. **Brak silnika w bazie** — wpisz wprost „brak przypadków dla silnika <nazwa>” i przeczytaj tylko
+   `generic.md` oraz przypadki z tym samym systemem tekstu lub rendererem fontów. Nie dobieraj
+   na siłę trzech niepowiązanych gier.
+
+W `ANALIZA.md` zapisz sekcję „Wykorzystane lekcje”: przypadki serii i silnika (lub „brak przypadków…”),
+glosariusz serii, a dla każdego przypadku konkretną decyzję lub komendę, którą przejmujesz, i czego
+nie przenosić. Tę listę orchestrator pokazuje autorowi na bramce 1.
 Zgłoś błędny wskaźnik. Przy problemach fontów wybierz ten sam renderer i wersję.
 Obecność wiedzy nie oznacza zgodności metody z nowym buildem.
+
+**Kopia toolboxa w grze jest tylko do odczytu.** Nie dopisuj lekcji do jej notesów silników ani przypadków;
+lekcje z bieżącej gry zapisuj w `docs/ENGINE-CASE.md` projektu spolszczenia — do toolboxa przenosi je
+wyłącznie `spolszcz-lekcje`.
 
 Sprawdź również, czy tekst dla gracza występuje poza tabelami językowymi: w DLL/EXE gry, zasobach osadzonych i metadanych. Rozróżnij .NET/Mono, kod natywny i IL2CPP; sama nazwa `Assembly-CSharp.dll` nie wystarcza. Najpierw biblioteki logiki gry (np. `Managed/Assembly-CSharp.dll`), nie cały system ani wszystkie biblioteki zewnętrzne. Dla IL2CPP uwzględnij parę binarka + `global-metadata.dat`, jeśli występuje. Czytaj statycznie, bez uruchamiania ani ładowania bibliotek gry do procesu narzędzia. W ANALIZA.md zapisz sprawdzone pliki, metodę i status: kandydaci / brak trafień w sprawdzonym zakresie / niesprawdzone wraz z powodem. Brak trafień `strings` nie dowodzi braku tekstu. Przekaż zakres do extract-text; brak dostępnego narzędzia zgłoś, nie instaluj zależności bez zgody.
 

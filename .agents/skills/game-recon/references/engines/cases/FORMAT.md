@@ -2,7 +2,7 @@
 
 Nagłówek (pierwsze linie, potrzebne do `INDEX.md`):
 - `# <Gra> — <silnik> <wersja> / <backend>, <system tekstu>, <fonty>`
-- `Studio / seria:` …, `Silnik:` …, `Tekst:` …, `Fonty:` …, `Glosariusz:` ścieżka albo „brak”.
+- `Studio / seria:` `<studio> / seria <Nazwa>` (gdy gra należy do serii; demo i pełna gra to ta sama seria), `Silnik:` …, `Tekst:` …, `Fonty:` …, `Glosariusz:` ścieżka albo „brak”.
 - `Źródło:` projekt i data; `Stan:` wydanie / w toku, runtime potwierdzony lub NIEPOTWIERDZONE.
 
 Treść: miejsce tekstu; sprawdzony eksport/import; fonty; platformy; pułapki; narzędzia

@@ -45,8 +45,9 @@ nałożenie poprawek (orchestrator lub `helper`) i ponowna walidacja/integracja 
 
 Bramki decyzyjne zadawaj narzędziem `AskUserQuestion` (opcje z rekomendacją na pierwszym miejscu):
 1. **Po kalibracji (bramka 1):** pokaż podgląd fontu (ścieżka PNG; obraz możesz obejrzeć narzędziem
-   `Read`), propozycje z review kalibracji, proponowane zmiany glosariusza i tabeli Postacie oraz wnioski,
-   i zapytaj o akceptację przed tłumaczeniem reszty gry. Wnioski przekaż tłumaczowi przez `SendMessage`.
+   `Read`), propozycje z review kalibracji, proponowane zmiany glosariusza i tabeli Postacie, wnioski
+   oraz listę „Wykorzystane lekcje” z `docs/ANALIZA.md` (przypadki serii i silnika albo „brak przypadków
+   dla silnika”), i zapytaj o akceptację przed tłumaczeniem reszty gry. Wnioski przekaż tłumaczowi przez `SendMessage`.
 2. **Po `spolszcz-review`:** gdy `docs/REVIEW.md` jest gotowy, zbierz decyzje (np. „Przyjmij zalecane
    i przejdź do spornych (Recommended)”, „Tylko zalecane”, „Własne rozstrzygnięcia”).
 
@@ -62,7 +63,8 @@ Nie prowadź ponownej kontroli licencji fontów ani nie żądaj dokumentów; prz
 obowiązują. Uwzględnij ustalone oznaczenia w publicznej paczce. Zgody na lokalizację nie rozszerzają
 uprawnień narzędzi do instalacji, sieci ani zapisu poza workspace.
 
-Oryginały zachowaj, importuj na kopiach. Unity: sam napisz, skompiluj i przetestuj plugin
+Kopia toolboxa w grze (`.claude/`) jest tylko do odczytu: lekcje z bieżącej gry zapisuj w `docs/ENGINE-CASE.md`,
+do toolboxa przenosi je wyłącznie `spolszcz-lekcje`. Oryginały zachowaj, importuj na kopiach. Unity: sam napisz, skompiluj i przetestuj plugin
 BepInEx/C#, jeśli zgodny technicznie. Inne silniki: gotowy instalator kopiujący z `package` (delta
 tylko wyjątkowo, przy bardzo dużych plikach). Zachowaj sprawdzoną integrację istniejących projektów;
 uzasadnione fallbacki opisuje `package`. Kontrola offline nie potwierdza runtime. Commit i push

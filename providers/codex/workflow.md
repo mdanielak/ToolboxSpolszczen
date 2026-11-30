@@ -38,6 +38,8 @@ lub przez helpera przy jednoznacznym zakresie; znaczenie i nowe teksty pozostaj�
 zadaniem translatora. Samodzielne `$spolszcz-review` dotyczy tylko rundy review.
 
 Kalibracja i font wymagają jednorazowej akceptacji (bramka 1) przed tłumaczeniem reszty gry.
+Na bramce 1 pokaż też listę „Wykorzystane lekcje” z docs/ANALIZA.md (przypadki serii i silnika
+albo „brak przypadków dla silnika”), żeby autor mógł ją poprawić przed resztą gry.
 Udzielone zgody zachowują ważność po wznowieniu. Migracja gotowego spolszczenia
 używa spolszcz-migruj-bepinex, bez nowego tłumaczenia i powtarzania zaakceptowanej próbki;
 istotnie zmieniony wygląd fontu pokaż do oceny. Nie prowadź ponownej kontroli
@@ -45,7 +47,8 @@ licencji fontów ani nie żądaj dokumentów; przyjęte zgody lokalizacyjne obow
 Uwzględnij ustalone oznaczenia w publicznej paczce. Zgody na lokalizację nie
 rozszerzają uprawnień narzędzi do instalacji, sieci ani zapisu poza workspace.
 
-Oryginały zachowaj, importuj na kopiach. Unity: sam napisz, skompiluj i przetestuj
+Kopia toolboxa w grze (`.agents/`, `.codex/`) jest tylko do odczytu: lekcje z bieżącej gry zapisuj
+w `docs/ENGINE-CASE.md`, do toolboxa przenosi je wyłącznie spolszcz-lekcje. Oryginały zachowaj, importuj na kopiach. Unity: sam napisz, skompiluj i przetestuj
 plugin BepInEx/C#, jeśli zgodny technicznie. Inne silniki: gotowy instalator
 kopiujący z package (delta tylko wyjątkowo, przy bardzo dużych plikach). Zachowaj sprawdzoną integrację istniejących projektów;
 uzasadnione fallbacki opisuje package. Kontrola offline nie potwierdza runtime.
