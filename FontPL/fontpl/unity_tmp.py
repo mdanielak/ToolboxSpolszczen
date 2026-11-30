@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 
 from . import tmp_atlas as ta
-from .tmp_format import is_font_asset
 from .polish import ALL
+from .tmp_format import is_font_asset
 
 BUNDLE_SIGNATURES = (b"UnityFS", b"UnityWeb", b"UnityRaw")
 

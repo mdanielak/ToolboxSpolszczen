@@ -1665,7 +1665,8 @@ class P2RegressionTests(unittest.TestCase):
             read=lambda: SimpleNamespace(m_Name="GameFont", m_FontData=raw_font),
         )
         fb_tree = {
-            "m_Name": "FallbackTMP", "m_FaceInfo": {"m_PointSize": 32}, "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_Name": "FallbackTMP", "m_FaceInfo": {"m_PointSize": 32},
+            "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
             "m_AtlasRenderMode": 4165, "m_AtlasPopulationMode": 1,
             "m_GlyphTable": [], "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
         }
@@ -1675,7 +1676,8 @@ class P2RegressionTests(unittest.TestCase):
             read_typetree=lambda *_: fb_tree,
         )
         dyn_tree = {
-            "m_Name": "LevelTMP", "m_FaceInfo": {"m_PointSize": 32}, "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
+            "m_Name": "LevelTMP", "m_FaceInfo": {"m_PointSize": 32},
+            "m_AtlasWidth": 32, "m_AtlasHeight": 32, "m_AtlasPadding": 5,
             "m_AtlasRenderMode": 4165, "m_AtlasPopulationMode": 1,
             "m_GlyphTable": [], "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
             "m_SourceFontFile": {"m_FileID": 1, "m_PathID": 10},
@@ -1947,8 +1949,9 @@ class PreviewSheetTests(unittest.TestCase):
     """Jeden arkusz podglądu TMP dla ``tmp-podglad`` i ``unity-napraw``."""
 
     def test_rows_stack_and_unreadable_atlas_is_skipped_only_on_request(self):
-        import numpy as np
         from unittest import mock
+
+        import numpy as np
 
         from fontpl import unity_tmp
         good = unity_tmp.FontAsset("Dobry", 1, {}, None)

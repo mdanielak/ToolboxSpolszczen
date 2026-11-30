@@ -30,8 +30,8 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .polish import ALL
 from . import tmp_format
+from .polish import ALL
 
 CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
 TEXT_FIELDS = ("m_fontAsset", "m_Font")          # TMP_Text, UI.Text (w m_FontData)

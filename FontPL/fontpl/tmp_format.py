@@ -9,7 +9,7 @@ używać zarówno skanowanie gry (``unity_game``), jak i edycja atlasów (``tmp_
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 # GlyphRenderMode z TextCore. Pole odległości: SDF, SDF8, SDF16, SDF32, SDFAA, SDFAA_HINTED.
 # Bez pola: RASTER 4118, RASTER_HINTED 4122, SMOOTH 4117, SMOOTH_HINTED 4121.

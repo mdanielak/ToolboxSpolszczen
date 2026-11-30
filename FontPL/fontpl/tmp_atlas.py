@@ -27,11 +27,17 @@ import numpy as np
 from fontTools.ttLib import TTFont
 
 from . import coverage as cov
-from .tmp_format import (  # noqa: F401 - is_old_format/characters to część interfejsu modułu
-    HINTED_MODES, ROUNDED_MODES, SDF_MODES, atlas_info, atlas_render_mode, characters, is_old_format,
-)
 from .polish import BY_CHAR, Mark
 from .render import sdf
+from .tmp_format import (
+    HINTED_MODES,
+    ROUNDED_MODES,
+    SDF_MODES,
+    atlas_info,
+    atlas_render_mode,
+    characters,
+    is_old_format,
+)
 
 SUPERSAMPLE = 8
 SUPERSAMPLE_BUDGET = 192   # docelowy rozmiar kafelka w nadpróbkowanych pikselach
