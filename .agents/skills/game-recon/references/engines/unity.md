@@ -32,6 +32,13 @@ Szczegóły i zakres potwierdzenia: [cases/bloomtown.md](cases/bloomtown.md). To
 - **Pozostały tmp może być hard linkiem backupu.** Linux/amd64 RC6 usuwa tylko znane zwykłe pliki robocze po preflight całej paczki i ponownym sprawdzeniu ich stanu; używa unlink, nie obcięcia wspólnego inode. Próba sztucznych pozostałości zachowała pierwszy backup i poprawnie odtworzyła/cofnęła 62 zasoby. Nie jest to dowód odporności na awarię zasilania; flock RC6 nie chroni przed starym RC5 ani grą.
 - **Pomiar lokalny nie diagnozuje karty SD.** RC6 dodał postęp per etap i grupowanie syncfs (Linux/amd64); lokalny cykl i ponowienie bez zapisów przeszły, lecz poprawa czasu na Steam Deck jest NIEPOTWIERDZONA. Nie przypisuj długiego oczekiwania fsync bez pomiaru etapu; syncfs może czekać także na inne programy. Identyfikuj badany wariant hashem, jeśli pod tą samą nazwą RC przebudowano helper.
 
+## Curious Expedition 2 — Addressables i fallback TMP SDF w resources.assets (2026-11-08)
+
+Szczegóły: [cases/curious-expedition-2.md](cases/curious-expedition-2.md), Unity 2020.3.14f1 / IL2CPP x64 / Steam / Windows + Steam Deck.
+
+- **Addressables bez CRC:** Bundle `872221cd279792b7be5ef2da8bc5036a.bundle` w `StreamingAssets/aa` przechowuje pliki językowe CSV (`official.csv`, `ui.csv`, `entities.csv` — 9 966 wierszy). Czysta podmiana TextAssetów przez UnityPy w slocie angielskim działa bez naruszania pozostałych języków i bez konieczności ruszania kodu binarnego gry.
+- **Wstrzyknięcie dynamicznego fallbacku bez zmiany rozmiaru pliku:** Europejskie statyczne atlasy TMP SDF w `resources.assets` miały tylko 5/18 znaków PL. Zamiast przebudowywać atlasy, wykorzystano obecny w grze natywny obiekt `LiberationSans SDF - Fallback` (pid 10455, tryb DYNAMIC z kompletem 18/18 PL w TTF). Podmiana jednego zduplikowanego/nieużywanego slotu azjatyckiego w `m_FallbackFontAssetTable` fontów bazowych na pid 10455 (ta sama długość bajtowa) włącza generowanie brakujących glifów SDF w runtime w całej grze.
+
 ## Preferencja pakowania toolboxa (2026-10-19)
 
 Dla nowego spolszczenia Unity najpierw rozważ BepInEx portable: niezależny plugin, zasoby PL i loader do rozpakowania w folderze gry. Mono i IL2CPP wymagają różnych loaderów i hooków; Windows pod Protonem wymaga odpowiedniego bootstrapu. Nie podmieniaj całej gry, jeśli plugin runtime może wstrzyknąć teksty i fonty. Jeśli potrzeba patchowania serializowanych assetów i nie ma sprawdzonego sposobu dostępu w runtime, zastosuj delta lub istniejący bezpieczny copy-installer; zapisz dlaczego. Szczegóły `package/references/bepinex-portable.md`. Ten wybór jest polityką pakowania, nie potwierdzeniem kompatybilności konkretnej gry.

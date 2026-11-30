@@ -69,6 +69,7 @@ Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x
 - `cases/axiom-verge.md` — MonoGame/FNA, XNB SpriteFont, tekst w ZIP w EXE.
 - `cases/day-of-the-tentacle-remastered.md` — Double Fine LPAK, ClassicLoc, credits binarne, MXT5.
 - `cases/shovel-knight.md` — silnik C++ Yacht Club, PAK + BMFont, błąd ycToUpper.
+- `cases/coromon.md` — Solar2D (Corona SDK), Lua 5.1 w resource.car, fonty Kroeger 18/18 PL.
 - `cases/mina-the-hollower.md` — silnik C++ Yacht Club (nowszy): YCD `*.pak.yc`, arkusze STB, `.font.yc`, makra mówców z odmianą.
 - `cases/ion-fury.md` — EDuke32/Build: CON + DEF localization, fonty ART tilefont.
 - `cases/gra-flash-1.md` — Flash AS2 / SWF: FFDec, Ruffle, fonty osadzone.
