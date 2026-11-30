@@ -5,6 +5,8 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 
 ## Kalki i frazeologia
 
+- Różne tłumaczenia tej samej repliki w równoległych wariantach nagrania — po poprawieniu idiomu wyszukaj repliki w innych wariantach sceny i sprawdź ich kontekst — 1 gra
+
 - „zgaduję” (I guess) — „chyba”, „pewnie”, „no to…” — wyjściowa lista toolboxa (+ Chrono Trigger)
 - „pozwól mi” (let me) — „daj, że…”, „zaraz…”, „sprawdzę” — wyjściowa lista
 - „mam na myśli” (I mean) — „to znaczy”, „chodzi mi o to, że” — wyjściowa lista

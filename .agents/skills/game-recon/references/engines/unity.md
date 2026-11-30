@@ -232,7 +232,7 @@ Szczegóły i dowody: [cases/enigma-of-fear.md](cases/enigma-of-fear.md). Unity 
 - `cases/blue-prince.md` — IL2CPP + XUnity.AutoTranslator; statyczne TMP SDF przebudowane z natywnego TTF.
 - `cases/emberville-demo.md` — Unity 6, Unity Localization & Addressables, dynamiczny TMP.
 - `cases/enigma-of-fear.md` — Unity 6 IL2CPP, I2 Localization, TMP SDF + wsadowe tekstury DXT1/5 w .resS.
-- `cases/fallen-aces.md` — Mono; teksty w zewnętrznych TXT + `ldstr`; poprawka 5 TMP w `data.unity3d`.
+- `cases/fallen-aces.md` — Unity 6000.3 Mono, zewnętrzne TXT i szablony TMP, 4 atlasy łatane w runtime przez BepInEx. Wniosek dla hooków Harmony: ustal klasę deklarującą odziedziczoną metodę i dopasuj do niej typ `__instance`. Operacje na typie pochodnym poprzedź sprawdzeniem typu.
 - `cases/fran-bow.md` — Mono + Harmony na `TMP_Text`; fallback TMP z dynamicznego `Font` + podzbiór TTF; tekstury `SpriteRenderer`/`Image` z `textures.bin`.
 - `cases/monster-sanctuary.md` — Mono; własna baza LocaData w MonoBehaviour; fonty 2D Toolkit.
 - `cases/monster-train.md` — I2 Localization + Ink (cz. 1 serii); TMP statyczne.
