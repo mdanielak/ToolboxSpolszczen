@@ -1,5 +1,6 @@
 """Prevent the packaging workflow from outsourcing plugin/delta coding to the user."""
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,49 @@ class WorkflowInstructionsTests(unittest.TestCase):
                 for jargon in ('zastany', 'snapshot', 'operacji', 'ratunkow', 'przt'):
                     self.assertNotIn(jargon, text)
                 self.assertIn('ODINSTALOWANIE', text)
+
+
+class EvaluationSkillTests(unittest.TestCase):
+    def test_final_evaluation_skill_is_wired_into_every_workflow(self):
+        skill = (ROOT / '.agents/skills/ocen-spolszczenie-smart/SKILL.md').read_text(encoding='utf-8')
+        for marker in ('docs/REVIEW-RRRR-MM-DD.md', 'Jakość tłumaczenia', 'Wierność', 'Klimat',
+                       'Technikalia', '1–10'):
+            self.assertIn(marker, skill)
+        self.assertTrue((ROOT / '.agents/skills/ocen-spolszczenie-smart/templates/REVIEW-ocena.md').is_file())
+        for workflow in WORKFLOWS:
+            self.assertEqual(process_stages(read(workflow))[-1], ('ocen-spolszczenie-smart', 'reviewer'), workflow)
+
+
+ROLES = {'translator', 'fonts', 'reviewer', 'helper', 'expert'}
+
+
+def process_stages(text):
+    """Łańcuch etapów /spolszcz z workflow providera jako lista (etap, rola lub None).
+
+    Workflow są pisane osobno pod każdy model (inne narzędzia, inne sformułowania),
+    ale kolejność etapów, bramek i ról ma być ta sama.
+    """
+    flat = ' '.join(text.replace('`', '').replace('**', '').split())
+    chain = flat[flat.index('game-recon →'):]
+    chain = chain[:re.search(r'ocen-spolszczenie-smart(\s*\([^()]*\))?', chain).end()]  # ostatni etap + jego nawias
+    stages = []
+    for step in chain.split('→'):
+        roles = [word for group in re.findall(r'\(([^()]*)\)', step)
+                 for word in re.split(r'[\s,;]+', group) if word in ROLES]
+        name = re.sub(r'\s*\([^()]*\)', '', step).strip()
+        stages.append((name, roles[0] if roles else None))
+    return stages
+
+
+class ProcessStructureTests(unittest.TestCase):
+    def test_every_provider_workflow_has_the_same_stages_gates_and_roles(self):
+        reference = process_stages(read(WORKFLOWS[0]))
+        self.assertIn(('bramka 1', None), reference)
+        self.assertIn(('translate — kalibracja 5–10% gry', 'translator'), reference)
+        self.assertIn(('fontpl-v2', 'fonts'), reference)
+        for workflow in WORKFLOWS[1:]:
+            with self.subTest(workflow=workflow):
+                self.assertEqual(process_stages(read(workflow)), reference)
 
 
 if __name__ == '__main__':

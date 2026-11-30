@@ -27,7 +27,7 @@ translate (translator) — kalibracja 5–10% gry (UI + początek gry) → impor
 spolszcz-review (reviewer, tylko zakres kalibracji) → zmiany glosariusza i tabeli Postacie → bramka 1
 (akceptacja fontu, poprawek i wniosków kalibracji) → nałożenie → translate — reszta (ta sama sesja,
 z wnioskami) → integracja i walidacja → spolszcz-review (reviewer, od pierwszej nieprzejrzanej partii) → decyzje użytkownika →
-nałożenie poprawek i ponowna walidacja/integracja → package → spolszcz-lekcje → ocen-spolszczenie-smart (reviewer; ocena 1–10 do docs/REVIEW-<data>.md).
+nałożenie poprawek (orchestrator lub helper) i ponowna walidacja/integracja → package → spolszcz-lekcje → ocen-spolszczenie-smart (reviewer; ocena 1–10 do docs/REVIEW-<data>.md).
 
 Końcowe review obejmuje cały przekład po zakończeniu tłumaczenia (zakres kalibracji jest już
 przejrzany), przed finalnym wydaniem.
