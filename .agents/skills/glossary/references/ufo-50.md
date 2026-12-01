@@ -1,29 +1,8 @@
-# Glosariusz główny — UFO 50 (System LX i konwencje wspólne)
+# Glosariusz główny — UFO 50 · 1.0.0-rc8 · 2026-12-01
 
-Każda gra z kolekcji (`01`–`50`) oraz system biblioteki (`00`) ma własny glosariusz w `translation/games/<NN>/glossary.md` oraz własny folder roboczy `translation/games/<NN>/`. Poniższe zasady i terminy systemowe obowiązują spójnie w całej kolekcji.
-
-## Postacie (System / Biblioteka LX)
-*(W systemie `00` brak mówiących postaci fabularnych; postacie mówiące występują w poszczególnych grach `01`–`50` i są zapisywane w ich lokalnych plikach `translation/games/<NN>/glossary.md`.)*
-
-| Postać | Rodzaj | Do gracza / do innych | Ton | Odmiana |
-|---|---|---|---|---|
-| — | — | — | — | — |
-
-## Zasady ogólne
-1. **Wielkie litery (CAPS)**: w oryginale niemal wszystkie teksty UI i wiele gier pisane są wielkimi literami (`UPPERCASE`) z uwagi na czytelność fontów pikselowych 8×8. Zachowuj wielkość liter jak w `en.json` dla danego klucza (jeśli EN jest CAPS → PL CAPS z polskimi znakami `ĄĆĘŁŃÓŚŹŻ`; jeśli EN ma mieszaną wielkość liter → PL normalnie).
-2. **Limity `*_lim`, `*_wl`, `*_wc` (`limits.json`)**:
-   - `lim` = maksymalna liczba znaków w jednej linii / polu.
-   - `wl` = maksymalna liczba linii; `wc` = maksymalna szerokość linii w znakach.
-   - Tłumaczenie musi mieścić się w limitach z `limits.json` (z ewentualnym marginesem tylko tam, gdzie UI wyraźnie ma zapas, ale domyślnie ściśle przestrzegamy `lim` / `wl`×`wc`).
-3. **Tokeny i placeholdery**: zachowuj bez zmian `*`, `**`, `@`, `#`, `[1]`, `[2]`, `{0}`, `{1}`, `{D}`, `{L}`, `{R}`, `{U}`.
-4. **Nazwy własne gier i firm fikcyjnych**:
-   - `UFO SOFT`, `LX SYSTEMS`, `LX`, `UFO 50` — bez tłumaczenia.
-   - Tytuły 50 gier (np. `BARBUTA`, `MORTOL`, `VELGRESS`, `GRIMSTONE`, `NIGHT MANOR`, `MINI & MAX`) — zostają w oryginale (chyba że glosariusz danej gry stanowi inaczej).
-
-## Słownik wspólny (System LX i cele gier)
+Słownik wspólny dla Systemu LX. Każda gra ma własny glosariusz w projekcie.
 
 | EN | PL | Uwagi |
-|---|---|---|
 | LIBRARY | BIBLIOTEKA | Ekran wyboru 50 gier |
 | TERMINAL | TERMINAL | Konsola kodów LX |
 | MILESTONES | OSIĄGNIĘCIA | Nagrody w bibliotece |

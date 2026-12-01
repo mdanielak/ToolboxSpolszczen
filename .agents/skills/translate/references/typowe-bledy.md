@@ -31,3 +31,9 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Dryf płci i rejestru (`pan`/`pani` ↔ `ty`) w drugich połowach długich bloków w płaskim słowniku bez kolumny mówcy — przypisuj przedziały ID do par mówca↔rozmówca i weryfikuj końcówki 1./2. osoby skryptem — Mindcop
 - Kopiowanie powtarzalnych kwestii szablonowych (np. okazywanie dowodów, formuły aresztowania) bez dostosowania rodzaju gramatycznego i formy grzecznościowej do adresata — sprawdzaj wystąpienia w kontekście każdego NPC — Mindcop
 - Niesprawdzone ciągi tekstowe zahardkodowane bezpośrednio w kodzie/skryptach poza główną tabelą tłumaczeń — po ukończeniu korpusu wykonuj statyczną inspekcję zasobów pod kątem pozostałych napisów gracza — Mindcop
+
+## Układ i szerokość tekstu
+
+- Ucięte nagłówki i kwestie w polach o kilku wierszach — sprawdź łamanie na granicach słów, zwłaszcza gdy napis trafia dokładnie w limit. Najpierw usuń zbędne słowa i użyj krótkich pełnych wyrazów — 1 gra
+- Znaki łudząco podobne w wersalikach, np. litera spoza oczekiwanego alfabetu — sprawdź zestaw znaków, także akcenty i obce nazwy — 1 gra
+- Rodzaj adresata niespójny w obrębie powitania i dialogu — porównaj wołacz z końcówkami czasowników i sprawdź, do kogo mówi postać — 1 gra

@@ -37,6 +37,20 @@ dodane dają `?`. Nie zakładaj, że `.yy` w katalogu gry to artefakty deweloper
 Eksportowany plik (np. `translation_*_english.ini`) może być starszy niż żywy wielojęzyczny INI. Porównaj zbiór ID i treść sekcji
 docelowej z żywym plikiem, zanim zaczniesz tłumaczyć; ID nieobecne w tłumaczeniu zostaną w grze po angielsku.
 
+## Fonty sprite’owe i dostęp do danych w Windows
+
+W buildzie UFO 50 Steam 23016581 funkcja `font_add_sprite_ext` ignoruje
+`yorig`. Wyższy sprite z pełnym tłem może przykryć sąsiednią linię przy stałym
+odstępie. Odtwórz ciasny ekran w grze i uwzględnij teksturę, metryki oraz wybór
+fontu w kodzie. Przy wyjątkach dla jednej sceny lub podgry sprawdź, czy font
+jest globalny, i rozważ odrębny uchwyt zamiast globalnej zmiany metryk.
+
+Gdy runner zgłasza brak poprawnego `data.win`, mimo zgodnej sumy pliku, sprawdź
+DACL w docelowym katalogu jako konto uruchamiające grę. Przeniesienie z katalogu
+tymczasowego na tym samym woluminie może przenieść jego ograniczone ACL. W tym
+przypadku zapis do istniejącego pliku zachował dostęp z dziedziczenia.
+Szczegóły: `cases/ufo-50.md`.
+
 ## Przypadki (indeks: `cases/INDEX.md`)
 - `cases/crypt-custodian.md` — YYC; test kanarka aktywnego INI; fonty bitmapowe przez UMT.
 - `cases/islets.md` — VM; wielojęzyczny INI; nowy chunk w data.win → crash, rekord in-place działa; Scribble czyta glify z `.yy`; nieaktualny eksport tekstu.
