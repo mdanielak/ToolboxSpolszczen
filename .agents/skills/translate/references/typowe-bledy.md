@@ -18,7 +18,7 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Nieodmienione imiona i nazwy własne — odmieniaj wg glosariusza (np. „Hugona”) — wyjściowa lista
 - Przyimek wymuszający przypadek zależny przed nieodmiennym tagiem imienia (`<NAME_*>`) — omijaj przyimek lub użyj formy w mianowniku — Chrono Trigger
 - Niespójna forma zwracania się postaci (ty / pan / pani) między scenami — ustal w glosariuszu — wyjściowa lista
-- Rodzaj gramatyczny mówiącego niezgodny z postacią — sprawdzaj kontekst sceny — wyjściowa lista
+- Rodzaj gramatyczny mówiącego niezgodny z postacią — sprawdzaj kontekst sceny — wyjściowa lista (+ Final Fantasy IV 3D)
 - Angielskie cudzysłowy "…" w PL — „…” — wyjściowa lista
 - „niesamowicie” jako fałszywy przyjaciel dla *eerie* w kontekście grozy/zbrodni — „upiornie”, „nieswojo”, „przerażająco” — Murders on the Yangtze River
 - Liczba mnoga rzeczowników niepoliczalnych (np. *ashes* → „popioły” zamiast „popiół”, gdy chodzi o popiół z papieru) — Murders on the Yangtze River
@@ -27,7 +27,8 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Pomylenie/przesunięcie kwestii między sąsiednimi kluczami w długiej serii podobnych linii cutscenki — sprawdzaj dokładnie treść EN każdego klucza przy wklejaniu — UFO 50
 - Nazwy kluczowych przedmiotów fabularnych z imionami obcymi (np. *Noah's Lute*) bez ustalonej polskiej odmiany w glosariuszu — wpisuj od razu pełną formę dopełniaczową (np. „Lutnia Noego”), aby uniknąć wahań w dalszych rozdziałach — Final Fantasy III (3D Remake)
 - Przeoczenie powtarzalnych fraz w dalszych rozdziałach po poprawce w kalibracji — po kalibracji przeszukuj cały korpus pod kątem poprawionej frazy — Final Fantasy III (3D Remake)
-- Warianty i synonimy terminów z glosariusza w długich aktach (np. inne tłumaczenie nazwy własnej lub mechaniki niż ustalone) — przy review i po zmianach glosariusza sprawdzaj cały korpus grepem pod kątem konkurencyjnych form — Chained Echoes (+ Mindcop)
+- Warianty i synonimy terminów z glosariusza w długich aktach (np. inne tłumaczenie nazwy własnej lub mechaniki niż ustalone, albo dosłowne tłumaczenie nazwy lokacji będącej zwykłym słowem) — przy review i po zmianach glosariusza sprawdzaj cały korpus grepem pod kątem konkurencyjnych form oraz wszystkich kopii powtarzających się scen — Chained Echoes (+ Mindcop, Final Fantasy IV 3D)
+- Odwrócenie dopełnienia i narzędnika w metaforze/zdaniu (np. „karmiąc X paszczą Y” zamiast „karmiąc X-ami paszczę Y”) — przy poetyckich lub złożonych konstrukcjach weryfikuj role składniowe rzeczowników wobec EN — Final Fantasy IV (3D Remake)
 - Dryf płci i rejestru (`pan`/`pani` ↔ `ty`) w drugich połowach długich bloków w płaskim słowniku bez kolumny mówcy — przypisuj przedziały ID do par mówca↔rozmówca i weryfikuj końcówki 1./2. osoby skryptem — Mindcop
 - Kopiowanie powtarzalnych kwestii szablonowych (np. okazywanie dowodów, formuły aresztowania) bez dostosowania rodzaju gramatycznego i formy grzecznościowej do adresata — sprawdzaj wystąpienia w kontekście każdego NPC — Mindcop
 - Niesprawdzone ciągi tekstowe zahardkodowane bezpośrednio w kodzie/skryptach poza główną tabelą tłumaczeń — po ukończeniu korpusu wykonuj statyczną inspekcję zasobów pod kątem pozostałych napisów gracza — Mindcop

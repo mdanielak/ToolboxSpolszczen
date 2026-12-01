@@ -79,3 +79,4 @@ Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x
 - `cases/chrono-trigger.md` — Cocos2d-x (`ARC1` LCG-XOR + gzip); tekst `Localize/en/msg/*.txt`; szyfrowany TTF `string_2.bin` (Blowfish-CBC, bez `EBDT`/`EBLC`).
 - `cases/wildermyth.md` — Java / libGDX (`wildermyth.jar`): natywne `.properties` `_pl`, dynamiczny `RuntimeSkin` (`incremental=true` + `PixmapPacker` 2048) z TTF uzupełnionych przez `FontPL`.
 - `cases/final-fantasy-iii-3d.md` — własny port C++ (SDL2 + Windows GDI): luźne `files/*.msd` (`MSDA`), patch `FF3_Win32.exe` omijający `libiconv` dla UTF-8, natywna obsługa PL przez `DrawTextW(DEFAULT_GUI_FONT)`.
+- `cases/final-fantasy-iv-3d.md` — własny port C++ (SDL2 + Windows GDI): `babil_*.msd` (`MSDA` UTF-16LE), `SSAM` (`CAST_EVENT_MSD.dat` LZ10, `MSG_SPECULATION.dat`), natywna obsługa PL przez `MultiByteToWideChar(CP_UTF8)` + `DrawTextW` bez patcha EXE.
