@@ -518,7 +518,7 @@ def font_matches_atlas(ttf, tree: dict, probe: str = "aenoH") -> bool:
     """Czy font daje te same metryki, co glify już obecne w atlasie (ta sama wersja kroju)."""
     from . import tmp_atlas
     have = tmp_atlas.characters(tree)
-    glyphs = tmp_atlas._normalized_glyphs(tree, 0)
+    glyphs = tmp_format.glyphs(tree, 0)
     _, _, pad, point_size, _, _ = tmp_atlas.atlas_info(tree)
     tiles = tmp_atlas.render_tiles(ttf, [c for c in probe if ord(c) in have],
                                    point_size, pad, tmp_atlas.atlas_render_mode(tree))

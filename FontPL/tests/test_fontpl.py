@@ -1317,7 +1317,7 @@ class P2RegressionTests(unittest.TestCase):
                                            "width": float(r["m_Width"]), "height": float(r["m_Height"]),
                                            "xOffset": m["m_HorizontalBearingX"], "yOffset": m["m_HorizontalBearingY"],
                                            "xAdvance": m["m_HorizontalAdvance"], "scale": 1.0})
-        self.assertTrue(tmp_atlas.is_old_format(old))
+        self.assertTrue(tmp_atlas.tmp_format.is_old_format(old))
         self.assertIn(ord("a"), tmp_atlas.characters(old))
         a_before = tmp_atlas.glyph_tile(old, atlas, next(x for x in old["m_glyphInfoList"] if x["id"] == ord("a")))
         tiles, _ = tmp_atlas.tiles_from_atlas(old, atlas, "ąć")
@@ -2007,14 +2007,13 @@ class TmpFormatTests(unittest.TestCase):
         self.assertFalse(tmp_format.is_font_asset(None))
 
     def test_game_scan_reports_old_format_like_tmp_list(self):
-        from fontpl import tmp_atlas, tmp_format, unity_game
+        from fontpl import tmp_format, unity_game
         entry = unity_game._tmp_entry(self.OLD, "level0", 5, "aą", {})
         self.assertTrue(entry.old_format)
         self.assertEqual(entry.render_mode, tmp_format.atlas_render_mode(self.OLD))
         self.assertEqual(entry.render_mode, 4118)  # renderMode 2 starego TMP = RASTER
         self.assertEqual((entry.atlas, entry.padding, entry.point_size), ("64x32", 4, 24.0))
         self.assertEqual(entry.missing, "ą")
-        self.assertIs(tmp_atlas.is_old_format, tmp_format.is_old_format)
 
 
 class PreviewSheetTests(unittest.TestCase):

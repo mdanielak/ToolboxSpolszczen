@@ -19,7 +19,7 @@ import numpy as np
 
 from . import tmp_atlas as ta
 from .polish import ALL
-from .tmp_format import is_font_asset
+from .tmp_format import is_font_asset, is_old_format
 
 BUNDLE_SIGNATURES = (b"UnityFS", b"UnityWeb", b"UnityRaw")
 
@@ -46,7 +46,7 @@ class FontAsset:
 
     @property
     def old_format(self) -> bool:
-        return ta.is_old_format(self.tree)
+        return is_old_format(self.tree)
 
     def missing(self, chars: str = ALL) -> str:
         have = ta.characters(self.tree)
