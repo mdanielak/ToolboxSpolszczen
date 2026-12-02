@@ -16,10 +16,14 @@ Przeczytaj ANALIZA.md i odpowiednie know-how silnika. Wyciągnij tekst dla gracz
 ## Unity (Mono) bez typetree
 
 Gdy `read_typetree()` w UnityPy rzuca błędami (assety bez zapisanego typetree), nie zgaduj
-offsetów ręcznie: skopiuj `templates/unity_mono_no_typetree.py` do `tools/` projektu. Szablon
-czyta układ pól MonoBehaviour z metadanych `Assembly-CSharp.dll` statycznie i daje kandydatów
-w `raw_extracted.json` + literały `#US`. Listę `--skip-class` i offsety TMP/UI.Text dopasuj
-do gry (sprawdź na jednym znanym obiekcie). Kwalifikacja tekstów jak niżej.
+offsetów ręcznie: skopiuj `templates/unity_mono_no_typetree.py` do `tools/` projektu i podaj
+`--data` jako cały katalog `*_Data` (skrypty MonoScript leżą zwykle w innym pliku niż obiekty).
+Szablon najpierw odtwarza typetree z `Managed/*.dll` generatorem UnityPy (TypeTreeGeneratorAPI
+z `requirements-tools.txt`), a gdy go brak albo zawiedzie dla obiektu — czyta układ pól
+z metadanych `Assembly-CSharp.dll` statycznie. Wynik: kandydaci w `raw_extracted.json` + literały
+`#US`; stdout podaje, ile obiektów odczytał generator, a ile parser. Listę `--skip-class` dopasuj
+do gry; offsety TMP/UI.Text liczą się tylko bez generatora (sprawdź je na jednym znanym obiekcie).
+`--bez-generatora` wymusza sam parser, np. do porównania. Kwalifikacja tekstów jak niżej.
 
 ## Tekst w DLL i kodzie gry
 

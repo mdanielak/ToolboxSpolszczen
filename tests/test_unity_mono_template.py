@@ -39,6 +39,11 @@ class UnityMonoTemplateTests(unittest.TestCase):
         self.assertEqual((items, pos), ([1, 0, 1], 8))
         self.assertEqual(self.mono.read_unity_val(buf, pos, ('string',), None)[0], 'dalej')
 
+    def test_typetree_strings_skip_monobehaviour_header(self):
+        tree = {'m_Name': 'DialogueBox', 'm_Script': {'m_PathID': 7}, 'm_Enabled': 1,
+                'title': 'Witaj', 'lines': [{'text': 'Raz'}, {'text': ' '}], 'count': 3}
+        self.assertEqual(self.mono.typetree_strings(tree), [('title', 'Witaj'), ('lines[0].text', 'Raz')])
+
     def test_unityengine_value_types_are_not_object_references(self):
         cli = SimpleNamespace(typerefs={1: ('UnityEngine', 'KeyCode'), 2: ('UnityEngine', 'Sprite'),
                                         3: ('UnityEngine', 'SomeStruct')})

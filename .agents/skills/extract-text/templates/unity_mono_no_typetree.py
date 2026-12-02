@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
-"""Tekst z gier Unity (Mono) BEZ typetree: statyczny parser metadanych CLI + dekoder MonoBehaviour.
+"""Tekst z gier Unity (Mono) BEZ typetree: generator typetree z DLL gry, a w zapasie parser CLI.
 
 Kiedy: ``data.unity3d``/``*.assets`` nie mają zapisanego typetree (UnityPy
 ``read_typetree()`` rzuca błędami), więc pól MonoBehaviour nie da się odczytać
-po nazwach. Układ pól bierzemy wtedy z metadanych .NET w ``Assembly-CSharp.dll``
-(tabele TypeDef/Field/CustomAttribute), czytanych statycznie - bez
-``Assembly.Load`` i bez uruchamiania kodu gry. Pochodzenie: Milki Delivery
+po nazwach. Układ pól bierzemy wtedy z DLL gry, bez ``Assembly.Load`` i bez
+uruchamiania kodu gry:
+
+1. ``TypeTreeGenerator`` z UnityPy (pakiet TypeTreeGeneratorAPI, ten sam co w FontPL)
+   odtwarza typetree z ``Managed/*.dll`` - pola po nazwach, także TMP/UI.Text bez offsetów;
+2. gdy generatora brak albo zawiedzie dla obiektu: statyczny parser metadanych .NET
+   (tabele TypeDef/Field/CustomAttribute) i dekoder bajtów poniżej. Pochodzenie: Milki Delivery
 (Unity 6), lekcja w ``game-recon/references/engines/cases/milki-delivery.md``.
 
     python unity_mono_no_typetree.py --data GAME_Data/data.unity3d \
         --dll GAME_Data/Managed/Assembly-CSharp.dll -o translation/ \
         [--skip-class SaveManager --skip-class ...] [--tmp-offset 56] [--uitext-offset 112]
+        [--bez-generatora]   # tylko parser CLI, np. do porównania wyników
 
 Wynik: ``raw_extracted.json`` (źródło, path_id, nazwa obiektu, ścieżka pola,
 tekst) i ``us_strings.json`` (literały ze sterty ``#US``). To są KANDYDACI -
 kwalifikacja (tekst gracza / techniczny) należy do etapu extract-text.
 
-Ograniczenia: obsługiwane typy pól to prymitywy, string, tablice/List<T>,
-struktury z tego samego DLL, PPtr i podstawowe typy UnityEngine; reszta
-przerywa dekodowanie obiektu (licznik błędów w stdout). Offsety ``m_text``
+Ograniczenia parsera CLI (zapas): obsługiwane typy pól to prymitywy, string,
+tablice/List<T>, struktury z tego samego DLL, PPtr i podstawowe typy UnityEngine;
+reszta przerywa dekodowanie obiektu (licznik błędów w stdout). Offsety ``m_text``
 w TextMeshProUGUI i UI.Text zależą od wersji Unity/TMP - domyślne są z Unity 6;
 przy innej wersji sprawdź je na jednym znanym obiekcie (wynik powinien być
 czytelnym tekstem). Wymaga ``UnityPy``.
@@ -428,6 +433,33 @@ def collect_strings(val, prefix, out):
 
 
 DEFAULT_SKIP: set[str] = set()
+# Nagłówek każdego MonoBehaviour w typetree: nie są to pola skryptu gry.
+MB_HEADER = {"m_GameObject", "m_Enabled", "m_Script", "m_Name", "m_EditorHideFlags", "m_EditorClassIdentifier"}
+
+
+def typetree_strings(tree: dict) -> list[tuple[str, str]]:
+    """(ścieżka pola, tekst) z typetree MonoBehaviour, bez pól nagłówka."""
+    found: list[tuple[str, str]] = []
+    for key, value in tree.items():
+        if key not in MB_HEADER:
+            collect_strings(value, key, found)
+    return found
+
+
+def load_generator(env, data: Path):
+    """Generator typetree z DLL gry albo (None, powód). Wymaga pakietu TypeTreeGeneratorAPI."""
+    try:
+        from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
+    except ImportError:
+        return None, "brak pakietu TypeTreeGeneratorAPI"
+    data_dir = data if data.is_dir() else data.parent
+    try:
+        version = next(iter(env.objects)).assets_file.unity_version
+        generator = TypeTreeGenerator(version)
+        generator.load_local_game(str(data_dir.parent))
+    except Exception as exc:  # np. IL2CPP albo nieobsługiwana wersja Unity
+        return None, f"{type(exc).__name__}: {exc}"
+    return generator, ""
 
 
 def _read_len_string(raw, t_off):
@@ -452,12 +484,30 @@ def main():
                     help="offset m_text w TextMeshProUGUI za nazwą obiektu (Unity 6: 56)")
     ap.add_argument("--uitext-offset", type=int, default=112,
                     help="offset m_Text w UI.Text za nazwą obiektu (Unity 6: 112)")
+    ap.add_argument("--bez-generatora", action="store_true",
+                    help="nie używaj TypeTreeGenerator; tylko parser CLI i offsety TMP/UI.Text")
     args = ap.parse_args()
     import UnityPy
 
     clis = {dll.stem: CLIMetadata(dll) for dll in args.dll}
     skip = set(args.skip_class) if args.skip_class is not None else DEFAULT_SKIP
     env = UnityPy.load(str(args.data))
+    generator, why = (None, "wyłączony (--bez-generatora)") if args.bez_generatora else load_generator(env, args.data)
+    if generator is not None:
+        env.typetree_generator = generator
+    print("Generator typetree: " + ("tak" if generator is not None else f"nie - {why}; parser CLI"))
+    decoder = defaultdict(int)  # ile obiektów odczytał generator, a ile parser CLI
+
+    def from_tree(obj):
+        """Typetree obiektu z generatora albo None (wtedy zapasowa ścieżka)."""
+        if generator is None:
+            return None
+        try:
+            tree = obj.read_typetree()
+        except Exception:
+            return None
+        decoder["generator"] += 1
+        return tree
 
     script_map = {}
     for obj in env.objects:
@@ -485,19 +535,29 @@ def main():
             extracted.append({"source": source, "path_id": obj.path_id, "name": obj_name,
                               "field": field, "en": text})
 
-        if asm == "Unity.TextMeshPro" and cls == "TextMeshProUGUI":
-            txt = _read_len_string(raw, off + args.tmp_offset)
+        ui = {("Unity.TextMeshPro", "TextMeshProUGUI"): ("TextMeshProUGUI", "m_text", args.tmp_offset),
+              ("UnityEngine.UI", "Text"): ("UnityEngine.UI.Text", "m_Text", args.uitext_offset)}.get((asm, cls))
+        if ui:
+            source, field, offset = ui
+            tree = from_tree(obj)
+            if tree is not None:
+                txt = tree.get(field)
+                txt = txt if isinstance(txt, str) and txt.strip() else None
+            else:
+                txt = _read_len_string(raw, off + offset)
             if txt:
-                add("TextMeshProUGUI", "m_text", txt)
-        elif asm == "UnityEngine.UI" and cls == "Text":
-            txt = _read_len_string(raw, off + args.uitext_offset)
-            if txt:
-                add("UnityEngine.UI.Text", "m_Text", txt)
+                add(source, field, txt)
         elif asm in clis and cls not in skip:
+            tree = from_tree(obj)
+            if tree is not None:
+                for fpath, s in typetree_strings(tree):
+                    add(cls, fpath, s)
+                continue
             cli = clis[asm]
             td_idx = cli.name_to_td.get((ns, cls))
             if not td_idx:
                 continue
+            decoder["parser CLI"] += 1
             pos = off
             try:
                 for fn, fblob in cli.get_serialized_fields(td_idx):
@@ -511,7 +571,7 @@ def main():
             except Exception as e:  # nieobsługiwany typ pola: liczymy, idziemy dalej
                 errors[f"{cls}: {e}"] += 1
 
-    print(f"Kandydatów: {len(extracted)}")
+    print(f"Kandydatów: {len(extracted)}; obiekty: " + (", ".join(f"{k} {v}" for k, v in decoder.items()) or "0"))
     by_src = defaultdict(int)
     for item in extracted:
         by_src[item["source"]] += 1
