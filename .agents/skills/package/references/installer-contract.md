@@ -14,8 +14,10 @@ Instalator ma **po prostu działać** z grą ze Steam, GOG i Epic.
    pomarańczowy komunikat „zainstalowano, ale może nie działać”. Bez twardej odmowy.
    Nie licz sum całego payloadu ani wyników.
 4. **Instalacja**: postęp `[i/N] Instaluję: plik`; przed pierwszym nadpisaniem
-   kopia oryginału w `<gra>/.<slug>-pl/base/` (nigdy nienadpisywana), pliki nowe
-   zapisane w `added.txt`.
+   kopia oryginału w `<gra>/.<slug>-pl/base/`, pliki nowe zapisane w `added.txt`.
+   SHA-256 skopiowanych plików, które podmieniają oryginał, trafia do `installed.tsv`.
+   Kopię w `base/` odświeża się tylko wtedy, gdy plik w grze nie ma żadnej z tych sum
+   (gra go zaktualizowała). Pliki podmienia się przez kopię `*.pl-tmp` i zmianę nazwy.
 5. **Wynik**: zielony sukces / pomarańczowe ostrzeżenie / czerwony błąd z
    podpowiedzią i ścieżką logu. Kod wyjścia 0/1 (2 = anulowano). Okno nie znika
    przed przeczytaniem wyniku.

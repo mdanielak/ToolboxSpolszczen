@@ -23,7 +23,7 @@ Definicje ról leżą w `.claude/agents/*.md` (`model` i `effort` we frontmatter
 | Rola | Model / effort | Przeznaczenie |
 |---|---|---|
 | **Orchestrator** | zalecany `opus` | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx, paczka ZIP |
-| **`translator`** | `opus` / `medium` | Sekwencyjny przekład w jednej ciągłej sesji (`SendMessage` na kolejne zakresy) |
+| **`translator`** | `opus` / `medium` | Sekwencyjny przekład w jednej ciągłej sesji (`SendMessage` na kolejne zakresy; w dużych grach nowa sesja na porcję) |
 | **`fonts`** | `opus` / `medium` | Polskie glify (FontPL), metryki, atlasy TMP/SDF i ładowanie runtime |
 | **`expert`** | `opus` / `high` *(na żądanie)* | Trudne blokady (nieznany format, crash gry, niedziałający plugin) |
 | **`reviewer`** | `opus` / `low` | Przegląd EN↔PL (`docs/REVIEW.md`) i końcowe `/ocen-spolszczenie-smart` |

@@ -71,6 +71,17 @@ class InstallAllTests(unittest.TestCase):
         self.assertIn('zmienionych plików: 0', all_games.stdout)
         self.assertEqual(set(game.rglob('toolbox-backup-*')), backups_after_install)
 
+    def test_all_games_reports_preserved_local_engine_note(self):
+        game = self.game('Gra z lekcją')
+        self.assertEqual(self.tool('--claude', '--projekt', str(game)).returncode, 0)
+        note = game / '.claude/skills/game-recon/references/engines/unity.md'
+        note.write_bytes(b'lokalna lekcja')
+        result = self.tool('--wszystkie-gry', '--katalog', str(self.games))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('zachowano lokalne (bez aktualizacji):', result.stdout)
+        self.assertIn('unity.md', result.stdout)
+        self.assertEqual(note.read_bytes(), b'lokalna lekcja')
+
     def test_legacy_agents_md_block_migrates_without_clobbering_other_provider(self):
         game = self.game('Gra legacy')
         self.assertEqual(self.tool('--all', '--projekt', str(game)).returncode, 0)

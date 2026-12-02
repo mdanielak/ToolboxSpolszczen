@@ -25,7 +25,7 @@ Orchestrator rejestruje role z `.agents/subagents.json` przez `define_subagent` 
 | **Orchestrator** | **Gemini 4 Hydrogen** | Tak | Rekonesans, ekstrakcja, glosariusz, integracja, kompilacja BepInEx, paczka ZIP |
 | **`fonts`** | `pro` (**Gemini 4 Argon**) | Tak | Polskie glify (FontPL), metryki, atlasy TMP/SDF i ładowanie runtime |
 | **`expert`** | `pro` (**Gemini 4 Argon**, tylko na żądanie) | Tak | Trudne blokady (nieznany format, crash gry, niedziałający plugin) |
-| **`translator`** | `inherit` (**Gemini 4 Hydrogen**) | Tak | Sekwencyjny przekład w jednej ciągłej sesji (`conversationId` + `send_message`) |
+| **`translator`** | `inherit` (**Gemini 4 Hydrogen**) | Tak | Sekwencyjny przekład w jednej ciągłej sesji (`conversationId` + `send_message`; w dużych grach nowa sesja na porcję) |
 | **`reviewer`** | `inherit` (**Gemini 4 Hydrogen**) | Tak | Przegląd EN↔PL (`docs/REVIEW.md`, `docs/review-fixNN.json`) i `ocen-spolszczenie-smart` |
 | **`helper`** | `flash` | Tak | Małe poprawki z zatwierdzonego `REVIEW.md`, `commit`/`push` na wyraźne polecenie |
 | **`research`** *(wbudowany)* | `inherit` (**Gemini 4 Hydrogen**, read-only) | Nie | Ciężki statyczny rekonesans dekompilatów i zasobów |

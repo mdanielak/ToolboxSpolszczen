@@ -40,16 +40,16 @@ def installed(project):
 
 
 def run(project, providers, *, update, change_source, quiet=False):
-    """Uruchom instalatory po kolei; zwróć listę (nazwa, błąd lub None, liczba zmian)."""
+    """Uruchom instalatory po kolei; zwróć listę (nazwa, błąd lub None, wynik instalatora)."""
     results = []
     for name, module in providers:
         output = io.StringIO()
         try:
             with contextlib.redirect_stdout(output) if quiet else contextlib.nullcontext():
                 result = module.install(project, update=update, change_source=change_source)
-            results.append((name, None, result.get('changed', 0)))
+            results.append((name, None, result))
         except (OSError, ValueError) as error:
-            results.append((name, str(error), 0))
+            results.append((name, str(error), {}))
             break
     return results
 
@@ -117,8 +117,14 @@ def update_all(args):
             continue
         results = run(project, providers, update=True, change_source=args.zmien_zrodlo, quiet=True)
         errors = [(name, error) for name, error, _ in results if error]
-        changed = sum(count for _, _, count in results)
+        changed = sum(result.get('changed', 0) for _, _, result in results)
         print(f'{"BŁĄD" if errors else "OK  "} {project.name}  [{names}]  zmienionych plików: {changed}')
+        # Wyjście instalatorów jest tu wyciszone: pokaż to, czego toolbox w grze nie zaktualizował.
+        for name, _, result in results:
+            if result.get('preserved'):
+                print(f'     {name}: zachowano lokalne (bez aktualizacji): ' + ', '.join(result['preserved']))
+            if result.get('orphans'):
+                print(f'     {name}: pliki usunięte z toolboxa (usuń ręcznie): ' + ', '.join(result['orphans']))
         for name, error in errors:
             print(f'     {name}: {error}', file=sys.stderr)
         failures += bool(errors)

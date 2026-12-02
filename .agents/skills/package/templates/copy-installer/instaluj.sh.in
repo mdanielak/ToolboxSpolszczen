@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Instalator spolszczenia: znajdź grę, zrób kopię oryginałów, skopiuj pliki.
 # Odinstalowanie przywraca kopię. Wymaga tylko bash, cp, mkdir, rm
-# (opcjonalnie sha256sum do sprawdzenia wersji gry).
+# (opcjonalnie sha256sum: sprawdzenie wersji gry i wykrycie aktualizacji gry).
 set -u
 shopt -s nullglob dotglob globstar
 @@CONFIG@@
@@ -141,6 +141,27 @@ read_added() {  # wynik w tablicy ADDED (plik added.txt + stare wpisy "-<TAB>śc
 }
 in_added() { local item; for item in "${ADDED[@]}"; do [[ $item == "$1" ]] && return 0; done; return 1; }
 
+sha_of() { local hash; hash=$(sha256sum -- "$1") || return 1; hash=${hash#\\}; printf '%s' "${hash:0:64}"; }
+
+declare -A INSTALLED=() RECORDED=() STALE=()
+read_installed() {  # installed.tsv: "SHA-256<TAB>ścieżka" każdej wersji pliku, którą skopiował instalator
+    local state=$1 line
+    [[ -f $state/installed.tsv ]] || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        [[ $line == *$'\t'* ]] || continue
+        INSTALLED[$line]=1; RECORDED[${line#*$'\t'}]=1
+    done < "$state/installed.tsv"
+}
+find_stale() {  # STALE: pliki, które gra podmieniła po instalacji (np. aktualizacja Steam) = nowe oryginały
+    local base=$1 name hash
+    for name in "${FILES[@]}"; do
+        [[ -f $base/$name && -f $GAME/$name && -n ${RECORDED[$name]:-} ]] || continue
+        hash=$(sha_of "$GAME/$name") || continue
+        [[ -n ${INSTALLED[$hash$'\t'$name]:-} ]] || STALE[$name]=1
+    done
+}
+
 version_differs() {
     local base=$1 i name file hash
     if ! command -v sha256sum > /dev/null; then
@@ -150,7 +171,7 @@ version_differs() {
     local differs=1
     for i in "${!CHECK_FILES[@]}"; do
         name=${CHECK_FILES[$i]}
-        file="$base/$name"; [[ -f $file ]] || file="$GAME/$name"
+        file="$base/$name"; [[ -f $file && -z ${STALE[$name]:-} ]] || file="$GAME/$name"
         if [[ ! -f $file ]]; then say "Brak pliku gry: $name"; differs=0; continue; fi
         say "Sprawdzam wersję gry: $name"
         hash=$(sha256sum -- "$file") || { differs=0; continue; }
@@ -161,10 +182,13 @@ version_differs() {
 }
 
 install() {
-    local state="$GAME/.$SLUG-pl" base="$GAME/.$SLUG-pl/base" name i=0 source target backup
+    local state="$GAME/.$SLUG-pl" base="$GAME/.$SLUG-pl/base" name i=0 source target backup hash
     for name in "${FILES[@]}"; do
         [[ -f $PACKAGE/GameFiles/$name ]] || fail "W paczce brakuje pliku GameFiles/$name. Rozpakuj całe archiwum i spróbuj ponownie."
     done
+    local hashing=0
+    command -v sha256sum > /dev/null && hashing=1
+    if (( hashing )); then read_installed "$state"; find_stale "$base"; fi
     if (( ${#CHECK_FILES[@]} )) && version_differs "$base"; then
         say 'Uwaga: ta wersja gry różni się od wersji, dla której przygotowano spolszczenie.' "$C_ORANGE"
         say 'Spolszczenie może nie działać poprawnie.' "$C_ORANGE"
@@ -173,11 +197,17 @@ install() {
         OTHER_VERSION=1
     fi
     mkdir -p -- "$state" || fail "Nie można utworzyć $state"
+    # Bez sha256sum nie zapisujemy sum, więc stary zapis nie może wskazać fałszywie „nowego oryginału”.
+    (( hashing )) || rm -f -- "$state/installed.tsv" || fail "Nie można usunąć $state/installed.tsv"
     read_added "$state"
     for name in "${FILES[@]}"; do
         i=$((i + 1))
         say "[$i/${#FILES[@]}] Instaluję: $name"
         source="$PACKAGE/GameFiles/$name"; target="$GAME/$name"; backup="$base/$name"
+        if [[ -n ${STALE[$name]:-} ]]; then
+            say "Gra zaktualizowała ten plik - odświeżam kopię oryginału: $name"
+            cp -p -- "$target" "$backup" || fail "Nie udało się odświeżyć kopii: $name"
+        fi
         if [[ ! -e $backup ]] && ! in_added "$name"; then
             if [[ -f $target ]]; then
                 mkdir -p -- "$(dirname -- "$backup")" && cp -p -- "$target" "$backup" || fail "Nie udało się zrobić kopii: $name"
@@ -186,7 +216,18 @@ install() {
                 ADDED+=("$name")
             fi
         fi
-        mkdir -p -- "$(dirname -- "$target")" && cp -- "$source" "$target" || fail "Nie udało się skopiować: $name"
+        # Suma tylko dla plików podmieniających oryginał, zapisana przed kopiowaniem:
+        # przerwana instalacja zostawia w grze tylko wersję już zapisaną.
+        if (( hashing )) && [[ -f $backup ]]; then
+            hash=$(sha_of "$source") || fail "Nie udało się policzyć sumy: $name"
+            if [[ -z ${INSTALLED[$hash$'\t'$name]:-} ]]; then
+                printf '%s\t%s\n' "$hash" "$name" >> "$state/installed.tsv" || fail "Nie udało się zapisać listy plików"
+                INSTALLED[$hash$'\t'$name]=1
+            fi
+        fi
+        # Kopia obok i podmiana: w grze nigdy nie zostaje urwany plik.
+        mkdir -p -- "$(dirname -- "$target")" && cp -- "$source" "$target.pl-tmp" && mv -f -- "$target.pl-tmp" "$target" \
+            || { rm -f -- "$target.pl-tmp"; fail "Nie udało się skopiować: $name"; }
         # skrypty startowe (np. run_bepinex.sh) muszą być wykonywalne; ZIP rozpakowany
         # w menedżerze plików często gubi to prawo
         [[ $name == *.sh ]] && { chmod +x -- "$target" || fail "Nie udało się nadać prawa uruchamiania: $name"; }

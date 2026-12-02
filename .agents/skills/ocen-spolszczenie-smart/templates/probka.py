@@ -38,6 +38,9 @@ def load_rows(adapter: Path):
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(adapter.parent))
     spec.loader.exec_module(module)
+    if not callable(getattr(module, "load", None)):
+        # review_tools.py bez działającego adaptera: jego własny opis błędu zamiast „NoneType”.
+        raise SystemExit(f"błąd: {getattr(module, 'ADAPTER_ERROR', f'{adapter} nie ma funkcji load()')}")
     return [(str(k), str(en), str(pl)) for k, en, pl in module.load()]
 
 
@@ -113,7 +116,10 @@ def build(rows, names, characters, n, seed, scene_pattern=None):
     per_scene = max(6, min(window, quota["sceny"] // 6))
     windows = []
     dialog = [r for r in usable if scene_pattern is None or scene_pattern.search(r[1])]
-    for start in range(0, max(0, len(dialog) - per_scene), max(1, per_scene // 2)):
+    starts = list(range(0, len(dialog) - per_scene + 1, max(1, per_scene // 2)))
+    if starts and starts[-1] != len(dialog) - per_scene:
+        starts.append(len(dialog) - per_scene)  # ostatnie okno, żeby koniec dialogów też był w puli
+    for start in starts:
         chunk = dialog[start:start + per_scene]
         if sum(len(r[2].split()) >= 3 for r in chunk) < per_scene * 0.75:
             continue

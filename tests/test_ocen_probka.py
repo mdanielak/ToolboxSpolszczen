@@ -58,6 +58,22 @@ class ProbkaTests(unittest.TestCase):
         speakers = {r['EN'].split()[0] for r in first if r['grupa'] == 'postacie'}
         self.assertEqual(speakers, {'AVA', 'BOB'})
 
+    def test_dialog_as_long_as_one_scene_still_gives_scene_group(self):
+        # 11 wierszy = dokładnie jedno okno sceny przy domyślnym --n 200; dawniej range() go pomijał.
+        (self.root / 'tools/review_tools.py').write_text(
+            'def load():\n    return [[f"DIAL_{i}", f"Ava says line {i} to you.", f"Ava mówi zdanie {i} do ciebie."]'
+            ' for i in range(11)]\n', encoding='utf-8')
+        self.assertIn('sceny', {r['grupa'] for r in self.run_sample('s.tsv')})
+
+    def test_missing_adapter_gives_clear_error(self):
+        (self.root / 'tools/review_tools.py').write_text(
+            'load = None\nADAPTER_ERROR = "brak tools/review_adapter.py (test)"\n', encoding='utf-8')
+        result = subprocess.run([sys.executable, '-B', str(SCRIPT), '-o', str(self.root / 'x.tsv')],
+                                cwd=self.root, capture_output=True, text=True, encoding='utf-8', timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('brak tools/review_adapter.py (test)', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
     def test_glossary_names_ignores_markdown_table_headers(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('probka', SCRIPT)

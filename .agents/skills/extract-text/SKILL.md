@@ -5,10 +5,11 @@ description: Wyciągnij tekst gry do edytowalnych plików bez narzuconego format
 
 # extract-text
 
-Przed próbką i przekładem dopasuj raz adapter
-`../spolszcz-review/templates/review_tools.py` do formatu gry oraz składni tagów
-i placeholderów. Zachowaj go w `tools/review_tools.py`; posłuży do walidacji
-partii w translate i do końcowego review. Nie zastępuj gotowego adaptera przykładem JSON.
+Przed próbką i przekładem skopiuj `../spolszcz-review/templates/review_tools.py`
+i `review_adapter.py` do `tools/` i dopasuj raz **adapter** (`tools/review_adapter.py`)
+do formatu gry oraz składni tagów i placeholderów; `review_tools.py` zostaw bez zmian.
+Posłuży do walidacji partii w translate i do końcowego review. Nie zastępuj gotowego
+adaptera przykładem JSON.
 
 Przeczytaj ANALIZA.md i odpowiednie know-how silnika. Wyciągnij tekst dla gracza do translation/ zachowując natywny CSV/JSON/XML/YAML/TXT/PO lub najprostszy format zapewniający poprawny import. Oryginały pozostaw bez zmian; wzorzec EN trzymaj osobno od plików PL. Zachowaj identyfikatory i kontekst pozwalający na import. Nie tłumacz nazw technicznych, ścieżek i metadanych. Narzędzia eksportu/importu trzymaj w tools/. Zapisz krótkie instrukcje powtórzenia w docs/EKSTRAKCJA.md. Nie zakładaj, że wszystkie strings są tekstem dla gracza.
 

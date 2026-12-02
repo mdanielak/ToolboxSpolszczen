@@ -186,12 +186,8 @@ Samo utworzenie ZIP nie potwierdza kompatybilności z grą ani Protonem.
 '''
     # make_overlay preflight checked both names before either file was added.
     overlay['CZYTAJ_MNIE.txt'] = (instructions.encode('utf-8-sig'), False)
-    manifest = {'format': 'BepInEx-portable-overlay-v1', 'title': title,
-                'platform': platform,
-                'pl_asset_bundles': sorted(p for p in overlay if p.casefold().endswith('.bundle')),
-                'files': {key: {'sha256': sha256(raw), 'size': len(raw)}
-                          for key, (raw, executable) in sorted(overlay.items())}}
-    manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+    manifest_bytes = (json.dumps(_manifest(title, platform, overlay), indent=2, ensure_ascii=False)
+                      + '\n').encode('utf-8')
     overlay['manifest.json'] = (manifest_bytes, False)
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_suffix('.zip.part')

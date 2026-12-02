@@ -8,7 +8,7 @@ i wywołuje się je narzędziem `Agent` (`subagent_type` = nazwa roli):
 
 - `translator` (Opus, effort medium): sekwencyjny przekład EN→PL całego zleconego zakresu
   w **jednej ciągłej sesji**. Kolejne zakresy i dogrywki w tej samej rozmowie przekazuj przez
-  `SendMessage` do tego samego agenta, zamiast powoływać nowego.
+  `SendMessage` do tego samego agenta, zamiast powoływać nowego. Wyjątek: duże gry (niżej).
 - `fonts` (Opus, effort medium): polskie glify (FontPL), metryki, atlasy TMP/SDF, ładowanie fontów.
 - `expert` (Opus, effort high, **tylko na żądanie**): nieznany format binarny, crash po integracji,
   plugin C#/Harmony/BepInEx niedziałający po dwóch próbach, sprzeczne dowody. Przekaż opis blokady,
@@ -80,6 +80,12 @@ Nie uruchamiaj DLL gry do odczytu tekstów.
 - Nie kopiuj partii tłumaczenia do raportu orchestratora. Nie zmieniaj natywnego formatu na
   JSONL/bazę dla wygody agenta. Glosariusz zawiera ustalone terminy, nie cały tekst.
 - Długie przebiegi (budowa, testy) uruchamiaj w tle i czekaj na powiadomienie.
+- **Duże gry (`tools/review_tools.py rozmiar` wypisuje `tryb: duża gra`):** resztę gry tłumacz
+  porcjami (rozdział/akt lub wielkość z `rozmiar`; szczegóły w skillu `translate`). Po każdej porcji: `reviewer` w trybie kroczącym →
+  nałożenie `zalecana` **bez pytania użytkownika** → glosariusz → `tools/archiwizuj_review.py --wykonaj`.
+  Następną porcję zlecaj **nowym** wywołaniem `Agent` (`subagent_type: translator`), nie
+  `SendMessage` do starego. Pozycje „do decyzji” odkładaj do końcowego review, które kończy się
+  rundą użytkownika (`AskUserQuestion`) i nałożeniem dopiero po jego zgodzie.
 
 Partia nie kończy zlecenia: waliduj, zapisz, przejdź dalej. Po etapie wykonaj następny objęty
 zleceniem. Zatrzymaj się na wymaganej decyzji, rzeczywistej blokadzie lub końcu zakresu.

@@ -109,6 +109,21 @@ class InstallCoreTests(unittest.TestCase):
             self.assertEqual((game / installed).read_bytes(), (source / rel).read_bytes())
             self.assertNotIn(str(installed), result['preserved'])
 
+    def test_file_removed_from_toolbox_is_reported_not_deleted(self):
+        for name, module, game in self.each_provider():
+            source = self.fake_source(module, name)
+            removed = Path('.agents/skills/translate/references/typowe-bledy.md')
+            self.install(module, game, source=source)
+            (source / removed).unlink()
+            installed = self.skill(module, 'translate/references/typowe-bledy.md')
+            result = self.install(module, game, source=source, update=True)
+            self.assertEqual(result['orphans'], [installed.as_posix()])
+            self.assertTrue((game / installed).is_file())
+            # Zgłaszany przy każdej aktualizacji, aż autor usunie go ręcznie.
+            self.assertEqual(self.install(module, game, source=source, update=True)['orphans'], [installed.as_posix()])
+            (game / installed).unlink()
+            self.assertEqual(self.install(module, game, source=source, update=True)['orphans'], [])
+
     def test_engine_note_with_local_lesson_is_preserved_after_hash_install(self):
         for name, module, game in self.each_provider():
             source = self.fake_source(module, name)

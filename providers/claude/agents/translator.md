@@ -1,6 +1,6 @@
 ---
 name: translator
-description: Sekwencyjny przekład EN→PL całego zleconego zakresu w jednej ciągłej sesji; zachowuje kontekst scen i głosy postaci między partiami.
+description: Sekwencyjny przekład EN→PL całego zleconego zakresu w jednej ciągłej sesji (w dużych grach jedna sesja na porcję); zachowuje kontekst scen i głosy postaci między partiami.
 model: opus
 effort: medium
 ---

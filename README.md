@@ -30,7 +30,8 @@ flowchart TD
     subgraph R2 ["Etap 2 — Pełny przekład i końcowy przegląd"]
         direction LR
         D["4. Reszta gry [translator]
-        ta sama sesja, z wnioskami"]
+        ta sama sesja, z wnioskami
+        (duża gra: porcje + review kroczący)"]
         E["5. Integracja
         kopie + walidacja skryptem"]
         F["6. Review [reviewer]
@@ -164,7 +165,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instaluj-toolbox.ps1 --wsz
 sh ./instaluj-toolbox.sh --wszystkie-gry --katalog ~/Workspace
 ```
 
-Notatki o silnikach i przypadkach gier są aktualizowane tylko wtedy, gdy nie mają lokalnych dopisków (kontrola hashy w manifeście). Instalator nie usuwa plików, które zniknęły ze źródła.
+Notatki o silnikach i przypadkach gier są aktualizowane tylko wtedy, gdy nie mają lokalnych dopisków (kontrola hashy w manifeście). Instalator nie usuwa plików, które zniknęły ze źródła, ale wypisuje je przy każdej aktualizacji, dopóki nie usuniesz ich ręcznie. `--wszystkie-gry` przy każdej grze pokazuje też notatki zachowane lokalnie (bez aktualizacji).
 
 ---
 
@@ -200,9 +201,9 @@ Szczegóły konfiguracji i narzędzi danego providera: [Antigravity](providers/a
 ### Zasady wydań, migracji i review
 - **Format wydania:**
   - **Unity → portable ZIP BepInEx** (agent analizuje grę, pisze plugin C#, kompiluje DLL i pakuje ZIP z instalatorem).
-  - **Inne silniki → prosty instalator kopiujący** ([szablon](.agents/skills/package/templates/copy-installer/README.md)): szuka gry (Steam, GOG, Epic), robi kopię oryginałów, przy innej wersji pyta `[T/n]`. Delta tylko wyjątkowo przy bardzo dużych plikach.
+  - **Inne silniki → prosty instalator kopiujący** ([szablon](.agents/skills/package/templates/copy-installer/README.md)): szuka gry (Steam, GOG, Epic), robi kopię oryginałów (odświeżaną, gdy aktualizacja gry nadpisała spolszczenie), przy innej wersji pyta `[T/n]`. Delta tylko wyjątkowo przy bardzo dużych plikach.
 - **CZYTAJ_MNIE dla gracza:** jeden szablon bez żargonu `templates/CZYTAJ_MNIE.txt` w `package` (`references/czytaj-mnie.md`).
-- **Kalibracja (`spolszcz`):** 5–10% gry (UI + początek) → `spolszcz-review` tego zakresu → aktualizacja glosariusza i tabeli **Postacie** → bramka 1 → reszta gry w tej samej sesji tłumacza.
+- **Kalibracja (`spolszcz`):** 5–10% gry (UI + początek) → `spolszcz-review` tego zakresu → aktualizacja glosariusza i tabeli **Postacie** → bramka 1 → reszta gry w tej samej sesji tłumacza. Duże gry (`review_tools.py rozmiar` → `tryb: duża gra`): reszta porcjami, każda w nowej sesji tłumacza, z przeglądem kroczącym nakładanym bez pytania; pozycje „do decyzji” czekają na końcowe review i zgodę użytkownika.
 - **Krótkie dokumenty:** po zamkniętej rundzie `tools/archiwizuj_review.py --wykonaj` przenosi nałożone tabele i `review-fixNN.json` do `docs/archiwum/`; `docs/POSTEP.md` trzyma stan bieżący i 3 ostatnie wpisy.
 - **Nagłówki PL (`deprecated-spolszcz-header-jpg`):** wyłączone z domyślnego procesu; uruchamiane tylko ręcznie (`$deprecated-spolszcz-header-jpg`).
 - **Migracja do BepInEx (`spolszcz-migruj-bepinex`):** odzyskuje dane PL ze starego projektu/delt, buduje plugin i nowy ZIP obok starego instalatora delta.

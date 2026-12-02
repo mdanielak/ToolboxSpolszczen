@@ -22,7 +22,7 @@ Uruchamiaj `codex` z katalogu gry (w razie pytania o zaufanie projektu zaakceptu
 
 - Główna sesja (`.codex/config.toml`): `gpt-6.2-sol` (medium), `agents.max_concurrent_threads_per_session = 1`.
 - Role w `.codex/agents/*.toml`: `translator` (`gpt-6.2-sol` medium), `fonts` (`gpt-6.2-sol` high), `reviewer` (`gpt-6.2-sol` low), `helper` (`gpt-6-luna` medium).
-- Jeden aktywny wykonawca naraz; orchestrator przekazuje zadanie przez ścieżki, ID i zgody, czeka na wynik i zamyka zakończonego agenta przed kolejną rolą. `translator` utrzymuje jedną sesję między partiami.
+- Jeden aktywny wykonawca naraz; orchestrator przekazuje zadanie przez ścieżki, ID i zgody, czeka na wynik i zamyka zakończonego agenta przed kolejną rolą. `translator` utrzymuje jedną sesję między partiami (w dużych grach nowa sesja na porcję).
 - Walidacja partii skryptem: `python -B tools/review_tools.py validate [LIMIT [OD DO]]`.
 
 ## Testy i referencje

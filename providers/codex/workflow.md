@@ -16,7 +16,8 @@ współbieżność, ale sam nie zapobiega zapisom rodzica — przestrzegaj przek
 Przekazuj repo, zadanie, dozwolone pliki, zakres ID, ścieżki dokumentów, zgody
 i kryterium ukończenia. Bez pełnej historii rozmowy i bez wklejania całych plików.
 Translator dostaje cały zlecony zakres i sam czyta partie; utrzymuj jego sesję
-między partiami. Nie twórz osobnego agenta dla każdego rozdziału. Zamknij agenta
+między partiami. Nie twórz osobnego agenta dla każdego rozdziału (wyjątek: duże gry,
+niżej). Zamknij agenta
 po zakończeniu etapu, aby zwolnić jedyny slot. Po utracie sesji odtwórz kontekst
 z dokumentów i sprawdzonych ID, nie tłumacz ponownie gotowych fragmentów.
 
@@ -63,6 +64,14 @@ Używaj wyszukiwania po ID, ograniczonych zakresów oraz liczników/błędów wa
 Nie kopiuj partii tłumaczenia do raportu orchestratora. Nie zmieniaj native
 formatu na JSONL/bazę tylko dla wygody agenta. Glosariusz zawiera ustalone terminy,
 a nie cały tekst. Dobieraj partie do scen i rozmiaru tekstu, nie tylko liczby linii.
+
+Duże gry (`tools/review_tools.py rozmiar` wypisuje `tryb: duża gra`): resztę gry
+tłumacz porcjami (rozdział/akt lub wielkość z `rozmiar`; szczegóły w skillu
+`translate`). Po każdej porcji zamknij agenta
+translator, uruchom reviewer w trybie kroczącym, nałóż `zalecana` bez pytania
+użytkownika, uzupełnij glosariusz i wykonaj `tools/archiwizuj_review.py --wykonaj`.
+Następną porcję zleć nowemu agentowi translator. Pozycje „do decyzji” odkładaj do
+końcowego review, które kończy się rundą użytkownika i nałożeniem po jego zgodzie.
 
 Partia nie kończy zlecenia: waliduj, zapisz, przejdź dalej. Po etapie wykonaj
 następny objęty zleceniem. Zatrzymaj się na wymaganej decyzji, rzeczywistej

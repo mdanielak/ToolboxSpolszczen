@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Narzędzia przeglądu EN↔PL. Szablon toolboxa ToolboxSpolszczen (skill spolszcz-review).
 
-Skopiuj do <projekt>/tools/review_tools.py i dopasuj sekcję ADAPTER do natywnego
-formatu gry. Reszta skryptu nie zna formatu gry.
+Skopiuj do <projekt>/tools/review_tools.py razem z review_adapter.py i dopasuj tylko
+adapter do natywnego formatu gry. Ten plik nie zna formatu gry i nie edytuje się go w projekcie.
 
+  review_tools.py migruj STARY.py       wydziel sekcję ADAPTER starej kopii do tools/review_adapter.py
+  review_tools.py rozmiar [ADAPTER.py]  objętość tekstu EN (wpisy, słowa, znaki) i tryb tłumaczenia
   review_tools.py batches [ROZMIAR]     liczba partii (tylko wiersze PL != EN)
   review_tools.py show NR [ROZMIAR]     wypisz partię NR: klucz, EN, PL
   review_tools.py completeness         pokaż puste PL i PL == EN do ręcznej oceny
@@ -24,6 +26,7 @@ wszystkie pliki i kopie .<nazwa>.review-*.bak przed podmianą; błędy wywołuj�
 Kopie pozostają obok plików. Po niepełnym cofnięciu/SIGKILL/zaniku zasilania sprawdź
 cały zestaw PL i REVIEW przed wznowieniem; nie jest to transakcja odporna na awarię OS.
 """
+import importlib.util
 import json
 import os
 import re
@@ -36,58 +39,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / 'docs/REVIEW.md'
 
-# --- ADAPTER: dopasuj do projektu -------------------------------------------
-EN = ROOT / 'translation/en/strings.json'
-PL = ROOT / 'translation/pl/strings.json'
+# Adapter formatu gry jest w tools/review_adapter.py (szablon obok tego pliku).
+# Ten plik jest wspólny dla wszystkich gier: aktualizuj go, podmieniając w całości z szablonu.
+ADAPTER = Path(__file__).resolve().parent / 'review_adapter.py'
 
 
-def read_strings(path):
-    def unique(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f'zduplikowany klucz JSON: {key}')
-            result[key] = value
-        return result
-    result = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique)
-    if not isinstance(result, dict):
-        raise ValueError(f'oczekiwano obiektu JSON: {path}')
-    return result
+def load_adapter(path):
+    """Wczytaj adapter po ścieżce, nie po nazwie: kilka projektów w jednym procesie nie dzieli go w sys.modules."""
+    path = Path(path).resolve()
+    sys.path.insert(0, str(path.parent))  # adapter może importować pomocnicze moduły z tools/
+    spec = importlib.util.spec_from_file_location(f'review_adapter_{abs(hash(str(path)))}', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def load():
-    """Zwróć listę wierszy [klucz, EN, PL] w kolejności pliku. Klucz może się powtarzać."""
-    en = read_strings(EN)
-    pl = read_strings(PL)
-    extra = pl.keys() - en.keys()
-    if extra:
-        raise ValueError(f'klucze PL nieobecne w EN: {len(extra)}; przykład: {min(extra)}')
-    return [[k, en[k], pl.get(k, '')] for k in en]
-
-
-def render(rows):
-    """Zwróć {ścieżka: bajty} WSZYSTKICH plików PL, bez zapisu na dysk.
-
-    Zachowaj natywny format, kolejność, kodowanie i końce linii. Zapis wykonuje
-    write_files() razem z REVIEW. Nie przenoś tu dawnego save() zapisującego pliki.
-    """
-    pl = read_strings(PL)
-    for k, _, text in rows:
-        pl[k] = text
-    return {PL: (json.dumps(pl, ensure_ascii=False, indent=2) + '\n').encode('utf-8')}
-
-
-# Dopasuj składnię do gry. Nazwane/numerowane argumenty mogą zmieniać kolejność,
-# anonimowe printf (%s, %d, gwiazdki bez numeru) i format ({}, {:d}) — nie.
-PRINTF = re.compile(
-    r"%(?:(?P<position>[1-9]\d*)\$)?[-+#0']*"
-    r'(?:\d+|\*(?:[1-9]\d*\$)?)?(?:\.(?:\d+|\*(?:[1-9]\d*\$)?))?'
-    r'(?:hh|ll|[hlLjzt])?[diouxXeEfFgGaAcspn]')
-TOKENS = re.compile(r'%%|\{\{|\}\}|\{[^{}]*\}|' + PRINTF.pattern + r'|\\[nrt]|\[[^\[\]]+\]')
-TAG_START = re.compile(r'</?[A-Za-z]')
-TAG = re.compile(r'''<(?P<close>/)?(?P<name>[A-Za-z][\w:.-]*)(?P<attrs>(?:[^<>"']|"[^"]*"|'[^']*')*)>''')
-VOID_TAGS = {'br', 'sprite', 'quad', 'img', 'hr'}
-# --- /ADAPTER ---------------------------------------------------------------
+ADAPTER_NAMES = ('load', 'render', 'PRINTF', 'TOKENS', 'TAG_START', 'TAG', 'VOID_TAGS')
+load = render = None
+ADAPTER_ERROR = ('brak tools/review_adapter.py. Nowy projekt: skopiuj szablon review_adapter.py. '
+                 'Stara kopia z sekcją ADAPTER: zachowaj ją jako tools/review_tools_stary.py i uruchom '
+                 '`review_tools.py migruj tools/review_tools_stary.py`.')
+if ADAPTER.exists():
+    _adapter = load_adapter(ADAPTER)
+    _missing = [name for name in ADAPTER_NAMES if not hasattr(_adapter, name)]
+    if _missing:  # load zostaje None: komendy i probka.py zgłoszą ten błąd zamiast AttributeError
+        ADAPTER_ERROR = f'{ADAPTER} nie definiuje: {", ".join(_missing)} (wzór: szablon review_adapter.py)'
+    else:
+        load, render = _adapter.load, _adapter.render
+        PRINTF, TOKENS, TAG_START, TAG, VOID_TAGS = (
+            _adapter.PRINTF, _adapter.TOKENS, _adapter.TAG_START, _adapter.TAG, _adapter.VOID_TAGS)
 
 GRADES = ('zalecana', 'do decyzji', 'przyjęta', 'odrzucona', 'zmieniona')
 APPLIED = {'zalecana', 'przyjęta', 'zmieniona'}
@@ -125,6 +105,37 @@ def positive_size(size):
     if value <= 0:
         raise ValueError('rozmiar partii musi być dodatnią liczbą całkowitą')
     return value
+
+
+LARGE_GAME_WORDS = 100_000  # powyżej: tryb dużej gry (skill translate)
+PORTION_WORDS = 40_000      # porcja, gdy gra nie ma rozdziałów/aktów
+
+
+def thousands(n):
+    return f'{n:,}'.replace(',', ' ')
+
+
+def plural_portions(n):
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f'{n} porcje'
+    return f'{n} porcja' if n == 1 else f'{n} porcji'
+
+
+def cmd_size(adapter=None):
+    """Policz cały tekst EN niezależnie od stanu PL, więc działa też przed tłumaczeniem.
+
+    ADAPTER (opcjonalnie): dowolny plik z load(), także stara kopia review_tools.py sprzed podziału.
+    """
+    rows = load_adapter(adapter).load() if adapter else load()
+    texts = [en for _, en, _ in rows if en and en.strip()]
+    words = sum(len(en.split()) for en in texts)
+    print('wpisy:', len(texts), 'słowa EN:', words, 'znaki EN:', sum(map(len, texts)))
+    if words > LARGE_GAME_WORDS:
+        portions = -(-words // PORTION_WORDS)
+        print(f'tryb: duża gra, ok. {plural_portions(portions)} po ~{thousands(PORTION_WORDS)} słów'
+              ' (lub rozdziały/akty)')
+    else:
+        print(f'tryb: zwykły (≤ {thousands(LARGE_GAME_WORDS)} słów EN)')
 
 
 def cmd_batches(size=100):
@@ -410,13 +421,24 @@ def cmd_table():
     out = {}
     # Nałożone pliki: odtwarzaj stan sprzed poprawki od najnowszego wstecz.
     state = dict(cur)
+
+    def known(name, items):
+        missing = sorted({k for k, *_ in items} - cur.keys())
+        if missing:
+            raise ValueError(f'{name}: klucze nieobecne w danych gry: {", ".join(missing[:5])}')
+        return items
+
     for name in reversed([n for n, done in marks if done]):
         res = []
-        for k, old, new, grade, why in reversed(proposals(name)):
+        for k, old, new, grade, why in reversed(known(name, proposals(name))):
             after = state[k]
-            if grade in APPLIED and after.count(new) == 1:
+            if grade in APPLIED and new and after.count(new) == 1:
                 before = after.replace(new, old, 1)
                 state[k] = before
+            elif grade in APPLIED:
+                # Usunięcie lub fragment występujący kilka razy: pełnego tekstu sprzed poprawki
+                # nie da się odtworzyć, więc pokaż sam zastąpiony fragment.
+                before = old
             else:  # nienałożona: pokaż propozycję względem ówczesnego tekstu
                 before, after = after, after.replace(old, new, 1)
             res.append((k, mark(before, old), mark(after, new), grade, why))
@@ -424,7 +446,7 @@ def cmd_table():
     # Oczekujące pliki: propozycje względem bieżącego PL.
     for name in [n for n, done in marks if not done]:
         out[name] = [(k, mark(cur[k], old), mark(cur[k].replace(old, new, 1), new), grade, why)
-                     for k, old, new, grade, why in proposals(name)]
+                     for k, old, new, grade, why in known(name, proposals(name))]
 
     def table(name):
         lines = ['| Oryginał | Jest aktualnie | Propozycja | Ocena |', '|---|---|---|---|']
@@ -440,6 +462,30 @@ def cmd_table():
         print(name, 'nałożone' if done else 'propozycje', {g: n for g, n in counts.items() if n})
 
 
+def cmd_migrate(old_path):
+    """Stara kopia (adapter wklejony w review_tools.py) → tools/review_adapter.py.
+
+    Adapter dostaje prelude starego pliku (importy, ROOT, ewentualne sys.path) i sekcję ADAPTER;
+    część ogólną starej kopii pomija. Nie nadpisuje istniejącego adaptera.
+    """
+    target = Path(__file__).resolve().parent / 'review_adapter.py'
+    if target.exists():
+        raise ValueError(f'{target} już istnieje; nie nadpisuję adaptera')
+    text = (ROOT / old_path).read_text(encoding='utf-8')
+    section = re.search(r'^# --- ADAPTER.*?^# --- /ADAPTER[^\n]*\n?', text, re.M | re.S)
+    if not section:
+        raise ValueError(f'{old_path}: brak sekcji # --- ADAPTER … # --- /ADAPTER; przenieś adapter ręcznie')
+    prelude = text[:section.start()]
+    docstring = re.match(r'\s*("{3}|\'{3}).*?\1\s*', prelude, re.S)
+    if docstring:
+        prelude = prelude[docstring.end():]
+    header = f'"""Adapter formatu gry, wydzielony z {Path(old_path).name} przez review_tools.py migruj."""\n'
+    target.write_text(header + prelude + section.group(0), encoding='utf-8')
+    print('zapisano', target)
+    print('Porównaj `validate` i `batches 100` ze starą kopią. Różnica = część ogólna starej kopii była zmieniana:',
+          'usuń review_adapter.py i wróć do starej kopii.')
+
+
 def utf8_stdio():
     """Wyjście przechwycone przez agenta na Windows ma stronę kodową (cp1250), która nie zna m.in. ≠ i →."""
     for stream in (sys.stdout, sys.stderr):
@@ -449,11 +495,13 @@ def utf8_stdio():
 
 if __name__ == '__main__':
     utf8_stdio()
-    commands = {'batches': cmd_batches, 'show': cmd_show, 'check': cmd_check,
+    commands = {'rozmiar': cmd_size, 'batches': cmd_batches, 'show': cmd_show, 'check': cmd_check,
                 'apply': cmd_apply, 'table': cmd_table, 'completeness': cmd_completeness,
-                'validate': cmd_validate}
+                'validate': cmd_validate, 'migruj': cmd_migrate}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
+    if load is None and sys.argv[1] != 'migruj' and sys.argv[1:2] + sys.argv[3:] != ['rozmiar']:
+        sys.exit(f'błąd: {ADAPTER_ERROR}')
     try:
         commands[sys.argv[1]](*sys.argv[2:])
     except (ValueError, TypeError, OSError, RuntimeError) as error:

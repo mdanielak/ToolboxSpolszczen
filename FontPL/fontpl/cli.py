@@ -100,9 +100,22 @@ def cmd_fix(args) -> int:
     except ValueError as exc:
         print(f"BŁĄD     {exc}")
         return 1
+    pairs = [(src, _target(src, args)) for src in _expand(args.fonty)]
+    # Przed jakimkolwiek zapisem: oryginał nadpisuje tylko --w-miejscu (z kopią .orig),
+    # a dwa fonty o tej samej nazwie nie mogą trafić do jednego pliku wyniku.
+    if not args.w_miejscu:
+        seen: dict[str, Path] = {}
+        for src, dst in pairs:
+            if dst.resolve() == src.resolve():
+                print(f"BŁĄD     {src}: wynik nadpisałby oryginał; wskaż inny -o albo użyj --w-miejscu")
+                return 1
+            key = str(dst.resolve()).casefold()
+            if key in seen:
+                print(f"BŁĄD     {src} i {seen[key]} dałyby ten sam plik {dst}; naprawiaj je osobno")
+                return 1
+            seen[key] = src
     failed = False
-    for src in _expand(args.fonty):
-        dst = _target(src, args)
+    for src, dst in pairs:
         if args.w_miejscu:
             backup = src.with_name(src.name + ".orig")
             if not backup.exists():
@@ -183,8 +196,8 @@ def cmd_tmp_patch(args) -> int:
     try:
         results = unity_tmp.patch_file(src, dst, Path(args.ttf) if args.ttf else None, args.asset or None, chars,
                                        spread=args.spread, typetree_from=typetree, replace=args.przebuduj,
-                                       drawn_accents=args.rysowane_akcenty,
-                                       mirror_grave=not args.bez_lustra_grawisu)
+                                       options=Options(drawn_accents=args.rysowane_akcenty,
+                                                       mirror_grave=not args.bez_lustra_grawisu))
     except (ValueError, OSError) as exc:
         print(f"BŁĄD     {src}: {exc}")
         return 1

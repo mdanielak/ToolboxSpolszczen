@@ -676,20 +676,18 @@ def _direct_atlas_mark(
 
 
 def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, spread: float | None = None,
-                     scale: int | None = None, drawn_accents: bool = False,
-                     mirror_grave: bool = True, replace: bool = False) -> tuple[list[Tile], dict[str, str]]:
+                     scale: int | None = None, replace: bool = False,
+                     options=None) -> tuple[list[Tile], dict[str, str]]:
     """Kafelki brakujących liter złożone w atlasie: baza z atlasu + znak z FontPL.
 
     Litera bazowa zostaje piksel w piksel taka, jak w atlasie gry; dorysowany jest
     tylko znak (kreska, kropka, ogonek, kreska ł), dobrany przez FontPL do kroju
     odtworzonego z atlasu (kreski i kropki najchętniej kopiowane wprost z dawców
     w atlasie: ó, é, kropka nad i). Zwraca (kafelki, {znak: skąd znak}).
+    ``options`` (fix.Options) - te same flagi składania co przy naprawie fontu.
     """
-    from . import donors
-    from .compose import Composer
-    from .inspect import report as font_report
+    from .fix import Options, composer_for
     from .polish import parse_chars
-    from .profile import FontProfile
 
     pages = _pages(atlas)
     _, _, pad, point_size, _, _ = atlas_info(t)
@@ -700,15 +698,10 @@ def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, 
         target = 160 if mode in SDF_MODES else 128
         scale = min(max(int(np.ceil(target / ps)), 2 if ps >= 64 else RECONSTRUCT), 16)
     font = reconstruct_font(t, pages, scale)
-    profile = FontProfile(font)
     have = characters(t)
     glyphs = _normalized_glyphs(t, pages[0].shape[0])
     todo = [letter for letter in parse_chars(chars) if replace or ord(letter.char) not in have]
-    donor_chars = "".join(c for pairs in (donors.ACUTE_PAIRS_LOWER, donors.ACUTE_PAIRS_UPPER,
-                                          donors.DOT_PAIRS_LOWER, donors.DOT_PAIRS_UPPER,
-                                          donors.OGONEK_PAIRS, donors.STROKE_PAIRS) for c, _ in pairs)
-    skip = {s.char for s in font_report(font, donor_chars) if not s.ok} | {letter.char for letter in todo}
-    composer = Composer(profile, skip, drawn_accents=drawn_accents, mirror_grave=mirror_grave)
+    composer = composer_for(font, todo, options or Options())
     tiles, sources = [], {}
     for letter in todo:
         base_gid = have.get(ord(letter.base))
@@ -736,7 +729,7 @@ def tiles_from_atlas(t: dict, atlas: np.ndarray | list[np.ndarray], chars: str, 
             mark_px = field_[np.ix_(ys, xs)]
         else:
             mark_px = cover.reshape(h + 2 * pad, ss, w + 2 * pad, ss).mean(axis=(1, 3))
-        direct = _direct_atlas_mark(t, atlas, glyphs, have, profile, scale, mode, pad,
+        direct = _direct_atlas_mark(t, atlas, glyphs, have, composer.p, scale, mode, pad,
                                     letter, method, source, mark, left, top, w, h, mark_px)
         image = direct if direct is not None else (mark_px * 255).round().astype(np.uint8)
         # baza: kafelek z atlasu w swoim miejscu nowej ramki; suma kształtów = maksimum pól

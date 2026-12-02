@@ -244,6 +244,20 @@ class PlayerScenarios:
         self.check(self.play(release, self.game, uninstall=True))
         self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
 
+    def test_reinstall_after_game_update_refreshes_backup(self):
+        self.config['version_check'] = ['Data/tekst PL.txt']
+        release = self.build()
+        self.check(self.play(release, self.game))
+        (self.game / 'Data/tekst PL.txt').write_bytes(b'EN v2')  # aktualizacja gry nadpisała tłumaczenie
+        self.check(self.play(release, self.game, answers='\n'))
+        log = self.last_log(release)
+        self.assertIn('różni się od wersji', log)
+        self.assertIn('odświeżam kopię oryginału', log)
+        self.assertEqual((self.state / 'base/Data/tekst PL.txt').read_bytes(), b'EN v2')
+        self.check(self.play(release, self.game, uninstall=True))
+        self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN v2')
+        self.assertEqual(list(self.game.rglob('*.pl-tmp')), [])
+
     def test_package_extracted_into_game_folder(self):
         release = self.build()
         for item in release.iterdir():

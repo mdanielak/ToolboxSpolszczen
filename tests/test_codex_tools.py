@@ -23,6 +23,7 @@ def load(name, path):
 
 
 review = load('codex_review', SKILLS / 'spolszcz-review/templates/review_tools.py')
+adapter = load('codex_review_adapter', SKILLS / 'spolszcz-review/templates/review_adapter.py')
 builder = load('codex_bepinex', SKILLS / 'package/templates/bepinex-portable/build.py')
 
 
@@ -87,11 +88,11 @@ class CodexValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             en, pl = Path(tmp) / 'en.json', Path(tmp) / 'pl.json'
             en.write_text('{"a":"Hello"}', encoding='utf-8')
-            with mock.patch.object(review, 'EN', en), mock.patch.object(review, 'PL', pl):
+            with mock.patch.object(adapter, 'EN', en), mock.patch.object(adapter, 'PL', pl):
                 for data in ('{"a":"Cześć","a":"Hej"}', '{"a":"Cześć","foreign":"Obcy"}'):
                     pl.write_text(data, encoding='utf-8')
                     with self.assertRaises(ValueError):
-                        review.load()
+                        adapter.load()
 
     def test_command_works_in_project_and_never_changes_data(self):
         import shutil
@@ -100,6 +101,8 @@ class CodexValidationTests(unittest.TestCase):
             script = project / 'tools/review_tools.py'
             script.parent.mkdir()
             shutil.copyfile(SKILLS / 'spolszcz-review/templates/review_tools.py', script)
+            shutil.copyfile(SKILLS / 'spolszcz-review/templates/review_adapter.py',
+                            script.parent / 'review_adapter.py')
             for language, data in (('en', {'a': 'Hello {name}'}), ('pl', {'a': 'Cześć {name}'})):
                 path = project / f'translation/{language}/strings.json'
                 path.parent.mkdir(parents=True)

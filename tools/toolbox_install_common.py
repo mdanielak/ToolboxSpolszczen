@@ -240,6 +240,13 @@ def install(profile, project, *, source, update=False, change_source=False, writ
     receipt = {'format': 1, **profile.manifest_extra, 'source': str(source),
                'files': sorted(path.as_posix() for path in payload), 'preserved': preserved,
                'engine_hashes': dict(sorted(engine_hashes.items()))}
+    # Pliki z poprzedniej instalacji, których toolbox już nie ma: nie usuwamy, tylko zgłaszamy,
+    # aż znikną (lista zostaje w manifeście).
+    old = old_manifest or {}
+    orphans = sorted(name for name in (set(old.get('files', [])) | set(old.get('orphans', []))) - set(receipt['files'])
+                     if (project / name).is_file())
+    if orphans:  # bez pustego pola: manifest starych instalacji zostaje bajt w bajt
+        receipt['orphans'] = orphans
     manifest_data = (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     manifest_path = project / profile.manifest
     if not manifest_path.exists() or manifest_path.read_bytes() != manifest_data:
@@ -264,8 +271,11 @@ def install(profile, project, *, source, update=False, change_source=False, writ
         print(f'Backup: {backup}')
     if preserved:
         print('Zachowane lokalne pliki: ' + ', '.join(preserved))
+    if orphans:
+        print('Pliki usunięte z toolboxa (instalator ich nie kasuje; usuń ręcznie, jeśli zbędne): '
+              + ', '.join(orphans))
     print(profile.finish_hint)
-    return {'changed': len(changes), 'backup': backup, 'preserved': preserved}
+    return {'changed': len(changes), 'backup': backup, 'preserved': preserved, 'orphans': orphans}
 
 
 def installer(profile, default_source):

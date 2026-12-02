@@ -13,6 +13,7 @@ from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / '.agents/skills/spolszcz-review/templates/review_tools.py'
+ADAPTER = SCRIPT.parent / 'review_adapter.py'
 MARKER = '<!-- tabela: docs/review-fix01.json -->'
 
 
@@ -28,6 +29,7 @@ class ReviewToolsTest(unittest.TestCase):
         for directory in ('tools', 'docs', 'translation/en', 'translation/pl'):
             (self.root / directory).mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.root / 'tools/review_tools.py')
+        shutil.copyfile(ADAPTER, self.root / 'tools/review_adapter.py')
         self.en = self.root / 'translation/en/strings.json'
         self.pl = self.root / 'translation/pl/strings.json'
         self.review = self.root / 'docs/REVIEW.md'
@@ -74,6 +76,76 @@ class ReviewToolsTest(unittest.TestCase):
 
     def set_fix(self, key, old, new):
         self.write_json(self.fix, [[key, old, new, 'zalecana']])
+
+    def old_monolith(self):
+        """Stara kopia sprzed podziału: prelude + sekcja ADAPTER + część ogólna w jednym pliku."""
+        adapter = ADAPTER.read_text(encoding='utf-8')
+        section = adapter[adapter.index('# --- ADAPTER'):]
+        return ('"""Stary review_tools."""\nimport json\nimport re\nfrom pathlib import Path\n\n'
+                "ROOT = Path(__file__).resolve().parents[1]\nREVIEW = ROOT / 'docs/REVIEW.md'\n\n"
+                + section + '\n\nGRADES = ()  # część ogólna starej wersji\n')
+
+    def test_missing_adapter_fails_with_migration_hint(self):
+        (self.root / 'tools/review_adapter.py').unlink()
+        result = self.run_tool(False, 'validate')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('review_adapter.py', result.stderr)
+        self.assertIn('migruj', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
+    def test_migrate_extracts_adapter_from_old_monolith(self):
+        adapter = self.root / 'tools/review_adapter.py'
+        expected = self.run_tool(False, 'validate').stdout
+        adapter.unlink()
+        old = self.root / 'tools/review_tools_stary.py'
+        old.write_text(self.old_monolith(), encoding='utf-8')
+        result = self.run_tool(False, 'migruj', 'tools/review_tools_stary.py')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('def render(rows)', adapter.read_text(encoding='utf-8'))
+        self.assertNotIn('GRADES', adapter.read_text(encoding='utf-8'))
+        self.assertEqual(self.run_tool(False, 'validate').stdout, expected)
+        again = self.run_tool(False, 'migruj', 'tools/review_tools_stary.py')
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn('już istnieje', again.stderr)
+
+    def test_migrate_refuses_file_without_adapter_section(self):
+        (self.root / 'tools/review_adapter.py').unlink()
+        old = self.root / 'tools/review_tools_stary.py'
+        old.write_text('def load():\n    return []\n', encoding='utf-8')
+        result = self.run_tool(False, 'migruj', 'tools/review_tools_stary.py')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('ADAPTER', result.stderr)
+        self.assertFalse((self.root / 'tools/review_adapter.py').exists())
+
+    def test_size_reads_old_monolith_given_as_adapter_path(self):
+        (self.root / 'tools/review_adapter.py').unlink()
+        (self.root / 'tools/review_tools_stary.py').write_text(self.old_monolith(), encoding='utf-8')
+        result = self.run_tool(False, 'rozmiar', 'tools/review_tools_stary.py')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('wpisy: 3', result.stdout)
+        self.assertIn('tryb: zwykły', result.stdout)
+
+    def test_size_counts_english_words_before_translation(self):
+        self.write_json(self.en, {'a': 'Hello {name}, my friend', 'b': 'Go', 'empty': '', 'proper': 'Ada'})
+        self.write_json(self.pl, {'a': '', 'b': 'Go', 'empty': '', 'proper': 'Ada'})
+        result = self.run_tool(False, 'rozmiar')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('wpisy: 3', result.stdout)
+        self.assertIn('słowa EN: 6', result.stdout)
+        self.assertIn('znaki EN: 28', result.stdout)
+        self.assertIn('tryb: zwykły', result.stdout)
+
+    def test_size_switches_to_large_game_mode_above_word_threshold(self):
+        import contextlib
+        import io
+        module = self.import_tool()
+        for words, expected in ((100_000, 'tryb: zwykły'), (100_001, 'tryb: duża gra, ok. 3 porcje')):
+            rows = [['k', 'słowo ' * words, '']]
+            output = io.StringIO()
+            with self.subTest(words=words), mock.patch.object(module, 'load', return_value=rows), \
+                    contextlib.redirect_stdout(output):
+                module.cmd_size()
+            self.assertIn(expected, output.getvalue())
 
     def test_pending_refuses_without_writes_and_retry_succeeds(self):
         for optimized in (False, True):
@@ -164,6 +236,28 @@ class ReviewToolsTest(unittest.TestCase):
                 self.assertIn('**Cześć**', rendered)
                 self.write_json(self.pl, {'a': 'Witaj {name}', 'b': 'Idź', 'proper': 'Ada'})
                 self.review.write_text(MARKER + '\n<!-- /tabela -->\n', encoding='utf-8')
+
+    def test_adapter_missing_required_names_is_named_in_error(self):
+        adapter = self.root / 'tools/review_adapter.py'
+        adapter.write_text(adapter.read_text(encoding='utf-8').replace('VOID_TAGS = ', 'NIEUZYWANE = '),
+                           encoding='utf-8')
+        self.assert_failed_unchanged(False, ('batches',), 'nie definiuje: VOID_TAGS')
+
+    def test_table_after_applied_deletion_and_unknown_key(self):
+        self.write_json(self.pl, {'a': 'Witaj bardzo {name}', 'b': 'Idź', 'proper': 'Ada'})
+        self.write_json(self.fix, [['a', ' bardzo', '', 'przyjęta']])
+        self.assertEqual(self.run_tool(False, 'apply', 'docs/review-fix01.json').returncode, 0)
+        result = self.run_tool(False, 'table')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = next(line for line in self.review.read_text(encoding='utf-8').splitlines() if '`a`' in line)
+        # Stan sprzed poprawki: usunięty fragment, nie bieżący tekst powtórzony w obu kolumnach.
+        self.assertEqual(row.split(' | ')[1], '** bardzo**')
+        self.assertIn('Witaj {name}', row.split(' | ')[2])
+        self.write_json(self.fix, [['nie-ma', 'x', 'y', 'przyjęta']])
+        result = self.run_tool(False, 'table')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('klucze nieobecne w danych gry: nie-ma', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
 
     def test_placeholders_compare_final_pl_with_en_in_both_cli_modes(self):
         cases = [
@@ -432,6 +526,7 @@ class ArchiveReviewTest(unittest.TestCase):
         for directory in ('tools', 'docs', 'translation/en', 'translation/pl'):
             (self.root / directory).mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.root / 'tools/review_tools.py')
+        shutil.copyfile(ADAPTER, self.root / 'tools/review_adapter.py')
         shutil.copyfile(ARCHIVER, self.root / 'tools/archiwizuj_review.py')
         ReviewToolsTest.write_json(self.root / 'translation/en/strings.json', {'a': 'Go', 'b': 'Stop', 'c': 'Run'})
         ReviewToolsTest.write_json(self.root / 'translation/pl/strings.json', {'a': 'Idź', 'b': 'Stój', 'c': 'Biec'})

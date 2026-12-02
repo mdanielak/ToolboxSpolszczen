@@ -235,13 +235,13 @@ class Result:
 
 
 def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | None = None,
-                replace: bool = False, drawn_accents: bool = False,
-                mirror_grave: bool = True) -> Result:
+                replace: bool = False, options=None) -> Result:
     """Wstawia brakujące ``chars`` do jednego font assetu w załadowanym środowisku (bez zapisu pliku).
 
     ``font`` (TTFont) - litery renderowane z fontu; ``None`` - składane w atlasie
     (baza piksel w piksel z atlasu, znak dorysowany przez FontPL). Obsługuje też multi-atlas
     (dopisuje na ostatniej stronie) i zewnętrzne tekstury (``m_FileID != 0``).
+    ``options`` (fix.Options) - flagi składania liter w atlasie.
     """
     todo = chars if replace else asset.missing(chars)
     if not todo:
@@ -257,9 +257,8 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
         tiles = ta.render_tiles(font, todo, point_size, pad, render_mode, spread=spread)
         sources, why = {}, "font źródłowy nie ma tej litery"
     else:
-        tiles, sources = ta.tiles_from_atlas(t, atlas_arg, todo, spread=spread,
-                                             drawn_accents=drawn_accents, mirror_grave=mirror_grave,
-                                             replace=replace)
+        tiles, sources = ta.tiles_from_atlas(t, atlas_arg, todo, spread=spread, replace=replace,
+                                             options=options)
         why = "atlas nie ma litery bazowej"
     new_atlas, report = ta.patch(t, target_atlas, tiles, replace=replace, atlas_index=target_idx)
     report.sources = sources
@@ -288,14 +287,14 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
 
 def save_env_file(env, src: Path) -> bytes:
     """Bajty zmienionego pliku (bundle - kompresja LZ4, jak w buildach gier)."""
-    is_bundle = src.read_bytes()[:8].startswith(BUNDLE_SIGNATURES)
+    with src.open("rb") as stream:  # tylko nagłówek, nie cały (wielogigabajtowy) bundle
+        is_bundle = stream.read(8).startswith(BUNDLE_SIGNATURES)
     return env.file.save(packer="lz4") if is_bundle else env.file.save()
 
 
 def patch_file(src: Path, dst: Path, ttf: Path | None, assets: list[str] | None = None, chars: str = ALL,
                spread: float | None = None, typetree_from: Path | None = None,
-               replace: bool = False, drawn_accents: bool = False,
-               mirror_grave: bool = True) -> list[Result]:
+               replace: bool = False, options=None) -> list[Result]:
     """Wstawia brakujące ``chars`` do font assetów TMP w ``src``; zapis do ``dst``."""
     from fontTools.ttLib import TTFont
     if src.resolve() == dst.resolve():
@@ -303,8 +302,7 @@ def patch_file(src: Path, dst: Path, ttf: Path | None, assets: list[str] | None 
     env = _unitypy().load(str(src))
     font = TTFont(str(ttf)) if ttf is not None else None
     try:
-        results = [patch_asset(env, asset, font, chars, spread, replace,
-                               drawn_accents=drawn_accents, mirror_grave=mirror_grave)
+        results = [patch_asset(env, asset, font, chars, spread, replace, options=options)
                    for asset in font_assets(env, typetree_from) if not assets or asset.name in assets]
     finally:
         if font is not None:

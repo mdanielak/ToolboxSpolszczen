@@ -7,7 +7,8 @@ description: Przetłumacz tekst gry EN→PL sekwencyjnie jednym modelem.
 
 Czytaj translation/glossary.md, zaakceptowaną próbkę oraz `references/typowe-bledy.md` (błędy
 wyłapane w review poprzednich gier — unikaj ich od pierwszej partii). Tłumaczenie wykonuje
-jeden subagent `translator`, zachowujący ciągłą sesję dla całego zakresu (patrz workflow providera).
+jeden subagent `translator`, zachowujący ciągłą sesję dla całego zakresu (patrz workflow providera;
+wyjątek: duże gry, niżej).
 Tłumacz naturalnie, z uwzględnieniem kontekstu i głosu postaci. Formy zwracania się (ty/pan),
 rodzaj i odmianę postaci bierz z tabeli **Postacie** w glosariuszu; nie edytuj jej (nowa postać =
 jeden dopisany wiersz). Zachowaj klucze, ID, strukturę, placeholdery, tagi i escape sequences.
@@ -39,3 +40,28 @@ Po całym tłumaczeniu wykonaj pełne `tools/review_tools.py validate`, a nastę
 przekaż orchestratorowi pliki, zakres i wyniki walidacji.
 Orchestrator przygotowuje import na kopiach i uruchamia końcowy review.
 Zgłoś tekst niedostępny lub nieprzetłumaczony; PL==EN wymaga oceny, nie automatycznej zmiany.
+
+## Duże gry (`rozmiar` → `tryb: duża gra`)
+
+Przed kalibracją orchestrator uruchamia `tools/review_tools.py rozmiar` (próg i wielkość porcji
+liczy skrypt ze słów EN, nie z liczby wpisów). Stara kopia bez tej podkomendy: uruchom szablon ze
+skilla `spolszcz-review` z adapterem projektu —
+`python <skill>/templates/review_tools.py rozmiar tools/review_tools.py`. Gdy wynik to
+**`tryb: duża gra`**, tłumacz resztę gry **porcjami**. Porcja to rozdział lub akt gry, a gdy gra
+ich nie ma — zakres o wielkości podanej przez `rozmiar`, w kolejności plików. Orchestrator zapisuje
+wynik `rozmiar` i granice porcji w `docs/POSTEP.md`. Kalibracja i bramka 1 działają bez zmian.
+
+Po każdej porcji:
+1. Translator kończy porcję walidacją `tools/review_tools.py validate 20 PIERWSZE_ID OSTATNIE_ID`
+   całego jej zakresu i oddaje wynik.
+   Sesję translatora orchestrator zamyka.
+2. `reviewer` przegląda tylko tę porcję (`spolszcz-review`, **tryb kroczący**). Poprawki nakłada
+   orchestrator **bez pytania użytkownika**. Pozycje „do decyzji” czekają na rundę końcowego review.
+3. Orchestrator dopisuje nowe postacie i terminy z „Wniosków z review” do `translation/glossary.md`.
+   Po nałożeniu archiwizuje rundę (`tools/archiwizuj_review.py --wykonaj`).
+4. Nowa sesja `translator` dostaje następną porcję oraz: glosariusz, sekcję „Wnioski z review”
+   z `docs/REVIEW.md`, punkt wznowienia z `docs/POSTEP.md` i ostatnią scenę poprzedniej porcji
+   jako kontekst (bez ponownego tłumaczenia).
+
+Po ostatniej porcji zwykłe końcowe review (z rundą użytkownika i jego zgodą) obejmuje ostatnią
+porcję, kontrole dodatkowe oraz wszystkie odłożone pozycje „do decyzji”.

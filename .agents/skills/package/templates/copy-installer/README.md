@@ -40,8 +40,10 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
    Enter → anulowanie).
 3. Sprawdzenie wersji (jeśli `version_check`): inna wersja → `[T/n]`.
 4. Dla każdego pliku `[i/N] Instaluję: …`. Przed pierwszym nadpisaniem oryginał
-   trafia do `<gra>/.<slug>-pl/base/` (kopia nigdy nie jest nadpisywana); pliki,
-   których wcześniej nie było, są zapisywane w `.<slug>-pl/added.txt`.
+   trafia do `<gra>/.<slug>-pl/base/`; pliki, których wcześniej nie było, są
+   zapisywane w `.<slug>-pl/added.txt`. Sumy skopiowanych plików podmieniających
+   oryginał są w `installed.tsv`: gdy aktualizacja gry nadpisała spolszczenie,
+   ponowna instalacja odświeża kopię w `base/` (Linux: wymaga `sha256sum`).
 5. Koniec: zielony sukces, pomarańczowe ostrzeżenie (inna wersja gry) albo czerwony
    błąd z podpowiedzią. Kody wyjścia: 0 sukces, 1 błąd, 2 anulowano.
    BAT czeka na klawisz; SH czeka na Enter w terminalu (`TOOLBOX_NO_PAUSE=1` wyłącza).
@@ -49,7 +51,7 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
    kasuje `.<slug>-pl`. Działa także po aktualizacji gry i ze stanem po starszym
    instalatorze (`base/` + wpisy `-` w `base.tsv`).
 
-Bez blokad, rollbacku i sum payloadu: błąd w połowie instalacji zostawia kopie
+Bez blokad i rollbacku: błąd w połowie instalacji zostawia kopie
 oryginałów, a `odinstaluj` je przywraca. Gra w `Program Files` może wymagać
 uruchomienia instalatora jako administrator.
 

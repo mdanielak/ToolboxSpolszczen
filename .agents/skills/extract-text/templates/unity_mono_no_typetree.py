@@ -30,8 +30,6 @@ import struct
 from collections import defaultdict
 from pathlib import Path
 
-import UnityPy
-
 # ---------------------------------------------------------------------------
 # Statyczny parser metadanych CLI (.NET) dla Assembly-CSharp.dll
 # ---------------------------------------------------------------------------
@@ -167,8 +165,6 @@ class CLIMetadata:
                 "flist": flist,
             }
             self.name_to_td[(ns, name)] = i + 1
-            if ns == "":
-                self.name_to_td[name] = i + 1
 
         # Field (4)
         self.fields = {}
@@ -258,6 +254,8 @@ class CLIMetadata:
                     continue
                 if fflags & 0x0080:  # NotSerialized
                     continue
+                if fflags & 0x0060:  # InitOnly (readonly) / Literal (const): Unity ich nie zapisuje
+                    continue
                 is_public = (fflags & 0x0007) == 0x0006
                 if not is_public and fi not in self.serialize_fields:
                     continue
@@ -336,6 +334,14 @@ def parse_type_sig(sig, pos, cli: CLIMetadata):
                 return ("bytes", 16), pos
             if nm == "Color32":
                 return ("bytes", 4), pos
+            if nm in ("Bounds", "BoundsInt"):
+                return ("bytes", 24), pos
+            if nm == "Matrix4x4":
+                return ("bytes", 64), pos
+            if nm in ("LayerMask", "KeyCode"):
+                return ("prim4", 0x08), pos
+            if et == 0x11:  # inna struktura/enum spoza DLL: rozmiar nieznany - błąd zamiast zgadywania
+                return ("unknown_tr", ns, nm), pos
             if nm in ("Sprite", "AudioClip", "GameObject", "Transform", "RectTransform", "Animator", "TextMeshProUGUI", "TMP_Text", "Button", "Image"):
                 return ("pptr",), pos
             if ns.startswith("UnityEngine"):
@@ -355,15 +361,14 @@ def parse_type_sig(sig, pos, cli: CLIMetadata):
     return ("unknown", et), pos
 
 
-def read_unity_val(buf, pos, tdesc, cli: CLIMetadata):
+def read_unity_val(buf, pos, tdesc, cli: CLIMetadata, in_array: bool = False):
     kind = tdesc[0]
-    if kind == "prim1":
-        val = buf[pos]
-        return val, pos + 1, False
-    if kind == "prim2":
-        pos = (pos + 1) & ~1
-        val = struct.unpack_from("<H", buf, pos)[0]
-        return val, pos + 2, False
+    if kind in ("prim1", "prim2"):
+        size = 1 if kind == "prim1" else 2
+        val = buf[pos] if size == 1 else struct.unpack_from("<H", buf, pos)[0]
+        pos += size
+        # Unity wyrównuje pole bool/byte/char/short do 4 B; elementy tablicy leżą ciasno.
+        return val, pos if in_array else (pos + 3) & ~3, False
     if kind == "prim4":
         val = struct.unpack_from("<i", buf, pos)[0]
         return val, pos + 4, False
@@ -389,9 +394,9 @@ def read_unity_val(buf, pos, tdesc, cli: CLIMetadata):
         pos += 4
         items = []
         for _ in range(cnt):
-            v, pos, _ = read_unity_val(buf, pos, tdesc[1], cli)
+            v, pos, _ = read_unity_val(buf, pos, tdesc[1], cli, in_array=True)
             items.append(v)
-        if tdesc[1][0] == "prim1":
+        if tdesc[1][0] in ("prim1", "prim2"):
             pos = (pos + 3) & ~3
         return items, pos, True
     if kind == "struct":
@@ -448,6 +453,7 @@ def main():
     ap.add_argument("--uitext-offset", type=int, default=112,
                     help="offset m_Text w UI.Text za nazwą obiektu (Unity 6: 112)")
     args = ap.parse_args()
+    import UnityPy
 
     clis = {dll.stem: CLIMetadata(dll) for dll in args.dll}
     skip = set(args.skip_class) if args.skip_class is not None else DEFAULT_SKIP
@@ -457,7 +463,9 @@ def main():
     for obj in env.objects:
         if obj.type.name == "MonoScript":
             d = obj.read()
-            script_map[obj.path_id] = (d.m_AssemblyName.removesuffix(".dll"), d.m_ClassName)
+            # shortcut: klucz to sam path_id (bez m_FileID); przy kilku plikach .assets może się
+            # zdublować - wtedy rozwiązywać PPtr przez obj.assets_file.externals.
+            script_map[obj.path_id] = (d.m_AssemblyName.removesuffix(".dll"), d.m_Namespace or "", d.m_ClassName)
 
     extracted = []
     errors = defaultdict(int)
@@ -466,7 +474,7 @@ def main():
             continue
         raw = obj.get_raw_data()
         _fid, pid = struct.unpack_from("<iq", raw, 16)
-        asm, cls = script_map.get(pid, ("", ""))
+        asm, ns, cls = script_map.get(pid, ("", "", ""))
         nlen = struct.unpack_from("<i", raw, 28)[0]
         if nlen < 0 or 32 + nlen > len(raw):
             continue
@@ -487,7 +495,7 @@ def main():
                 add("UnityEngine.UI.Text", "m_Text", txt)
         elif asm in clis and cls not in skip:
             cli = clis[asm]
-            td_idx = cli.name_to_td.get(cls)
+            td_idx = cli.name_to_td.get((ns, cls))
             if not td_idx:
                 continue
             pos = off

@@ -23,6 +23,18 @@ _DONOR_CHARS = "".join(c for pairs in (donors.ACUTE_PAIRS_LOWER, donors.ACUTE_PA
 _BITMAP_TABLES = ("EBDT", "EBLC", "CBDT", "CBLC", "sbix")
 
 
+def composer_for(font: TTFont, todo: list[PolishLetter], options: Options,
+                 twin: FontProfile | None = None) -> Composer:
+    """Composer z opcji naprawy; wspólny dla fontu (fix_face) i atlasu TMP (tiles_from_atlas).
+
+    Dawcą nie może być litera, którą font tylko udaje (np. ó -> o), ani litera, którą właśnie składamy.
+    """
+    skip = {s.char for s in report(font, _DONOR_CHARS) if not s.ok} | {letter.char for letter in todo}
+    return Composer(FontProfile(font), skip, twin, drawn_accents=options.drawn_accents,
+                    mirror_grave=options.mirror_grave, widen_l=options.widen_l,
+                    drawn_ogoneks=options.rebuild_ogoneks)
+
+
 def parse_instance(spec: str | None) -> dict[str, float] | None:
     """Parsuje opis instancji fontu zmiennego: ``None``, ``"default"`` albo ``"wght=700,wdth=100"``."""
     if spec is None:
@@ -108,14 +120,9 @@ def fix_face(font: TTFont, options: Options = Options()) -> FaceResult:
         result.transformed = True
     if todo:
         check_writable(font)
-        profile = FontProfile(font)
-        # dawcą nie może być litera, którą font tylko udaje (np. ó -> o)
-        skip = {s.char for s in report(font, _DONOR_CHARS) if not s.ok} | {letter.char for letter in todo}
         twin = _twin(font, todo, options)
         try:
-            composer = Composer(profile, skip, twin, drawn_accents=options.drawn_accents,
-                                mirror_grave=options.mirror_grave, widen_l=options.widen_l,
-                                drawn_ogoneks=options.rebuild_ogoneks)
+            composer = composer_for(font, todo, options, twin)
             writer = GlyphWriter(font, overwrite_unused=options.overwrite_unused)
             if options.lower_from_upper:
                 todo.sort(key=lambda letter: not letter.upper)

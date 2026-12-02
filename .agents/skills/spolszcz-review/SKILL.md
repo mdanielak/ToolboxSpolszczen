@@ -8,7 +8,7 @@ description: Końcowy przegląd EN↔PL z propozycjami w REVIEW.md oraz nakłada
 Używaj po ukończonym tłumaczeniu i integracji (albo w trybie kalibracji po pierwszych 5–10% gry), zanim wydasz kolejną paczkę, lub samodzielnie przez `$spolszcz-review` dla istniejącego spolszczenia / nałożenia rozstrzygniętych decyzji z poprzedniej rundy.
 Celem jest poprawność, naturalność i spójność istniejącego PL, nie ponowny przekład. Nie uruchamiaj ponownie całego tłumaczenia ani pełnego review gotowych partii. Wspólne zasady pracy, zgód i wznowienia określa `.agents/workflow.md` (lub `.codex/workflow.md`, `.claude/workflow.md`).
 
-Szablony są względem katalogu skilla: `templates/review_tools.py` (partie, nakładanie, tabele), `templates/archiwizuj_review.py` (przenoszenie zamkniętych rund do `docs/archiwum/`) i `templates/REVIEW.md` (układ dokumentu).
+Szablony są względem katalogu skilla: `templates/review_tools.py` (partie, nakładanie, tabele; wspólny dla gier), `templates/review_adapter.py` (adapter formatu gry), `templates/archiwizuj_review.py` (przenoszenie zamkniętych rund do `docs/archiwum/`) i `templates/REVIEW.md` (układ dokumentu).
 
 Nowe review wykonuje subagent `reviewer`. Zapisuje tylko raport i propozycje.
 
@@ -16,8 +16,18 @@ Nowe review wykonuje subagent `reviewer`. Zapisuje tylko raport i propozycje.
 partiami; w „Wnioskach z review” wypisz dodatkowo **zmiany do glosariusza** (nowe terminy, poprawki
 tabeli Postacie) jako propozycje do bramki 1 — glosariusz zmienia orchestrator po akceptacji. Końcowe
 review całości wznawia od pierwszej nieprzejrzanej partii, bez ponownego czytania kalibracji.
+
+**Tryb kroczący** (duże gry, po każdej porcji tłumaczenia — patrz `translate`): przejrzyj tylko
+przekazany zakres porcji, tak samo partiami. Pozycje `zalecana` zapisuj w zwykłych plikach partii.
+Pozycje `do decyzji` zapisuj w osobnym pliku propozycji, w sekcji `## Do decyzji — porcja N`.
+Nie zatrzymuj się na rundę użytkownika. Orchestrator (lub `helper`) od razu nakłada pliki z samymi
+`zalecana` przez `apply`, **bez zgody użytkownika**, waliduje i archiwizuje rundę. Plik
+„do decyzji” zostaje otwarty do rundy użytkownika po końcowym review. W „Wnioskach z review”
+wypisz nowe postacie i terminy do glosariusza oraz wzorce błędów dla następnej porcji.
+Końcowe review wznawia od pierwszej nieprzejrzanej partii i kończy się zwykłą rundą użytkownika
+obejmującą także wszystkie odłożone pliki „do decyzji”.
 Formy zwracania się, rodzaj i odmianę postaci sprawdzaj względem tabeli **Postacie** w glosariuszu.
-Etapy 4–5 po decyzji użytkownika (zebranej przez pytanie z opcjami — Antigravity: `ask_question`, Claude Code: `AskUserQuestion` — lub wiadomość) wykonuje orchestrator, ewentualnie subagent `helper` dla
+Poza trybem kroczącym etapy 4–5 po decyzji użytkownika (zebranej przez pytanie z opcjami — Antigravity: `ask_question`, Claude Code: `AskUserQuestion` — lub wiadomość) wykonuje orchestrator, ewentualnie subagent `helper` dla
 jednoznacznych poprawek. Nie deleguj z reviewera kolejnych agentów.
 Przed czytaniem tekstu uruchom `tools/review_tools.py validate`: błędy techniczne
 sprawdza skrypt, a model koncentruje się na sensie i spójności. Niepewny kontekst
@@ -26,7 +36,8 @@ oznacz do decyzji i podaj ID do sprawdzenia; nie zastępuj low wyższym effort b
 ## 1. Przygotowanie
 
 - Sprawdź dokumentację i stan projektu według `.agents/workflow.md` (lub `.codex/workflow.md`, `.claude/workflow.md`) oraz istniejący `docs/REVIEW.md`. Kontynuuj od pierwszej nieprzejrzanej partii; po ukończonym przeglądzie przejdź do rundy użytkownika. Pytania o kontekst wymagają tylko odpowiedzi z dowodem, nie nakładania zmian.
-- Skopiuj `templates/review_tools.py` do `<projekt>/tools/` (jeśli go nie ma) i dopasuj sekcję ADAPTER: `load()` zwraca wiersze `[klucz, EN, PL]`, a `render()` mapę `{ścieżka: bajty}` wszystkich wynikowych plików PL w natywnym formacie, **bez zapisu na dysk**. Wspólny zapis wykonuje narzędzie. Przy aktualizacji istniejącego adaptera zastąp dawne `save()` takim `render()`, zachowując obsługę formatu; nie nadpisuj adaptera przykładem JSON. Cele muszą już istnieć w projekcie, bez dowiązań. Klucz może się powtarzać — poprawka obejmuje wszystkie wystąpienia, każde sprawdzane względem swojego EN.
+- Nowy projekt: skopiuj `templates/review_tools.py` i `templates/review_adapter.py` do `<projekt>/tools/` i dopasuj **tylko** `review_adapter.py`: `load()` zwraca wiersze `[klucz, EN, PL]`, a `render()` mapę `{ścieżka: bajty}` wszystkich wynikowych plików PL w natywnym formacie, **bez zapisu na dysk**. Wspólny zapis wykonuje narzędzie. `review_tools.py` nie edytuj w projekcie: przy aktualizacji toolboxa podmień go w całości z szablonu. Nie nadpisuj adaptera przykładem JSON.
+- Stary projekt (adapter wklejony w `tools/review_tools.py` między `# --- ADAPTER` i `# --- /ADAPTER`): zostaw tę kopię, jeśli działa. Podział jest opcjonalny: skopiuj ją jako `tools/review_tools_stary.py`, podmień `review_tools.py` z szablonu, uruchom `review_tools.py migruj tools/review_tools_stary.py` i porównaj `validate` oraz `batches 100` przed i po. Każda różnica znaczy, że część ogólna starej kopii była zmieniana pod grę: usuń `review_adapter.py`, przywróć starą kopię i zgłoś to w raporcie. Cele muszą już istnieć w projekcie, bez dowiązań. Klucz może się powtarzać — poprawka obejmuje wszystkie wystąpienia, każde sprawdzane względem swojego EN.
 - Dopasuj `TOKENS`, `PRINTF`, `TAG_START`, `TAG` i `VOID_TAGS` do składni gry. Domyślnie obsługiwane są m.in. `{name}`, `{0}`, printf, tagi `<b>`/`<color=…>`, samodomykające oraz `br`/`sprite`/`quad`/`img`/`hr`. To nie uniwersalny parser silników; nietypowe tagi lub celowe różnice EN/PL wymagają jawnej reguły adaptera, nie wyłączenia walidacji całości.
 - Sprawdź adapter: `table` na pustym REVIEW i jeden `check` na przykładowej propozycji, bez zmiany tłumaczenia. Bez zewnętrznego frameworka testów.
 - Utwórz `docs/REVIEW.md` z szablonu. Pliki poza głównym formatem (nazwy obiektów, domyślne napisy UI, EULA, grafiki) przeglądaj na końcu w osobnej partii z ręczną tabelą `Plik / klucz | Oryginał | Jest aktualnie | Nowa propozycja`.

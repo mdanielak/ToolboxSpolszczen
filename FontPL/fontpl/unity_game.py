@@ -22,6 +22,7 @@ Addressables, podglądami i raportem ``FONT-raport.md``.
 
 from __future__ import annotations
 
+import dataclasses
 import gc
 import hashlib
 import io
@@ -154,16 +155,28 @@ class Scan:
     notes: list[str] = field(default_factory=list)
 
 
-def _font_missing(raw: bytes, chars: str) -> tuple[str, str]:
+def _open_font(raw: bytes):
+    """TTFont z bajtów fontu Unity; kolekcja TTC otwiera się jako pierwszy krój."""
     from fontTools.ttLib import TTFont
+    return TTFont(io.BytesIO(raw), fontNumber=0) if raw[:4] == b"ttcf" else TTFont(io.BytesIO(raw))
 
+
+def _font_missing(raw: bytes, chars: str) -> tuple[str, str]:
     from .inspect import report
     try:
-        font = TTFont(io.BytesIO(raw), fontNumber=0) if raw[:4] == b"ttcf" else TTFont(io.BytesIO(raw))
+        font = _open_font(raw)
     except Exception as exc:
         return chars, f"nieczytelny ({exc})"
     note = "font zmienny (fvar) - wymaga instancji" if "fvar" in font else ""
     return "".join(s.char for s in report(font, chars) if not s.ok), note
+
+
+def _ogoneks_to_rebuild(chars: str, font_options) -> str:
+    """Litery z ogonkiem do przebudowy także w fontach, które je mają (``--przebuduj-ogonki``)."""
+    from .polish import Mark, parse_chars
+    if font_options is None or not font_options.rebuild_ogoneks:
+        return ""
+    return "".join(letter.char for letter in parse_chars(chars) if letter.mark is Mark.OGONEK)
 
 
 def _rel(path: Path, data_dir: Path) -> str:
@@ -451,18 +464,11 @@ def _fix_font_bytes(raw: bytes, chars: str, twin_dirs, font_options=None):
 
     from .fix import Options, fix_face
     from .writer import FontWriteError
-    font = TTFont(io.BytesIO(raw))
-    opts = Options(
-        chars=chars,
-        twin_dirs=twin_dirs,
-        drawn_accents=font_options.drawn_accents if font_options else False,
-        mirror_grave=font_options.mirror_grave if font_options else True,
-        widen_l=font_options.widen_l if font_options else False,
-        instance=font_options.instance if font_options else None,
-        drop_bitmaps=font_options.drop_bitmaps if font_options else False,
-        overwrite_unused=font_options.overwrite_unused if font_options else False,
-        lower_from_upper=font_options.lower_from_upper if font_options else False,
-    )
+    font = _open_font(raw)
+    if raw[:4] == b"ttcf":  # zapis zmienionego kroju nie odtworzyłby całej kolekcji
+        return None, font, "kolekcja TTC - pominięta"
+    # Wszystkie flagi z CLI przechodzą bez przepisywania (dawniej ginęło np. rebuild_ogoneks).
+    opts = dataclasses.replace(font_options or Options(), chars=chars, twin_dirs=twin_dirs)
     if "fvar" in font and opts.instance is None:
         return None, font, "font zmienny (fvar) - pominięty (użyj --instancja)"
     try:
@@ -488,7 +494,9 @@ def _env_file_for(env, path: Path):
 
 def _save(env_file, path: Path) -> bytes:
     from .unity_tmp import BUNDLE_SIGNATURES
-    if path.read_bytes()[:8].startswith(BUNDLE_SIGNATURES):
+    with path.open("rb") as stream:  # tylko nagłówek, nie cały (wielogigabajtowy) bundle
+        is_bundle = stream.read(8).startswith(BUNDLE_SIGNATURES)
+    if is_bundle:
         return env_file.save(packer="lz4")
     return env_file.save()
 
@@ -585,13 +593,14 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
         if not raw:
             continue
         missing, _note = _font_missing(raw, chars)
+        if not _note:
+            missing += "".join(c for c in _ogoneks_to_rebuild(chars, font_options) if c not in missing)
         key = f"{file_of(obj)}#{obj.path_id}"
         if missing and not _wanted(font.m_Name, only, skip):
             report.problems.append(f"{font.m_Name} [{file_of(obj)}]: pominięty (inny alfabet lub --pomin)")
             missing = ""
         if not missing:
-            from fontTools.ttLib import TTFont
-            fixed_fonts[key] = TTFont(io.BytesIO(raw))
+            fixed_fonts[key] = _open_font(raw)
             fixed_fonts[key].fontpl_fixed = False
             continue
         data, ttf, info = _fix_font_bytes(raw, missing, twin_dirs, font_options=font_options)
@@ -631,9 +640,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
                 if src_raw:
                     src_missing, src_note = _font_missing(src_raw, chars)
                     if not src_missing and not src_note:
-                        from fontTools.ttLib import TTFont
-                        ttf = (TTFont(io.BytesIO(src_raw), fontNumber=0)
-                               if src_raw[:4] == b"ttcf" else TTFont(io.BytesIO(src_raw)))
+                        ttf = _open_font(src_raw)
                         ttf.fontpl_fixed = False
                         fixed_fonts[src_key] = ttf
         if t.get("m_AtlasPopulationMode") == 1:  # dynamiczny: litery dorysuje runtime z fontu źródłowego
@@ -669,11 +676,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
                 report.problems.append(f"{asset.name} [{file}]: font gry o tej nazwie ma inne metryki "
                                        "niż atlas (inna wersja kroju) - składam w atlasie")
         try:
-            result = unity_tmp.patch_asset(
-                env, asset, ttf, chars,
-                drawn_accents=font_options.drawn_accents if font_options else False,
-                mirror_grave=font_options.mirror_grave if font_options else True,
-            )
+            result = unity_tmp.patch_asset(env, asset, ttf, chars, options=font_options)
         except ValueError as exc:
             report.problems.append(f"{asset.name} [{file}]: {exc}")
             continue
@@ -704,8 +707,10 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
     before = scan(data_dir, chars, bundles, log)
     report = FixReport()
     allow_fvar = font_options is not None and font_options.instance is not None
+    rebuild = _ogoneks_to_rebuild(chars, font_options)
     todo = {f.file for f in before.fonts
-            if f.missing and (not f.note or (allow_fvar and "fvar" in f.note)) and _wanted(f.name, only, skip)}
+            if (f.missing or rebuild) and (not f.note or (allow_fvar and "fvar" in f.note))
+            and _wanted(f.name, only, skip)}
     todo |= {t.file for t in before.tmp
              if t.readable and (t.missing or (fix_dynamic and t.texture_issue)) and _wanted(t.name, only, skip)}
     todo_main = {f for f in todo if "/" not in f}
@@ -749,13 +754,12 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
     if changed_bundles:
         _update_catalogs(data_dir, game_root, out_dir, changed_bundles, report)
     if previews and report.files:
-        _previews(game_root, out_dir, report, chars)
+        _previews(data_dir, out_dir, report, chars)
     return before, report
 
 
 def _font_library(data_dir: Path, scan_: Scan) -> dict:
     """Fonty gry z kompletem liter, wg znormalizowanej nazwy - do atlasów bez fontu źródłowego."""
-    from fontTools.ttLib import TTFont
     UnityPy = _unitypy()
     wanted = {f.file for f in scan_.fonts if not f.missing and not f.note}
     library: dict = {}
@@ -769,7 +773,7 @@ def _font_library(data_dir: Path, scan_: Scan) -> dict:
                 raw = bytes(font.m_FontData or b"")
                 if raw and _norm(font.m_Name) not in library:
                     try:
-                        ttf = TTFont(io.BytesIO(raw))
+                        ttf = _open_font(raw)
                     except Exception:
                         continue
                     if "fvar" not in ttf:
@@ -790,8 +794,14 @@ def _update_catalogs(data_dir: Path, game_root: Path, out_dir: Path, changed, re
         for old_path, new_path in changed:
             if old_path.name.encode() not in data:
                 continue
-            data, change = addressables.update_catalog(catalog_path.name, data, old_path.name,
-                                                       old_path.read_bytes(), new_path.read_bytes())
+            try:
+                data, change = addressables.update_catalog(catalog_path.name, data, old_path.name,
+                                                           old_path.read_bytes(), new_path.read_bytes())
+            except ValueError as exc:
+                # Bundle jest już zapisany: bez wpisu w katalogu gra odrzuci go (CRC/rozmiar).
+                report.problems.append(f"{catalog_path.name}: nie zaktualizowano wpisu {old_path.name} ({exc}) - "
+                                       f"nie wgrywaj {old_path.name} z wyniku bez ręcznej poprawy katalogu")
+                continue
             report.catalog.append(f"{catalog_path.name}: {change.bundle} rozmiar {change.old_size} -> "
                                   f"{change.new_size}, CRC {change.old_crc:08x} -> {change.new_crc:08x} "
                                   f"({change.note})")
@@ -807,7 +817,7 @@ def _update_catalogs(data_dir: Path, game_root: Path, out_dir: Path, changed, re
                                "ale sprawdź uruchomienie gry")
 
 
-def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> None:
+def _previews(data_dir: Path, out_dir: Path, report: FixReport, chars: str) -> None:
     import tempfile
 
     from . import render, unity_tmp
@@ -821,7 +831,7 @@ def _previews(game_root: Path, out_dir: Path, report: FixReport, chars: str) -> 
             render.preview(new, png, before=old)
         report.previews.append(png.relative_to(out_dir).as_posix())
     sample = "Zażółć gęślą jaźń. ĄĆĘŁŃÓŚŹŻ"
-    data_dir = find_data_dir(game_root)
+    game_root = data_dir.parent
     rel_data = data_dir.relative_to(game_root)
     non_cat = [r for r in report.files if not Path(r).name.startswith("catalog.")]
     main_rels = [r for r in non_cat if "/" not in Path(r).relative_to(rel_data).as_posix()]

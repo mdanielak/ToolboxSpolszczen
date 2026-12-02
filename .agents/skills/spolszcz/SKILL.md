@@ -5,7 +5,7 @@ description: Rozpocznij pełne spolszczenie EN→PL bieżącej gry w Gemini Anti
 
 Przeczytaj `.agents/workflow.md` (lub `.codex/workflow.md`, `.claude/workflow.md`) znaleziony w katalogu gry lub jego przodkach.
 Poprowadź cały zlecony proces od `game-recon`, ładując tylko skill bieżącego etapu (progressive disclosure).
-Role i ich modele opisuje workflow providera (`.agents/subagents.json`, `.codex/agents/`, `.claude/agents/`): tłumaczenie przekaż jednemu subagentowi `translator` (jedna ciągła sesja), fonty `fonts`, trudne blokady na żądanie `expert`, końcowy przegląd `reviewer`, małe poprawki/Git `helper`.
+Role i ich modele opisuje workflow providera (`.agents/subagents.json`, `.codex/agents/`, `.claude/agents/`): tłumaczenie przekaż jednemu subagentowi `translator` (jedna ciągła sesja; w dużych grach nowa sesja na każdą porcję), fonty `fonts`, trudne blokady na żądanie `expert`, końcowy przegląd `reviewer`, małe poprawki/Git `helper`.
 Tłumaczenie idzie w dwóch etapach: **kalibracja 5–10% gry** (UI + początek gry) → `spolszcz-review`
 tylko tego zakresu → aktualizacja glosariusza i tabeli Postacie → bramka 1 → reszta w tej samej
 sesji tłumacza, z wnioskami z kalibracji.

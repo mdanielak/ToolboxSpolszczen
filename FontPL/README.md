@@ -69,7 +69,7 @@ obsługiwany obok nowego w `tmp-lista`, `tmp-wstaw`, `tmp-podglad` i `unity-napr
 
 | `napraw` | |
 |---|---|
-| `-o KATALOG` | zapis do katalogu (domyślnie obok: `*_PL.ttf`) |
+| `-o KATALOG` | zapis do katalogu (domyślnie obok: `*_PL.ttf`); odmawia, gdy wynik nadpisałby oryginał albo dwa fonty o tej samej nazwie trafiłyby do jednego pliku |
 | `--w-miejscu` | nadpisz plik, kopia jako `*.orig` |
 | `--znaki ąę` | tylko wybrane litery |
 | `--przebuduj` | złóż od nowa także litery, które font już ma |

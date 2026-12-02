@@ -65,6 +65,11 @@ Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x
 - **Banery wyglądające na grafikę (`NOW PLAYING...`, `MISSION COMPLETE`, `DATA UPLOAD`):** zanim zaczniesz szukać tekstur, sprawdź `CEGUI/datafiles/layouts/*.layout` i skrypty `.lua` — stylizowane napisy mogą być tekstem renderowanym osobnym fontem wektorowym (tu `HemiHead` w `hemiheadbdit.ttf`, który miał już komplet 18 znaków PL).
 - **Zlokalizowane obrazy (`LocaleImage.xml`):** gdy angielski napis na ekranie samouczka nachodzi na ramki lub oznaczenia `[1]`/`[2]`, czyste fragmenty tła można pobrać z odpowiednika w innym języku (tu wersji koreańskiej `kor`), gdzie tekst źródłowy był krótszy.
 
+## Własny silnik GRA2 / LuaJIT — warunkowe lekcje Legend of Grimrock 2
+
+- W [Steam Windows x86 build 588981](cases/legend-of-grimrock-2.md) ta sama stała LuaJIT może identyfikować globalną tabelę i wyświetlać etykietę. Sprawdź użycia stałej w bytecode i rozdziel klucz od wyświetlanego tekstu.
+- Przy mapie jednobajtowej sprawdzaj ładowanie glifów powyżej 127 w każdej ścieżce renderowania. W tym buildzie atlas wymagał korekty rozszerzania indeksów ze znakiem, podczas gdy ścieżka TrueType miała osobną pętlę odczytu. Potwierdź oba renderery w grze.
+
 ## Przypadki (indeks: `cases/INDEX.md`)
 - `cases/axiom-verge.md` — MonoGame/FNA, XNB SpriteFont, tekst w ZIP w EXE.
 - `cases/day-of-the-tentacle-remastered.md` — Double Fine LPAK, ClassicLoc, credits binarne, MXT5.

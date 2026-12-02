@@ -53,6 +53,8 @@ Opis dla człowieka. Wiążące zasady dla agentów są w `providers/antigravity
   sesja (orchestrator).
 - Pytają Cię tylko dwie bramki (◆). Resztę procesu agent prowadzi sam.
 - W danej chwili zapisuje tylko jeden agent. Tłumaczenie idzie sekwencyjnie, jednym tłumaczem.
+- Duża gra (`review_tools.py rozmiar` → `tryb: duża gra`) zmienia tylko krok „translate: reszta”:
+  idzie porcjami, każda w nowej sesji tłumacza i z przeglądem kroczącym (rozdział 3).
 
 ## 2. Fonty — najpierw sprawdź, potem generuj
 
@@ -89,6 +91,19 @@ Błędy systematyczne (zła forma ty/pan, rodzaj postaci, zła nazwa terminu) wy
 fragmencie. Poprawia się wtedy zasady, a nie tysiące wierszy. Końcowe review nie czyta ponownie
 zakresu kalibracji.
 
+**Duża gra** (ponad 100 000 słów EN według `tools/review_tools.py rozmiar`): po bramce 1 reszta
+idzie porcjami (rozdział/akt albo ok. 40 000 słów), a każda porcja ma własną pętlę:
+
+```
+ [porcja N: nowa sesja translator] → validate zakresu → [reviewer: review kroczący]
+        ▲                                                   │
+        │                        „zalecana” nałożone bez pytania, „do decyzji” odłożone
+        │                                                   ▼
+        └──── glosariusz + wnioski + punkt wznowienia ◀── archiwizacja review
+
+ po ostatniej porcji: końcowe review (+ odłożone „do decyzji”) → BRAMKA 2
+```
+
 ## 4. Pętla wniosków — toolbox uczy się z każdej gry
 
 ```
@@ -113,7 +128,11 @@ zakresu kalibracji.
  ├── docs/REVIEW.md             stan, wnioski, OTWARTE rundy, spis archiwum
  ├── docs/review-fixNN.json     propozycje otwartych rund
  ├── docs/REVIEW-<data>.md      ocena 1–10 (smart / full)
- └── docs/archiwum/             zamknięte rundy review i stare wpisy POSTEP
+ ├── docs/archiwum/             zamknięte rundy review (+ review/ z ich review-fixNN.json)
+ │                              i stare wpisy POSTEP
+ └── tools/                     review_tools.py (wspólny, podmieniany z toolboxa),
+                                review_adapter.py (jedyny plik pod format gry),
+                                archiwizuj_review.py
 ```
 
 `/spolszcz-kontynuuj` czyta ANALIZA, glosariusz, POSTEP i status Git, po czym wznawia pracę
@@ -142,6 +161,9 @@ i uruchom review albo ocenę innym modelem. Przykład: tłumaczenie z Gemini, oc
                                                                    tylko providery już zainstalowane
 ```
 
+Aktualizacja robi backup zmienianych plików i nie nadpisuje notatek silników z lokalnymi
+lekcjami. Niczego nie usuwa: pliki, które zniknęły z toolboxa, tylko wypisuje do ręcznego usunięcia.
+
 ## 8. Wydanie dla gracza
 
 ```
@@ -150,3 +172,6 @@ i uruchom review albo ocenę innym modelem. Przykład: tłumaczenie z Gemini, oc
  inne silniki ──▶ pliki gry PL ─────────┘     .bat/.ps1/.sh, kopia oryginałów)
                                               + CZYTAJ_MNIE.txt + ZIP
 ```
+
+Instalator kopiujący zapisuje sumy wgranych plików (`installed.tsv`). Gdy aktualizacja gry nadpisze
+spolszczenie, ponowna instalacja odświeża kopię oryginału, więc odinstalowanie nie wgra starych plików.

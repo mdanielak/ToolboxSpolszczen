@@ -1,6 +1,6 @@
 #requires -Version 5.1
 # Instalator spolszczenia: znajdź grę, zrób kopię oryginałów, skopiuj pliki.
-# Odinstalowanie przywraca kopię. Bez blokad, rollbacku i sum payloadu.
+# Odinstalowanie przywraca kopię. Bez blokad i rollbacku.
 param([string]$GamePath, [switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 @@CONFIG@@
@@ -134,12 +134,32 @@ function ReadAdded([string]$state) {
     return ,$added
 }
 
-function VersionDiffers([string]$game, [string]$baseRoot) {
+function ReadInstalled([string]$state) {
+    # installed.tsv: "SHA-256<TAB>ścieżka" każdej wersji pliku, którą skopiował instalator.
+    $installed = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $list = Join-Path $state 'installed.tsv'
+    if ([IO.File]::Exists($list)) { foreach ($line in [IO.File]::ReadAllLines($list)) { if ($line -match '^[0-9a-f]{64}\t.+$') { [void]$installed.Add($line) } } }
+    return ,$installed
+}
+function FindStale([string]$game, [string]$baseRoot, $installed) {
+    # Pliki, które gra podmieniła po instalacji (np. aktualizacja Steam) = nowe oryginały.
+    $recorded = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $installed) { [void]$recorded.Add($entry.Substring(65)) }
+    $stale = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($name in $files) {
+        $target = InGame $game $name
+        if ($recorded.Contains($name) -and [IO.File]::Exists((InGame $baseRoot $name)) -and [IO.File]::Exists($target) -and
+            !$installed.Contains((Sha256 $target) + "`t" + $name)) { [void]$stale.Add($name) }
+    }
+    return ,$stale
+}
+
+function VersionDiffers([string]$game, [string]$baseRoot, $stale) {
     $differs = $false
     for ($i = 0; $i -lt $check_files.Count; $i++) {
         $name = $check_files[$i]
         $file = InGame $baseRoot $name
-        if (![IO.File]::Exists($file)) { $file = InGame $game $name }
+        if (![IO.File]::Exists($file) -or $stale.Contains($name)) { $file = InGame $game $name }
         if (![IO.File]::Exists($file)) { Say "Brak pliku gry: $name"; $differs = $true; continue }
         Say "Sprawdzam wersję gry: $name"
         if ((Sha256 $file) -ne $check_hashes[$i]) { $differs = $true }
@@ -156,7 +176,9 @@ function Install([string]$game) {
         }
     }
     $script:otherVersion = $false
-    if ($check_files.Count -and (VersionDiffers $game $baseRoot)) {
+    $installed = ReadInstalled $state
+    $stale = FindStale $game $baseRoot $installed
+    if ($check_files.Count -and (VersionDiffers $game $baseRoot $stale)) {
         Say 'Uwaga: ta wersja gry różni się od wersji, dla której przygotowano spolszczenie.' 'DarkYellow'
         Say 'Spolszczenie może nie działać poprawnie.' 'DarkYellow'
         $answer = Ask 'Czy kontynuować instalację? [T/n] '
@@ -172,6 +194,10 @@ function Install([string]$game) {
         $source = InGame (Join-Path $package 'GameFiles') $name
         $target = InGame $game $name
         $backup = InGame $baseRoot $name
+        if ($stale.Contains($name)) {
+            Say "Gra zaktualizowała ten plik - odświeżam kopię oryginału: $name"
+            [IO.File]::Copy($target, $backup, $true)
+        }
         if (![IO.File]::Exists($backup) -and !$added.Contains($name)) {
             if ([IO.File]::Exists($target)) {
                 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($backup))
@@ -181,8 +207,21 @@ function Install([string]$game) {
                 [void]$added.Add($name)
             }
         }
+        # Suma tylko dla plików podmieniających oryginał, zapisana przed kopiowaniem:
+        # przerwana instalacja zostawia w grze tylko wersję już zapisaną.
+        if ([IO.File]::Exists($backup)) {
+            $entry = (Sha256 $source) + "`t" + $name
+            if ($installed.Add($entry)) { [IO.File]::AppendAllText((Join-Path $state 'installed.tsv'), $entry + "`n") }
+        }
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-        [IO.File]::Copy($source, $target, $true)
+        # Kopia obok i podmiana: w grze nigdy nie zostaje urwany plik.
+        $temporary = $target + '.pl-tmp'
+        try {
+            [IO.File]::Copy($source, $temporary, $true)
+            if ([IO.File]::Exists($target)) { [IO.File]::Replace($temporary, $target, [NullString]::Value) } else { [IO.File]::Move($temporary, $target) }
+        } finally {
+            if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+        }
     }
 }
 

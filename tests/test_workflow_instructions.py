@@ -54,6 +54,30 @@ class WorkflowInstructionsTests(unittest.TestCase):
                     self.assertNotIn(jargon, text)
                 self.assertIn('ODINSTALOWANIE', text)
 
+    def test_large_game_mode_is_documented(self):
+        translate = flat(read('.agents/skills/translate/SKILL.md'))
+        self.assertIn('tryb: duża gra', translate)
+        self.assertIn('review_tools.py rozmiar', translate)
+        self.assertIn('**tryb kroczący**', translate)
+        self.assertIn('**bez pytania użytkownika**', translate)
+        self.assertIn('archiwizuj_review.py', translate)
+        review = flat(read('.agents/skills/spolszcz-review/SKILL.md'))
+        self.assertIn('**Tryb kroczący**', review)
+        self.assertIn('**bez zgody użytkownika**', review)
+        self.assertIn('## Do decyzji — porcja N', review)
+        for workflow in WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                content = flat(read(workflow))
+                self.assertIn('tryb: duża gra', content)
+                self.assertNotIn('100 000', content)  # próg żyje tylko w `rozmiar`
+                self.assertIn('review_tools.py rozmiar', content)
+                self.assertIn('archiwizuj_review.py', content)
+                self.assertIn('bez pytania użytkownika', content)
+                self.assertIn('nałożeniem po jego zgodzie' if 'codex' in workflow
+                              else 'nałożeniem dopiero po jego zgodzie', content)
+        # Tryb zwykły nadal zakazuje agenta na rozdział (Codex) i trzyma jedną sesję tłumacza.
+        self.assertIn('Nie twórz osobnego agenta dla każdego rozdziału', flat(read('providers/codex/workflow.md')))
+
 
 class EvaluationSkillTests(unittest.TestCase):
     def test_final_evaluation_skill_is_wired_into_every_workflow(self):

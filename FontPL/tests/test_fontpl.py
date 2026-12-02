@@ -567,6 +567,23 @@ class CliTests(unittest.TestCase):
             code, out = self.run_cli("sprawdz", str(Path(tmp) / "pl" / "t.ttf"))
             self.assertEqual(code, 0, out)
 
+    def test_fix_refuses_to_overwrite_original_or_merge_same_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for sub in ("a", "b"):
+                (base / sub).mkdir()
+                build_font().save(str(base / sub / "X.ttf"))
+            original = (base / "a" / "X.ttf").read_bytes()
+            code, out = self.run_cli("napraw", str(base / "a" / "X.ttf"), "-o", str(base / "a"), "--bez-blizniaka")
+            self.assertEqual(code, 1, out)
+            self.assertIn("nadpisałby oryginał", out)
+            self.assertEqual((base / "a" / "X.ttf").read_bytes(), original)
+            code, out = self.run_cli("napraw", str(base / "a"), str(base / "b"), "-o", str(base / "out"),
+                                     "--bez-blizniaka")
+            self.assertEqual(code, 1, out)
+            self.assertIn("ten sam plik", out)
+            self.assertFalse((base / "out").exists())
+
 
 class ModelSelectionTests(unittest.TestCase):
     """Dobór modelu znaku: szeryfowość decyduje, pochylenie tylko przechyla."""
@@ -976,6 +993,61 @@ class AddressablesTests(unittest.TestCase):
 
 
 class UnityGameTests(unittest.TestCase):
+    def test_font_bytes_pass_all_options_and_skip_ttc(self):
+        from unittest import mock
+
+        from fontpl import unity_game
+        seen = []
+        with mock.patch("fontpl.fix.fix_face", side_effect=lambda font, opts: seen.append(opts) or
+                        type("R", (), {"changed": False})()):
+            raw = io.BytesIO()
+            build_font().save(raw)
+            unity_game._fix_font_bytes(raw.getvalue(), "ą", None,
+                                       font_options=Options(rebuild_ogoneks=True, widen_l=True))
+        self.assertTrue(seen[0].rebuild_ogoneks and seen[0].widen_l)
+        self.assertEqual(seen[0].chars, "ą")
+        collection = TTCollection()
+        collection.fonts = [build_font()]
+        ttc = io.BytesIO()
+        collection.save(ttc)
+        data, _font, why = unity_game._fix_font_bytes(ttc.getvalue(), "ą", None)
+        self.assertIsNone(data)
+        self.assertIn("TTC", why)
+        self.assertEqual(unity_game._ogoneks_to_rebuild("ąćĘ", Options(rebuild_ogoneks=True)), "ąĘ")
+        self.assertEqual(unity_game._ogoneks_to_rebuild("ąćĘ", Options()), "")
+
+    def test_previews_use_chosen_data_dir_when_game_has_two(self):
+        import importlib.util
+
+        from fontpl import unity_game
+        if importlib.util.find_spec("UnityPy") is None:
+            self.skipTest("UnityPy tylko we wspólnym .venv toolboxa, nie w CI FontPL")
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "Gra"
+            for name in ("Gra_Data", "Gra_Linux_Data"):
+                (game / name).mkdir(parents=True)
+                (game / name / "globalgamemanagers").write_bytes(b"")
+            # Dawniej _previews szukał katalogu danych od nowa i padał na dwóch *_Data.
+            unity_game._previews(game / "Gra_Data", Path(tmp) / "out", unity_game.FixReport(), "ą")
+
+    def test_catalog_error_is_reported_not_raised(self):
+        from unittest import mock
+
+        from fontpl import unity_game
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "Gra" / "Gra_Data"
+            aa = data_dir / "StreamingAssets" / "aa"
+            aa.mkdir(parents=True)
+            (aa / "catalog.json").write_bytes(b'{"x": "fonts.bundle"}')
+            old, new = aa / "fonts.bundle", Path(tmp) / "fonts.bundle"
+            old.write_bytes(b"old")
+            new.write_bytes(b"new")
+            report = unity_game.FixReport()
+            with mock.patch("fontpl.addressables.update_catalog", side_effect=ValueError("dwa wpisy")):
+                unity_game._update_catalogs(data_dir, data_dir.parent, Path(tmp) / "out", [(old, new)], report)
+            self.assertTrue(any("dwa wpisy" in p and "nie wgrywaj fonts.bundle" in p for p in report.problems))
+            self.assertEqual(report.files, [])
+
     def test_fonts_of_other_scripts_are_skipped_by_default(self):
         from fontpl.unity_game import _wanted
         for name in ("NotoSansJP-Bold SDF", "Noto Sans SC", "NotoSansThai-Regular SDF", "NotoSansKR SDF"):
