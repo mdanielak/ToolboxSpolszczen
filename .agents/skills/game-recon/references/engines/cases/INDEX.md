@@ -49,7 +49,7 @@ demo i pełna gra to ta sama seria.
 | `simulacra2.md` | SIMULACRA 2 | Kaigan Games / seria SIMULACRA | Unity 2019.2, IL2CPP | JSON | TMP SDF | — | — |
 | `slender-threads.md` | Slender Threads | Blyts | Unity 6000.0, Mono (Linux) | Yarn + CSV | TMP SDF (źródła TTF) | — | RC2 |
 | `the-crimson-diamond.md` | The Crimson Diamond | Julia Minamata | AGS 3.6.1 | `game28.dta` / TRA | fonty TextVenture (bitmapa/TTF) | — | RC1, runtime niepotw. |
-| `the-excavation-of-hobs-barrow.md` | The Excavation of Hob's Barrow | Cloak and Dagger Games / Wadjet Eye Games | AGS 3.6.1.35 (Linux/Windows) | `game28.dta` / `Polish.tra` (UTF-8) | 14× TTF + 1× WFN (FreeType, spritefont neutralizowany) | `the-excavation-of-hobs-barrow.md` | wydanie 1.0.0-rc1, gra ✔ |
+| `the-excavation-of-hobs-barrow.md` | The Excavation of Hob's Barrow | Cloak and Dagger Games / Wadjet Eye Games | AGS 3.6.1.35 (Linux/Windows) | `game28.dta` / `Polish.tra` (UTF-8) | 14× TTF + 1× WFN (FreeType, spritefont neutralizowany) | `the-excavation-of-hobs-barrow.md` | RC10, runtime wcześniejszych RC ✔; RC10 statycznie i instalator na kopii |
 | `the-seance-of-blake-manor.md` | The Seance of Blake Manor | Spooky Doorway | Unity, Mono; BepInEx 5 | Dialogue System (`conv:entry`) + UI + CSV | TMP fallback z TTF | `the-seance-of-blake-manor.md` | wydanie 1.2.1 |
 | `toem.md` | TOEM | Something We Made | Unity 2019.4, IL2CPP | TextAsset/JSON | TMP dynamiczny | — | RC6, gra ✔ |
 | `gra-flash-1.md` | Gra Flash (SWF) #1 | — | Flash AS2 (AVM1), SWF | rekordy AS2 + DefineEditText (FFDec) | fonty osadzone w SWF | — | RC1 |

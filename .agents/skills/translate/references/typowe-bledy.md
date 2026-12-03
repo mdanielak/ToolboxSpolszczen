@@ -5,6 +5,8 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 
 ## Kalki i frazeologia
 
+- Wybór pozornie oczywistego znaczenia słowa wieloznacznego — sprawdź sens całej repliki, zawód rozmówcy i przedmiot rozmowy, szczególnie przy idiomach i regionalizmach — 1 gra
+
 - Różne tłumaczenia tej samej repliki w równoległych wariantach nagrania — po poprawieniu idiomu wyszukaj repliki w innych wariantach sceny i sprawdź ich kontekst — 1 gra
 
 - „zgaduję” (I guess) — „chyba”, „pewnie”, „no to…” — wyjściowa lista toolboxa (+ Chrono Trigger)
@@ -29,7 +31,7 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Pomylenie/przesunięcie kwestii między sąsiednimi kluczami w długiej serii podobnych linii cutscenki — sprawdzaj dokładnie treść EN każdego klucza przy wklejaniu — UFO 50
 - Nazwy kluczowych przedmiotów fabularnych z imionami obcymi (np. *Noah's Lute*) bez ustalonej polskiej odmiany w glosariuszu — wpisuj od razu pełną formę dopełniaczową (np. „Lutnia Noego”), aby uniknąć wahań w dalszych rozdziałach — Final Fantasy III (3D Remake)
 - Przeoczenie powtarzalnych fraz w dalszych rozdziałach po poprawce w kalibracji — po kalibracji przeszukuj cały korpus pod kątem poprawionej frazy — Final Fantasy III (3D Remake)
-- Warianty i synonimy terminów z glosariusza w długich aktach (np. inne tłumaczenie nazwy własnej lub mechaniki niż ustalone, albo dosłowne tłumaczenie nazwy lokacji będącej zwykłym słowem) — przy review i po zmianach glosariusza sprawdzaj cały korpus grepem pod kątem konkurencyjnych form oraz wszystkich kopii powtarzających się scen — Chained Echoes (+ Mindcop, Final Fantasy IV 3D)
+- Warianty i synonimy terminów z glosariusza w długich aktach (np. inne tłumaczenie nazwy własnej lub mechaniki niż ustalone, albo dosłowne tłumaczenie nazwy lokacji będącej zwykłym słowem) — przy review i po zmianach glosariusza sprawdzaj cały korpus grepem pod kątem konkurencyjnych form oraz wszystkich kopii powtarzających się scen — Chained Echoes (+ Mindcop, Final Fantasy IV 3D), łącznie 4 gry
 - Odwrócenie dopełnienia i narzędnika w metaforze/zdaniu (np. „karmiąc X paszczą Y” zamiast „karmiąc X-ami paszczę Y”) — przy poetyckich lub złożonych konstrukcjach weryfikuj role składniowe rzeczowników wobec EN — Final Fantasy IV (3D Remake)
 - Dryf płci i rejestru (`pan`/`pani` ↔ `ty`) w drugich połowach długich bloków w płaskim słowniku bez kolumny mówcy — przypisuj przedziały ID do par mówca↔rozmówca i weryfikuj końcówki 1./2. osoby skryptem — Mindcop
 - Kopiowanie powtarzalnych kwestii szablonowych (np. okazywanie dowodów, formuły aresztowania) bez dostosowania rodzaju gramatycznego i formy grzecznościowej do adresata — sprawdzaj wystąpienia w kontekście każdego NPC — Mindcop

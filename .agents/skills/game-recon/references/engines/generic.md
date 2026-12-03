@@ -26,9 +26,9 @@ Przypadek: [Eastward, Steam build 13400350 / Windows x64](cases/eastward.md), pr
 
 Przypadki:
 - [The Crimson Diamond, AGS 3.6.1.25 / Windows v1.10v6](cases/the-crimson-diamond.md). Kontrola na Linux i akceptacja fontów offline; runtime NIEPOTWIERDZONE.
-- [The Excavation of Hob's Barrow, AGS 3.6.1.35 / Linux x64](cases/the-excavation-of-hobs-barrow.md). Wdrożenie UTF-8 w TRA, patch bajtkodu narracji Typer.asc, neutralizacja wtyczki spritefont; gra ✔.
+- [The Excavation of Hob's Barrow, AGS 3.6.1.35 / Linux x64 i Windows](cases/the-excavation-of-hobs-barrow.md). UTF-8, układ UI, fonty i wykrywanie instalacji; runtime wcześniejszych RC potwierdzony, RC10 sprawdzony statycznie.
 
-- **Błąd ConvertUtf8ToAscii na Linuksie / Steam Decku (`setlocale .1252`):** W AGS 3.6.1 na Linuksie silnik próbuje `setlocale(LC_CTYPE, ".1252")`, co zwraca `NULL`. Przy `options[49] == 1` (`OPT_AUTOPARSETXT`) powoduje to błąd krytyczny i wyłączenie gry lub zniekształcenie tekstu UTF-8. Rozwiązanie: przestawienie `options[49] = 0` w luźnym `game28.dta` (nadpisującym zasób z CLIB) – silnik pomija konwersję do ANSI i bezpośrednio renderuje UTF-8.
+- **Błąd ConvertUtf8ToAscii na Linuksie / Steam Decku (`setlocale .1252`):** W AGS 3.6.1 na Linuksie silnik próbuje `setlocale(LC_CTYPE, ".1252")`, co zwraca `NULL`. Przy `options[49] == 1252` (`OPT_GAMETEXTENCODING`) ten build traci klucze tłumaczenia. Rozwiązanie: przestawienie `options[49] = 0` w luźnym `game28.dta` (nadpisującym zasób z CLIB) – silnik pomija konwersję do ANSI i bezpośrednio renderuje UTF-8.
 - **Narracja / Maszyna do pisania (np. `Typer.asc`):** Wypisywanie znak po znaku przez `String.Substring` może omijać translację `GetTranslation()`. Wstrzyknięcie wywołania `GetTranslation` + `CREATESTR` w bajtkodzie skryptu przywraca tłumaczenie narracji.
 - **Wtyczka `agsspritefont`:** Wtyczka może nadpisywać sloty fontów TTF bitmapowym jednobajtowym sprite'em bez polskich znaków. Przekierowanie wywołań wtyczki w bajtkodzie skryptu na nieużywany slot przywraca natywny silnik FreeType z pełną obsługą znaków PL w TTF.
 - **Struktura bloków `.tra` (`ReadTraBlock`):** W tym buildzie wymagana kolejność/ID bloków to `2=GameID`, `1=Dict`, `3=TextOpts`, `0="ext_sopts"` (16-bajtowa nazwa + 64-bitowy rozmiar `<q`); zamiana `1` i `2` lub dopisanie `ext_sopts` do bloku `3` kończy się błędem `Game ID does not match`.
@@ -39,6 +39,11 @@ Przypadki:
 - Testując maski Pillow w mode `1` z ImageChops, używaj wypełnienia 255, nie 1: w tym teście wartość 1 powodowała fałszywe wykrywanie utraty pikseli. Kontroluj także poprawność samego testu obrazu.
 - W tym AGS TTF współistnieją z WFN bez PL. Pokrycie TTF i akceptacja podglądu nie potwierdzają użycia właściwego slotu ani priorytetu luźnych fontów. Wymagany jest oddzielny test runtime.
 - Natywny eksport TRS może scalać identyczne ciągi; sekcja pierwszego wystąpienia nie wyznacza wszystkich zastosowań. Sprawdzony w tym projekcie roundtrip TRA UTF-8 nie lokalizuje sam słownika parsera i nie zastępuje testu gry.
+- Mierz dokładnie tekst renderowany po tłumaczeniu. Przy niestandardowym menu używaj tej samej szerokości w renderze, obliczaniu wysokości i obszarze wyboru. W AGS `GetTextHeight` ma historyczną różnicę jednego piksela. Jednowierszowe listy sprawdzaj w pikselach w ich docelowej czcionce.
+- Testuj wczytanie starszego zapisu. AGS może odtworzyć pozycję i tekst kontrolki po zmianie jej danych w `game28.dta`. Sam test nowej gry nie sprawdza tego przypadku.
+- Porównuj też raster wielkich i małych liter w rzeczywistych rozmiarach. W tym projekcie kompletne mapowanie znaków w TTF i WFN maskowało identyczne kształty części liter. WFN wymaga osobnego sprawdzenia położenia dolnej krawędzi glifu.
+- W instalatorze używaj znacznika charakterystycznego dla tytułu. `audio.vox` i `speech.vox` występują w innych grach AGS. Windows może mieć CLIB w EXE, a Linux oddzielny plik `.ags`.
+
 
 ## LÖVE 11.x w buildzie fused — warunkowe lekcje Arco
 
