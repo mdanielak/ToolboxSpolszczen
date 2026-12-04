@@ -278,7 +278,9 @@ def create_installer(runtime_dir, plugin_dir, title, platform, output, *, slug, 
     if output.suffix.lower() == '.zip':
         output = output.with_suffix('')
     config = {'title': title, 'slug': slug, 'version': version, 'markers': list(markers),
-              'files': sorted(overlay)}
+              'files': sorted(overlay),
+              'launch_options': ('WINEDLLOVERRIDES="winhttp=n,b" %command%' if platform.startswith('win-')
+                                 else './run_bepinex.sh %command%')}
     manifest = (json.dumps(_manifest(title, platform, overlay), indent=2, ensure_ascii=False) + '\n').encode('utf-8')
     with tempfile.TemporaryDirectory(prefix='.bepinex-build-') as temp:
         payload = Path(temp) / 'payload'

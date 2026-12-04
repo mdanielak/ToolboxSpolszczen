@@ -23,12 +23,18 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
 - `slug`: stałe ID spolszczenia — nie zmieniaj między wersjami (folder kopii `.<slug>-pl`).
 - `markers`: pliki/foldery, po których instalator rozpozna folder gry. Muszą być
   charakterystyczne dla tej gry (np. `CassetteBeasts.exe`), nie ogólne (`UnityPlayer.dll`).
+- `exclude_markers` (opcjonalne): względne ścieżki do plików lub folderów
+  charakterystycznych dla wykluczanych wydań, np. dema. Wystarczy jeden obecny
+  znacznik, aby pominąć folder automatycznie i odrzucić jego ręczne wskazanie.
+  Użyj znacznika, którego nie ma w obsługiwanej wersji gry.
 - `files`: gotowe pliki spolszczenia, ścieżki względne z `/`.
 - `version_check` (opcjonalne, **maks. 3**): kluczowe pliki gry, np. EXE lub główny
   plik danych. Build liczy ich SHA-256 z `--originals` (czysta gra, dla której
   powstało spolszczenie). Przy innej wersji instalator pyta `[T/n]`, a po instalacji
   pokazuje pomarańczowe ostrzeżenie. Nigdy nie odmawia sam z siebie.
 - `app_id`, `process_names` ze starych konfiguracji są ignorowane.
+- `launch_options` (opcjonalne): jedna linia opcji uruchamiania dla Steama.
+  Instalator Bash wyświetla ją po instalacji. Generator BepInEx ustawia ją wg platformy.
 
 ## Zachowanie dla gracza
 
@@ -39,17 +45,21 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
    kilka → wybór numeru; brak → pytanie o ścieżkę (zła ścieżka → ponowne pytanie,
    Enter → anulowanie).
 3. Sprawdzenie wersji (jeśli `version_check`): inna wersja → `[T/n]`.
-4. Dla każdego pliku `[i/N] Instaluję: …`. Przed pierwszym nadpisaniem oryginał
+4. Pasek `i/N` w terminalu oraz `[i/N] Instaluję: …` w logu i po przekierowaniu.
+   Przed pierwszym nadpisaniem oryginał
    trafia do `<gra>/.<slug>-pl/base/`; pliki, których wcześniej nie było, są
    zapisywane w `.<slug>-pl/added.txt`. Sumy skopiowanych plików podmieniających
    oryginał są w `installed.tsv`: gdy aktualizacja gry nadpisała spolszczenie,
    ponowna instalacja odświeża kopię w `base/` (Linux: wymaga `sha256sum`).
 5. Koniec: zielony sukces, pomarańczowe ostrzeżenie (inna wersja gry) albo czerwony
    błąd z podpowiedzią. Kody wyjścia: 0 sukces, 1 błąd, 2 anulowano.
-   BAT czeka na klawisz; SH czeka na Enter w terminalu (`TOOLBOX_NO_PAUSE=1` wyłącza).
+   BAT informuje o konieczności rozpakowania całego ZIP-a, gdy brakuje plików paczki.
+   Po wyniku w terminalu instalator czeka na Enter (`TOOLBOX_NO_PAUSE=1` wyłącza pauzę).
 6. Odinstalowanie (bez `GameFiles`): przywraca `base/`, usuwa pliki z `added.txt`,
    kasuje `.<slug>-pl`. Działa także po aktualizacji gry i ze stanem po starszym
-   instalatorze (`base/` + wpisy `-` w `base.tsv`).
+   instalatorze (`base/` + wpisy `-` w `base.tsv`). Instalacja zapisuje w folderze gry
+   `odinstaluj-spolszczenie-<slug>.bat` (PS1) lub `.sh` (Bash), a kopię skryptu w `.<slug>-pl/`:
+   gracz odinstaluje spolszczenie także po skasowaniu paczki. Ten plik jest w `added.txt`.
 
 Bez blokad i rollbacku: błąd w połowie instalacji zostawia kopie
 oryginałów, a `odinstaluj` je przywraca. Gra w `Program Files` może wymagać

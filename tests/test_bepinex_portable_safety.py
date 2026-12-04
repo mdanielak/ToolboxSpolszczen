@@ -4,6 +4,8 @@ Tests use synthetic DLL bytes: they test archive creation, not Unity/BepInEx.
 """
 import importlib.util
 import json
+import os
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -162,7 +164,8 @@ README = ('Gra — spolszczenie\n\nZnane ograniczenia/decyzje\n- brak\n\n'
           '-----\nAutor: Brodacz. Spolszczenie powstało przy użyciu AI.\n')
 
 
-@unittest.skipUnless(__import__('shutil').which('bash') and __import__('os').name != 'nt', 'bash (Linux)')
+@unittest.skipUnless(shutil.which('bash') and (os.name != 'nt' or 'git' in shutil.which('bash').casefold()),
+                     'Wymagany bash (Linux lub Git Bash)')
 class InstallerPackageTests(unittest.TestCase):
     """Paczka BepInEx z instalatorem kopiującym: instalacja i odinstalowanie na sztucznej grze."""
 
@@ -184,20 +187,20 @@ class InstallerPackageTests(unittest.TestCase):
         SafetyTests.write(self.game, 'doorstop_config.ini', b'user config')
         SafetyTests.write(self.game, 'BepInEx/plugins/OtherMod.dll', b'other mod')
 
-    def build(self):
+    def build(self, platform='linux-x64-mono'):
         return builder.create_installer(
-            self.runtime, self.plugin, 'Gra', 'linux-x64-mono', self.root / 'dist/Gra_PL_1.0',
+            self.runtime, self.plugin, 'Gra', platform, self.root / 'dist/Gra_PL_1.0',
             slug='gra-test', version='1.0', markers=['ToolboxBepTest.x86_64', 'ToolboxBepTest_Data'],
             readme=self.readme, log=lambda *_: None)
 
     def run_installer(self, release, uninstall=False):
-        import os
         import subprocess
         env = dict(os.environ, HOME=str(self.root / 'home'), TOOLBOX_NO_PAUSE='1')
         script = release / ('odinstaluj.sh' if uninstall else 'instaluj.sh')
         result = subprocess.run(['bash', str(script), '--game', str(self.game)], capture_output=True,
                                 text=True, encoding='utf-8', env=env, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
 
     def test_package_layout(self):
         folder, archive, count = self.build()
@@ -212,16 +215,25 @@ class InstallerPackageTests(unittest.TestCase):
 
     def test_install_backs_up_existing_bepinex_and_uninstall_restores_it(self):
         folder, _archive, _ = self.build()
-        self.run_installer(folder)
+        self.assertIn('./run_bepinex.sh %command%', self.run_installer(folder))
         self.assertEqual((self.game / 'BepInEx/plugins/MyMod/MyMod.dll').read_bytes(), b'plugin PL')
         self.assertEqual((self.game / 'doorstop_config.ini').read_bytes(), b'enabled=true')
         self.assertTrue(__import__('os').access(self.game / 'run_bepinex.sh', __import__('os').X_OK))
         self.assertEqual((self.game / 'BepInEx/plugins/OtherMod.dll').read_bytes(), b'other mod')
-        self.run_installer(folder, uninstall=True)
+        self.assertNotIn('%command%', self.run_installer(folder, uninstall=True))
         self.assertEqual((self.game / 'doorstop_config.ini').read_bytes(), b'user config')
         self.assertFalse((self.game / 'BepInEx/plugins/MyMod/MyMod.dll').exists())
         self.assertFalse((self.game / 'run_bepinex.sh').exists())
         self.assertEqual((self.game / 'BepInEx/plugins/OtherMod.dll').read_bytes(), b'other mod')
+
+    def test_windows_package_installed_from_bash_explains_proton_options(self):
+        (self.runtime / 'run_bepinex.sh').unlink()
+        SafetyTests.write(self.runtime, 'winhttp.dll', b'doorstop')
+        folder, _archive, _ = self.build('win-x64-mono')
+        command = 'WINEDLLOVERRIDES="winhttp=n,b" %command%'
+        self.assertIn(command, self.run_installer(folder))
+        log = next(folder.glob('instalator-*.log')).read_text(encoding='utf-8')
+        self.assertIn(command, log)
 
     def test_safety_checks_still_apply(self):
         SafetyTests.write(self.plugin, 'Other.bundle', b'game asset')

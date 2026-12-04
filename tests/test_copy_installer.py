@@ -6,6 +6,7 @@ Uruchamiane instalatory pochodzą z końcowego ZIP. Testy Bash działają na Lin
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -94,6 +95,16 @@ class Fixture(unittest.TestCase):
 
 
 class BuildTests(Fixture):
+    def test_files_cannot_use_game_folder_uninstaller_name(self):
+        name = f'Odinstaluj-Spolszczenie-{SLUG}.bat'
+        (self.payload / name).write_bytes(b'x')
+        self.config['files'] = self.config['files'] + [name]
+        self.assertIn('zarezerwowana', self.build(ok=False).stdout)
+
+    def test_launch_options_reject_multiline_text(self):
+        self.config['launch_options'] = 'first\nsecond'
+        self.build(ok=False)
+
     def test_release_layout_encodings_and_version_hash(self):
         release = self.build()
         names = sorted(p.name for p in release.iterdir())
@@ -147,6 +158,13 @@ class BuildTests(Fixture):
                       ['Data/CON.txt'], [f'.{SLUG}-pl/added.txt'], ['a\tb']):
             with self.subTest(names=names):
                 self.config['files'] = names
+                self.build(ok=False)
+
+    def test_exclude_markers_reject_unsafe_and_conflicting_paths(self):
+        for names in ('Demo/demo.txt', ['../outside'], ['Demo', 'demo'],
+                      [MARKERS[0]], ['Data']):
+            with self.subTest(names=names):
+                self.config['exclude_markers'] = names
                 self.build(ok=False)
 
     def test_legacy_fields_are_ignored(self):
@@ -222,16 +240,18 @@ class PlayerScenarios:
         out = self.check(self.play(release, self.game))
         log = self.last_log(release)
         self.assertIn('[1/2] Instaluję: Data/tekst PL.txt', log)
-        self.assertIn('Instalacja zakończona sukcesem', log)
+        self.assertIn('Instalacja zakończona pomyślnie', log)
         self.assertEqual((self.game / 'Data/tekst PL.txt').read_text(encoding='utf-8'), 'Zażółć gęślą jaźń')
         self.assertEqual((self.state / 'base/Data/tekst PL.txt').read_bytes(), b'EN original')
-        self.assertEqual((self.state / 'added.txt').read_text(encoding='utf-8').split(), ['Data/new.txt'])
+        self.assertEqual((self.state / 'added.txt').read_text(encoding='utf-8').split(),
+                         ['Data/new.txt', f'odinstaluj-spolszczenie-{SLUG}{self.LAUNCHER}'])
         self.assertIn('Log:', out)
+        self.assertNotIn('%command%', out)
         # Ponowna instalacja nie nadpisuje kopii oryginału.
         self.check(self.play(release, self.game))
         self.assertEqual((self.state / 'base/Data/tekst PL.txt').read_bytes(), b'EN original')
         self.check(self.play(release, self.game, uninstall=True))
-        self.assertIn('Odinstalowanie zakończone sukcesem', self.last_log(release))
+        self.assertIn('Odinstalowanie zakończone pomyślnie', self.last_log(release))
         self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
         self.assertFalse((self.game / 'Data/new.txt').exists())
         self.assertFalse(self.state.exists())
@@ -277,6 +297,18 @@ class PlayerScenarios:
         self.check(self.play(release, answers='\n'), code=2)
         self.assertIn('Anulowano', self.last_log(release))
         self.assertFalse(self.state.exists())
+
+    def test_demo_marker_rejects_an_explicit_folder(self):
+        self.config['exclude_markers'] = ['Demo/trailer.mp4']
+        release = self.build()
+        demo = self.root / 'Przeniesione wydanie'
+        shutil.copytree(self.game, demo)
+        (demo / 'Demo').mkdir()
+        (demo / 'Demo/trailer.mp4').write_bytes(b'demo')
+        self.check(self.play(release, demo, answers=f'{self.game}\n'))
+        self.assertIn('wykluczony znacznik: Demo/trailer.mp4', self.last_log(release))
+        self.assertFalse((demo / f'.{SLUG}-pl').exists())
+        self.assertTrue((self.game / 'Data/new.txt').is_file())
 
     def test_other_game_version_no_cancels_without_changes(self):
         release = self.build()
@@ -327,11 +359,37 @@ class PlayerScenarios:
     def test_uninstall_when_not_installed(self):
         release = self.build()
         self.check(self.play(release, self.game, uninstall=True))
-        self.assertIn('nie jest zainstalowane', self.last_log(release))
+        log = self.last_log(release)
+        self.assertIn('Nic do odinstalowania', log)
+        self.assertNotIn('Odinstalowanie zakończone', log)
+
+    def test_uninstall_from_game_folder_after_package_was_deleted(self):
+        release = self.build()
+        self.check(self.play(release, self.game))
+        shutil.rmtree(release)
+        launcher = self.game / f'odinstaluj-spolszczenie-{SLUG}{self.LAUNCHER}'
+        out = self.check(self.run_launcher(launcher))
+        self.assertIn('Odinstalowanie zakończone pomyślnie', out)
+        self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
+        self.assertFalse((self.game / 'Data/new.txt').exists())
+        self.assertFalse(launcher.exists())
+        self.assertFalse(self.state.exists())
+        log = Path(re.search(r'Log: (.+)', out).group(1).strip())
+        if not log.exists():  # Git Bash podaje ścieżkę MSYS; TMPDIR wskazuje self.root
+            log = self.root / log.name
+        self.assertIn('Odinstalowanie zakończone pomyślnie', log.read_text(encoding='utf-8-sig'))
+        log.unlink()
 
 
 @unittest.skipUnless(bash_usable(), 'Wymagany bash (Linux lub Git Bash)')
 class BashInstallerTests(PlayerScenarios, Fixture):
+    LAUNCHER = '.sh'
+
+    def run_launcher(self, launcher):
+        self.env['TMPDIR'] = str(self.root)  # log odinstalatora z gry trafia do katalogu tymczasowego
+        return subprocess.run(['bash', str(launcher)], input='', capture_output=True, text=True,
+                              encoding='utf-8', env=self.env, timeout=60)
+
     def play(self, release, game=None, uninstall=False, answers=''):
         command = ['bash', str(release / ('odinstaluj.sh' if uninstall else 'instaluj.sh'))]
         if game is not None:
@@ -352,6 +410,22 @@ class BashInstallerTests(PlayerScenarios, Fixture):
         self.check(self.play(release))
         self.assertEqual((target / 'Data/new.txt').read_bytes(), b'new file')
 
+    def test_hidden_steam_folder_is_not_an_automatic_match(self):
+        release = self.build()
+        target = self.home / '.steam/steam/steamapps/common/.hidden'
+        shutil.copytree(self.game, target)
+        self.check(self.play(release), 2)
+        self.assertFalse((target / 'Data/new.txt').exists())
+
+    def test_uninstall_restores_hidden_file(self):
+        self.config['files'].append('Data/.hidden')
+        (self.payload / 'Data/.hidden').write_bytes(b'PL')
+        (self.game / 'Data/.hidden').write_bytes(b'EN')
+        release = self.build()
+        self.check(self.play(release, self.game))
+        self.check(self.play(release, self.game, uninstall=True))
+        self.assertEqual((self.game / 'Data/.hidden').read_bytes(), b'EN')
+
     def test_multiple_games_numbered_choice(self):
         release = self.build()
         common = self.home / '.steam/steam/steamapps/common'
@@ -365,6 +439,15 @@ class BashInstallerTests(PlayerScenarios, Fixture):
 
 @unittest.skipUnless(os.name == 'nt' and shutil.which('powershell'), 'Wymagany Windows PowerShell 5.1')
 class PowerShellInstallerTests(PlayerScenarios, Fixture):
+    LAUNCHER = '.bat'
+
+    def run_launcher(self, launcher):
+        result = subprocess.run(['cmd', '/c', str(launcher)], input=b'', capture_output=True,
+                                env=self.env, timeout=120)
+        result.stdout = result.stdout.decode('utf-8', 'replace')
+        result.stderr = result.stderr.decode('utf-8', 'replace')
+        return result
+
     def play(self, release, game=None, uninstall=False, answers=''):
         command = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(release / 'instaluj.ps1')]
         if game is not None:
@@ -384,6 +467,17 @@ class PowerShellInstallerTests(PlayerScenarios, Fixture):
                                 input='\n', capture_output=True, text=True, errors='replace',
                                 env=self.env, timeout=120)
         self.assertEqual(result.returncode, 2, result.stdout)
+
+    def test_bat_explains_how_to_extract_incomplete_package(self):
+        release = self.build()
+        for missing in ('GameFiles', 'instaluj.ps1'):
+            with self.subTest(missing=missing):
+                path = release / missing
+                (shutil.rmtree if path.is_dir() else Path.unlink)(path)
+                result = subprocess.run(['cmd', '/c', str(release / 'instaluj.bat')], input='',
+                                        capture_output=True, text=True, errors='replace', env=self.env, timeout=30)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn('rozpakuj CALE archiwum ZIP', result.stdout)
 
 
 if __name__ == '__main__':

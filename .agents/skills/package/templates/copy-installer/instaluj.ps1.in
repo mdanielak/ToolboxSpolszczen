@@ -10,14 +10,47 @@ $utf8 = New-Object System.Text.UTF8Encoding($true)
 # Odpowiedzi przekazane strumieniem (np. z innego programu) czytaj jako UTF-8.
 # Zwykłe wpisywanie w oknie konsoli zostaje bez zmian.
 if ([Console]::IsInputRedirected) { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) }
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$progressInTerminal = ![Console]::IsOutputRedirected
+$rule = '──────────────────────────────────────────────────'
+$bullet = '•'
+$successMark = '✓ '
+$errorMark = '✗ '
+$progressOpen = $false
+if ($progressInTerminal -and [Console]::WindowWidth -lt 65) {
+    $progressInTerminal = $false
+    $rule = '----------------------------------------'
+    $bullet = '*'
+    $successMark = ''
+    $errorMark = ''
+}
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logPath = Join-Path $package "instalator-$stamp-$PID.log"
+$tempLog = Join-Path ([IO.Path]::GetTempPath()) "instalator-$slug-$stamp-$PID.log"
+# Odinstalator uruchomiony z folderu gry usuwa własny folder, więc jego log trafia do katalogu tymczasowego.
+if ((Split-Path -Leaf $package) -eq ".$slug-pl") { $logPath = $tempLog }
 try { [IO.File]::AppendAllText($logPath, '', $utf8) }
-catch { $logPath = Join-Path ([IO.Path]::GetTempPath()) "instalator-$slug-$stamp-$PID.log" }
+catch { $logPath = $tempLog }
 
-function Say([string]$text, [string]$color) {
-    if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text }
+function LogOnly([string]$text) {
     try { [IO.File]::AppendAllText($script:logPath, $text + "`r`n", $script:utf8) } catch { }
+}
+function Say([string]$text, [string]$color, [switch]$FileStep) {
+    LogOnly $text
+    if ($FileStep -and $progressInTerminal) { return }
+    if ($script:progressOpen) { Write-Host ''; $script:progressOpen = $false }
+    if ($color -and $null -eq $env:NO_COLOR) { Write-Host $text -ForegroundColor $color } else { Write-Host $text }
+}
+function Progress([int]$index, [int]$total, [string]$label) {
+    if (!$progressInTerminal) { return }
+    $width = [int][Math]::Floor(20 * $index / $total)
+    Write-Host -NoNewline ("`r{0} {1}: [{2}{3}] {4}/{5}" -f $bullet, $label, ('█' * $width), ('░' * (20 - $width)), $index, $total)
+    $script:progressOpen = $true
+}
+function Result([string]$text, [string]$color) {
+    Say $rule $color
+    Say $text $color
+    Say $rule $color
 }
 function Ask([string]$prompt) {
     Write-Host -NoNewline $prompt
@@ -27,14 +60,18 @@ function Ask([string]$prompt) {
 }
 function Cancel { $script:cancelled = $true; throw 'Anulowano.' }
 function InGame([string]$root, [string]$name) { return Join-Path $root ($name.Replace('/', '\')) }
-function MissingMarker([string]$dir) {
+function GameFolderProblem([string]$dir) {
     if (!$dir -or ![IO.Directory]::Exists($dir)) { return 'folder nie istnieje' }
     foreach ($marker in $markers) {
-        if (![IO.File]::Exists((InGame $dir $marker)) -and ![IO.Directory]::Exists((InGame $dir $marker))) { return $marker }
+        if (![IO.File]::Exists((InGame $dir $marker)) -and ![IO.Directory]::Exists((InGame $dir $marker))) { return "brak znacznika: $marker" }
+    }
+    foreach ($marker in $exclude_markers) {
+        $candidate = InGame $dir $marker
+        if ([IO.File]::Exists($candidate) -or [IO.Directory]::Exists($candidate)) { return "wykluczony znacznik: $marker" }
     }
     return $null
 }
-function IsGame([string]$dir) { return $null -eq (MissingMarker $dir) }
+function IsGame([string]$dir) { return $null -eq (GameFolderProblem $dir) }
 function Sha256([string]$path) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $stream = [IO.File]::OpenRead($path)
@@ -68,7 +105,8 @@ function FindGames {
     }
     foreach ($library in $libraries) { foreach ($dir in SubDirs (Join-Path $library 'steamapps\common')) { $dirs.Add($dir) } }
     # GOG Galaxy / instalatory offline GOG.
-    foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games', 'HKLM:\SOFTWARE\GOG.com\Games')) {
+    foreach ($key in @('HKCU:\Software\GOG.com\Games', 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games',
+                       'HKLM:\SOFTWARE\GOG.com\Games')) {
         try { foreach ($game in Get-ChildItem -LiteralPath $key -ErrorAction Stop) {
             try { $value = (Get-ItemProperty -LiteralPath $game.PSPath -ErrorAction Stop).path; if ($value) { $dirs.Add($value) } } catch { }
         } } catch { }
@@ -96,25 +134,25 @@ function AskGamePath {
         $answer = Ask "Podaj folder gry $title (wklej lub przeciągnij folder; Enter = anuluj): "
         if ($null -eq $answer -or !$answer.Trim()) { Cancel }
         $path = $answer.Trim().Trim('"').Trim("'")
-        $missing = MissingMarker $path
-        if ($null -eq $missing) { return [IO.Path]::GetFullPath($path) }
-        Say "To nie jest folder gry $title (brak: $missing). Spróbuj ponownie." 'Red'
+        $problem = GameFolderProblem $path
+        if ($null -eq $problem) { return [IO.Path]::GetFullPath($path) }
+        Say "To nie jest folder gry $title ($problem). Spróbuj ponownie." 'Red'
     }
 }
 
 function ChooseGame {
     if ($GamePath) {
-        $missing = MissingMarker $GamePath
-        if ($null -eq $missing) { return [IO.Path]::GetFullPath($GamePath) }
-        Say "Podany folder nie jest folderem gry $title (brak: $missing)." 'Red'
+        $problem = GameFolderProblem $GamePath
+        if ($null -eq $problem) { return [IO.Path]::GetFullPath($GamePath) }
+        Say "Podany folder nie jest folderem gry $title ($problem)." 'Red'
         return AskGamePath
     }
     if (IsGame $package) { return [IO.Path]::GetFullPath($package) }
-    Say 'Szukam gry (Steam, GOG, Epic)...'
+    Say "$bullet Szukam gry (Steam, GOG, Epic)..."
     $games = FindGames
     if ($games.Count -eq 1) { return $games[0] }
-    if ($games.Count -eq 0) { Say 'Nie znaleziono gry automatycznie.' 'Yellow'; return AskGamePath }
-    Say 'Znaleziono kilka instalacji gry:'
+    if ($games.Count -eq 0) { Say "$bullet Nie znaleziono gry automatycznie." 'Yellow'; return AskGamePath }
+    Say "$bullet Znaleziono kilka instalacji gry:"
     for ($i = 0; $i -lt $games.Count; $i++) { Say ('  [{0}] {1}' -f ($i + 1), $games[$i]) }
     while ($true) {
         $answer = Ask 'Wybierz numer (Enter = anuluj): '
@@ -161,7 +199,7 @@ function VersionDiffers([string]$game, [string]$baseRoot, $stale) {
         $file = InGame $baseRoot $name
         if (![IO.File]::Exists($file) -or $stale.Contains($name)) { $file = InGame $game $name }
         if (![IO.File]::Exists($file)) { Say "Brak pliku gry: $name"; $differs = $true; continue }
-        Say "Sprawdzam wersję gry: $name"
+        LogOnly "Sprawdzam wersję gry: $name"
         if ((Sha256 $file) -ne $check_hashes[$i]) { $differs = $true }
     }
     return $differs
@@ -178,24 +216,28 @@ function Install([string]$game) {
     $script:otherVersion = $false
     $installed = ReadInstalled $state
     $stale = FindStale $game $baseRoot $installed
-    if ($check_files.Count -and (VersionDiffers $game $baseRoot $stale)) {
-        Say 'Uwaga: ta wersja gry różni się od wersji, dla której przygotowano spolszczenie.' 'DarkYellow'
-        Say 'Spolszczenie może nie działać poprawnie.' 'DarkYellow'
-        $answer = Ask 'Czy kontynuować instalację? [T/n] '
-        if ($answer -and $answer.Trim() -match '^(n|nie)$') { Cancel }
-        $script:otherVersion = $true
+    if ($check_files.Count) {
+        if (VersionDiffers $game $baseRoot $stale) {
+            Say "$bullet Wersja gry różni się od wersji, dla której przygotowano spolszczenie." 'DarkYellow'
+            Say '  Spolszczenie może nie działać poprawnie.' 'DarkYellow'
+            $answer = Ask 'Czy kontynuować instalację? [T/n] '
+            if ($answer -and $answer.Trim() -match '^(n|nie)$') { Cancel }
+            $script:otherVersion = $true
+        } else {
+            Say "$bullet Wersja gry: zgodna."
+        }
     }
     [void][IO.Directory]::CreateDirectory($state)
     $added = ReadAdded $state
     $i = 0
     foreach ($name in $files) {
         $i++
-        Say ('[{0}/{1}] Instaluję: {2}' -f $i, $files.Count, $name)
+        Say ('[{0}/{1}] Instaluję: {2}' -f $i, $files.Count, $name) -FileStep
         $source = InGame (Join-Path $package 'GameFiles') $name
         $target = InGame $game $name
         $backup = InGame $baseRoot $name
         if ($stale.Contains($name)) {
-            Say "Gra zaktualizowała ten plik - odświeżam kopię oryginału: $name"
+            Say "Gra zaktualizowała ten plik — odświeżam kopię oryginału: $name"
             [IO.File]::Copy($target, $backup, $true)
         }
         if (![IO.File]::Exists($backup) -and !$added.Contains($name)) {
@@ -222,13 +264,32 @@ function Install([string]$game) {
         } finally {
             if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
         }
+        Progress $i $files.Count 'Instalacja plików'
     }
+    # Odinstalator w folderze gry działa także po usunięciu rozpakowanej paczki.
+    [IO.File]::Copy($PSCommandPath, (Join-Path $state 'instaluj.ps1'), $true)
+    $launcher = "odinstaluj-spolszczenie-$slug.bat"
+    if ($added.Add($launcher)) { [IO.File]::AppendAllText((Join-Path $state 'added.txt'), $launcher + "`n") }
+    # Odinstalowanie kasuje ten BAT, a cmd po powrocie szuka kolejnej linii pliku. (goto) kończy BAT
+    # bez czytania pliku; exit /b w tej samej linii przekazuje kod PowerShella.
+    # shortcut: uruchomiony z otwartej konsoli cmd zamyka ją po wyniku; zmienić, jeśli gracze to zgłoszą.
+    $bat = @(
+        '@echo off'
+        'if not exist "%~dp0.SLUG-pl\instaluj.ps1" goto missing'
+        'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0.SLUG-pl\instaluj.ps1" -Uninstall -GamePath "%~dp0." & (goto) 2>nul & exit /b'
+        ':missing'
+        'echo Nie znaleziono folderu .SLUG-pl - spolszczenie jest juz odinstalowane.'
+        'if not defined TOOLBOX_NO_PAUSE pause'
+        'exit /b 1'
+    ) -join "`r`n"
+    [IO.File]::WriteAllText((Join-Path $game $launcher), $bat.Replace('SLUG', $slug) + "`r`n", [Text.Encoding]::ASCII)
+    $script:uninstaller = Join-Path $game $launcher
 }
 
 function Remove([string]$game) {
     $state = Join-Path $game ".$slug-pl"
     if (![IO.Directory]::Exists($state)) {
-        Say 'Spolszczenie nie jest zainstalowane w tym folderze — nie ma czego przywracać.' 'Yellow'
+        $script:notInstalled = $true
         return
     }
     $baseRoot = Join-Path $state 'base'
@@ -241,16 +302,18 @@ function Remove([string]$game) {
     foreach ($backup in $restore) {
         $i++
         $name = $backup.Substring($baseRoot.Length + 1).Replace('\', '/')
-        Say ('[{0}/{1}] Przywracam: {2}' -f $i, $total, $name)
+        Say ('[{0}/{1}] Przywracam: {2}' -f $i, $total, $name) -FileStep
         $target = InGame $game $name
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
         [IO.File]::Copy($backup, $target, $true)
+        Progress $i $total 'Przywracanie plików'
     }
     foreach ($name in $added) {
         $i++
-        Say ('[{0}/{1}] Usuwam dodany plik: {2}' -f $i, $total, $name)
+        Say ('[{0}/{1}] Usuwam dodany plik: {2}' -f $i, $total, $name) -FileStep
         $target = InGame $game $name
         if ([IO.File]::Exists($target)) { [IO.File]::Delete($target) }
+        Progress $i $total 'Przywracanie plików'
     }
     [IO.Directory]::Delete($state, $true)
 }
@@ -258,34 +321,51 @@ function Remove([string]$game) {
 $code = 0
 $cancelled = $false
 $otherVersion = $false
+$notInstalled = $false
+$uninstaller = $null
 $done = if ($Uninstall) { 'Odinstalowanie zakończone' } else { 'Instalacja zakończona' }
 $failed = if ($Uninstall) { 'Odinstalowanie nie powiodło się' } else { 'Instalacja nie powiodła się' }
 try {
-    Say "$title - spolszczenie $version"
-    Say "Log: $logPath"
+    Say $rule
+    Say "$title — spolszczenie $version"
+    Say $rule
+    Say 'Autor spolszczenia: Brodacz (discord: bearded1305)'
+    Say 'Spolszczenie powstało przy użyciu AI'
+    Say $rule
+    Say ''
     $game = ChooseGame
-    Say "Gra: $game"
+    Say "$bullet Folder gry: $game"
     if ($Uninstall) { Remove $game } else { Install $game }
-    Say '----------------------------------'
-    if ($otherVersion) {
-        Say 'Spolszczenie zainstalowane, ale może nie działać:' 'DarkYellow'
-        Say 'zostało przygotowane dla innej wersji gry.' 'DarkYellow'
+    Say ''
+    if ($notInstalled) {
+        Result 'Nic do odinstalowania. Spolszczenie nie jest zainstalowane w tym folderze.' 'Yellow'
+    } elseif ($otherVersion) {
+        Result 'Spolszczenie zainstalowane, ale może nie działać (inna wersja gry).' 'DarkYellow'
     } else {
-        Say "$done sukcesem :)" 'Green'
+        Result "$successMark$done pomyślnie! :)" 'Green'
     }
-    Say '----------------------------------'
+    if ($uninstaller) { Say "$bullet Odinstalator jest w folderze gry: $uninstaller" }
 } catch {
-    Say '----------------------------------'
     if ($cancelled) {
         $code = 2
-        Say 'Anulowano. Niczego nie zmieniono.' 'Yellow'
+        Result 'Anulowano. Niczego nie zmieniono.' 'Yellow'
     } else {
         $code = 1
-        Say "${failed}: $($_.Exception.Message)" 'Red'
-        Say 'Zamknij grę i spróbuj ponownie. Jeśli gra jest w Program Files, uruchom instalator jako administrator.' 'Red'
-        if (!$Uninstall) { Say 'Aby przywrócić oryginalne pliki, uruchom odinstaluj.bat.' 'Red' }
+        Result "$errorMark$failed." 'Red'
+        Say "Powód: $($_.Exception.Message)"
+        Say 'Zamknij grę i spróbuj ponownie. Jeśli gra jest w Program Files, uruchom instalator jako administrator.'
+        if (!$Uninstall) { Say 'Aby przywrócić oryginalne pliki, uruchom odinstaluj.bat.' }
     }
-    Say '----------------------------------'
 }
-Say "Log: $logPath"
+if (![IO.File]::Exists($logPath)) {
+    Say 'Nie udało się zapisać logu.' 'Yellow'
+} elseif ($code -ne 1 -and [IO.Path]::GetDirectoryName($logPath) -eq $package) {
+    Write-Host "Log: $([IO.Path]::GetFileName($logPath))"
+} else {
+    Say "Log: $logPath"
+}
+if (!$env:TOOLBOX_NO_PAUSE -and !$env:TOOLBOX_PAUSE_IN_BAT -and ![Console]::IsInputRedirected) {
+    Write-Host -NoNewline 'Naciśnij Enter, aby zamknąć... '
+    [void][Console]::ReadLine()
+}
 exit $code

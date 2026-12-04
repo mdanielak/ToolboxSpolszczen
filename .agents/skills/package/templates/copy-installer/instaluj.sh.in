@@ -3,27 +3,65 @@
 # Odinstalowanie przywraca kopię. Wymaga tylko bash, cp, mkdir, rm
 # (opcjonalnie sha256sum: sprawdzenie wersji gry i wykrycie aktualizacji gry).
 set -u
-shopt -s nullglob dotglob globstar
+shopt -s nullglob globstar
 @@CONFIG@@
 
 PACKAGE=$(cd -- "$(dirname -- "$0")" && pwd)
 STAMP=$(date +%Y%m%d-%H%M%S)
 LOG="$PACKAGE/instalator-$STAMP-$$.log"
-: >> "$LOG" 2>/dev/null || LOG="${TMPDIR:-/tmp}/instalator-$SLUG-$STAMP-$$.log"
-: >> "$LOG" 2>/dev/null || LOG=/dev/null
+# Odinstalator uruchomiony z folderu gry usuwa własny folder, więc jego log trafia do katalogu tymczasowego.
+{ [[ ${PACKAGE##*/} != ".$SLUG-pl" ]] && : 2>/dev/null >> "$LOG"; } || LOG="${TMPDIR:-/tmp}/instalator-$SLUG-$STAMP-$$.log"
+: 2>/dev/null >> "$LOG" || LOG=/dev/null
 
 UNINSTALL=0
 GAME_ARG=
 OTHER_VERSION=0
-if [[ -t 1 ]]; then
+NOT_INSTALLED=0
+UNINSTALLER=
+SHOW_PROGRESS=0
+PROGRESS_OPEN=0
+RULE=--------------------------------------------------
+BULLET='*'
+FILLED=####################
+EMPTY=....................
+SUCCESS_MARK=
+ERROR_MARK=
+charmap=$(locale charmap 2>/dev/null || true)
+if [[ $charmap == UTF-8 ]]; then
+    RULE=──────────────────────────────────────────────────
+    BULLET=•
+    FILLED=████████████████████
+    EMPTY=░░░░░░░░░░░░░░░░░░░░
+    SUCCESS_MARK='✓ '
+    ERROR_MARK='✗ '
+fi
+if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR+x} ]]; then
     C_GREEN=$'\e[32m'; C_RED=$'\e[31m'; C_YELLOW=$'\e[33m'; C_ORANGE=$'\e[38;5;208m'; C_RESET=$'\e[0m'
 else
     C_GREEN=; C_RED=; C_YELLOW=; C_ORANGE=; C_RESET=
 fi
+if [[ -t 1 && ${TERM:-dumb} != dumb && $charmap == UTF-8 ]]; then
+    columns=$(tput cols 2>/dev/null) || columns=${COLUMNS:-80}
+    [[ $columns =~ ^[1-9][0-9]*$ ]] && (( columns >= 65 )) && SHOW_PROGRESS=1
+fi
 
-say() {  # say "tekst" [kolor]
+say() {  # say "tekst" [kolor] [file-step]
     printf '%s\n' "$1" >> "$LOG"
+    if (( SHOW_PROGRESS )) && [[ ${3:-} == file-step ]]; then return 0; fi
+    if (( PROGRESS_OPEN )); then printf '\n'; PROGRESS_OPEN=0; fi
     printf '%s%s%s\n' "${2:-}" "$1" "${2:+$C_RESET}"
+}
+progress() {  # bieżący, łączna liczba, etykieta paska
+    if (( SHOW_PROGRESS )); then
+        local width=$((20 * $1 / $2))
+        printf '\r%s %s: [%s%s] %d/%d' "$BULLET" "$3" "${FILLED:0:width}" "${EMPTY:width}" "$1" "$2"
+        PROGRESS_OPEN=1
+    fi
+}
+result() {
+    say "$RULE" "$2"
+    say "$1" "$2"
+    say "$RULE" "$2"
 }
 ask() {  # ask "pytanie" -> $ANSWER; koniec wejścia = pusta odpowiedź
     printf '%s' "$1"
@@ -33,38 +71,44 @@ ask() {  # ask "pytanie" -> $ANSWER; koniec wejścia = pusta odpowiedź
     printf '%s%s\n' "$1" "$ANSWER" >> "$LOG"
 }
 finish() {  # finish kod
-    say "Log: $LOG"
-    if [[ -t 0 && -t 1 && -z ${TOOLBOX_NO_PAUSE:-} ]]; then
-        read -r -p 'Naciśnij Enter, aby zamknąć...' _ || true
+    if [[ $LOG == /dev/null ]]; then
+        say 'Nie udało się zapisać logu.' "$C_YELLOW"
+    elif [[ $1 != 1 && ${LOG%/*} == "$PACKAGE" ]]; then
+        printf 'Log: %s\n' "${LOG##*/}"
+    else
+        say "Log: $LOG"
+    fi
+    if [[ -t 0 && -z ${TOOLBOX_NO_PAUSE:-} ]]; then
+        TMOUT=0 read -r -p 'Naciśnij Enter, aby zamknąć...' _ || true
     fi
     exit "$1"
 }
 action_done() { if (( UNINSTALL )); then printf 'Odinstalowanie zakończone'; else printf 'Instalacja zakończona'; fi; }
 action_failed() { if (( UNINSTALL )); then printf 'Odinstalowanie nie powiodło się'; else printf 'Instalacja nie powiodła się'; fi; }
 fail() {
-    say '----------------------------------' "$C_RED"
-    say "$(action_failed): $1" "$C_RED"
-    say 'Zamknij grę i spróbuj ponownie.' "$C_RED"
-    (( UNINSTALL )) || say 'Aby przywrócić oryginalne pliki, uruchom ./odinstaluj.sh.' "$C_RED"
-    say '----------------------------------' "$C_RED"
+    result "$ERROR_MARK$(action_failed)." "$C_RED"
+    say "Powód: $1"
+    say 'Zamknij grę i spróbuj ponownie.'
+    (( UNINSTALL )) || say 'Aby przywrócić oryginalne pliki, uruchom bash odinstaluj.sh.'
     finish 1
 }
 cancel() {
-    say '----------------------------------'
-    say 'Anulowano. Niczego nie zmieniono.' "$C_YELLOW"
-    say '----------------------------------'
+    result 'Anulowano. Niczego nie zmieniono.' "$C_YELLOW"
     finish 2
 }
 
-missing_marker() {  # wypisuje brakujący znacznik; kod 0 = to jest folder gry
+game_folder_problem() {  # wypisuje powód odrzucenia; kod 0 = to jest folder gry
     local dir=$1 marker
     [[ -n $dir && -d $dir ]] || { printf 'folder nie istnieje'; return 1; }
     for marker in "${MARKERS[@]}"; do
-        [[ -e $dir/$marker ]] || { printf '%s' "$marker"; return 1; }
+        [[ -e $dir/$marker ]] || { printf 'brak znacznika: %s' "$marker"; return 1; }
+    done
+    for marker in "${EXCLUDE_MARKERS[@]}"; do
+        [[ ! -e $dir/$marker ]] || { printf 'wykluczony znacznik: %s' "$marker"; return 1; }
     done
     return 0
 }
-is_game() { missing_marker "$1" > /dev/null; }
+is_game() { game_folder_problem "$1" > /dev/null; }
 
 find_games() {  # wynik w tablicy FOUND
     local -a dirs=() libraries=()
@@ -94,7 +138,7 @@ find_games() {  # wynik w tablicy FOUND
 }
 
 ask_game_path() {  # wynik w GAME
-    local path missing
+    local path problem
     while true; do
         ask "Podaj folder gry $TITLE (wklej lub przeciągnij folder; Enter = anuluj): "
         path=$ANSWER
@@ -102,24 +146,24 @@ ask_game_path() {  # wynik w GAME
         [[ -n $path ]] || cancel
         path=${path#[\"\']}; path=${path%[\"\']}
         [[ $path == "~/"* ]] && path="$HOME/${path#\~/}"
-        if missing=$(missing_marker "$path"); then GAME=$(cd -- "$path" && pwd -P); return; fi
-        say "To nie jest folder gry $TITLE (brak: $missing). Spróbuj ponownie." "$C_RED"
+        if problem=$(game_folder_problem "$path"); then GAME=$(cd -- "$path" && pwd -P); return; fi
+        say "To nie jest folder gry $TITLE ($problem). Spróbuj ponownie." "$C_RED"
     done
 }
 
 choose_game() {  # wynik w GAME
-    local missing i
+    local problem i
     if [[ -n $GAME_ARG ]]; then
-        if missing=$(missing_marker "$GAME_ARG"); then GAME=$(cd -- "$GAME_ARG" && pwd -P); return; fi
-        say "Podany folder nie jest folderem gry $TITLE (brak: $missing)." "$C_RED"
+        if problem=$(game_folder_problem "$GAME_ARG"); then GAME=$(cd -- "$GAME_ARG" && pwd -P); return; fi
+        say "Podany folder nie jest folderem gry $TITLE ($problem)." "$C_RED"
         ask_game_path; return
     fi
     if is_game "$PACKAGE"; then GAME=$PACKAGE; return; fi
-    say 'Szukam gry (Steam, Heroic, ~/Games)...'
+    say "$BULLET Szukam gry (Steam, Heroic, ~/Games)..."
     find_games
     if (( ${#FOUND[@]} == 1 )); then GAME=${FOUND[0]}; return; fi
-    if (( ${#FOUND[@]} == 0 )); then say 'Nie znaleziono gry automatycznie.' "$C_YELLOW"; ask_game_path; return; fi
-    say 'Znaleziono kilka instalacji gry:'
+    if (( ${#FOUND[@]} == 0 )); then say "$BULLET Nie znaleziono gry automatycznie." "$C_YELLOW"; ask_game_path; return; fi
+    say "$BULLET Znaleziono kilka instalacji gry:"
     for i in "${!FOUND[@]}"; do say "  [$((i + 1))] ${FOUND[$i]}"; done
     while true; do
         ask 'Wybierz numer (Enter = anuluj): '
@@ -164,16 +208,12 @@ find_stale() {  # STALE: pliki, które gra podmieniła po instalacji (np. aktual
 
 version_differs() {
     local base=$1 i name file hash
-    if ! command -v sha256sum > /dev/null; then
-        say 'Brak programu sha256sum - pomijam sprawdzenie wersji gry.' "$C_YELLOW"
-        return 1
-    fi
     local differs=1
     for i in "${!CHECK_FILES[@]}"; do
         name=${CHECK_FILES[$i]}
         file="$base/$name"; [[ -f $file && -z ${STALE[$name]:-} ]] || file="$GAME/$name"
         if [[ ! -f $file ]]; then say "Brak pliku gry: $name"; differs=0; continue; fi
-        say "Sprawdzam wersję gry: $name"
+        printf 'Sprawdzam wersję gry: %s\n' "$name" >> "$LOG"
         hash=$(sha256sum -- "$file") || { differs=0; continue; }
         hash=${hash#\\}
         [[ ${hash:0:64} == "${CHECK_HASHES[$i]}" ]] || differs=0
@@ -189,12 +229,18 @@ install() {
     local hashing=0
     command -v sha256sum > /dev/null && hashing=1
     if (( hashing )); then read_installed "$state"; find_stale "$base"; fi
-    if (( ${#CHECK_FILES[@]} )) && version_differs "$base"; then
-        say 'Uwaga: ta wersja gry różni się od wersji, dla której przygotowano spolszczenie.' "$C_ORANGE"
-        say 'Spolszczenie może nie działać poprawnie.' "$C_ORANGE"
-        ask 'Czy kontynuować instalację? [T/n] '
-        [[ ${ANSWER,,} =~ ^[[:space:]]*(n|nie)[[:space:]]*$ ]] && cancel
-        OTHER_VERSION=1
+    if (( ${#CHECK_FILES[@]} )); then
+        if (( ! hashing )); then
+            say "$BULLET Wersja gry: nie sprawdzono (brak sha256sum)." "$C_YELLOW"
+        elif version_differs "$base"; then
+            say "$BULLET Wersja gry różni się od wersji, dla której przygotowano spolszczenie." "$C_ORANGE"
+            say '  Spolszczenie może nie działać poprawnie.' "$C_ORANGE"
+            ask 'Czy kontynuować instalację? [T/n] '
+            [[ ${ANSWER,,} =~ ^[[:space:]]*(n|nie)[[:space:]]*$ ]] && cancel
+            OTHER_VERSION=1
+        else
+            say "$BULLET Wersja gry: zgodna."
+        fi
     fi
     mkdir -p -- "$state" || fail "Nie można utworzyć $state"
     # Bez sha256sum nie zapisujemy sum, więc stary zapis nie może wskazać fałszywie „nowego oryginału”.
@@ -202,10 +248,10 @@ install() {
     read_added "$state"
     for name in "${FILES[@]}"; do
         i=$((i + 1))
-        say "[$i/${#FILES[@]}] Instaluję: $name"
+        say "[$i/${#FILES[@]}] Instaluję: $name" '' file-step
         source="$PACKAGE/GameFiles/$name"; target="$GAME/$name"; backup="$base/$name"
         if [[ -n ${STALE[$name]:-} ]]; then
-            say "Gra zaktualizowała ten plik - odświeżam kopię oryginału: $name"
+            say "Gra zaktualizowała ten plik — odświeżam kopię oryginału: $name"
             cp -p -- "$target" "$backup" || fail "Nie udało się odświeżyć kopii: $name"
         fi
         if [[ ! -e $backup ]] && ! in_added "$name"; then
@@ -231,28 +277,49 @@ install() {
         # skrypty startowe (np. run_bepinex.sh) muszą być wykonywalne; ZIP rozpakowany
         # w menedżerze plików często gubi to prawo
         [[ $name == *.sh ]] && { chmod +x -- "$target" || fail "Nie udało się nadać prawa uruchamiania: $name"; }
+        progress "$i" "${#FILES[@]}" 'Instalacja plików'
     done
+    # Odinstalator w folderze gry działa także po usunięciu rozpakowanej paczki.
+    local launcher="odinstaluj-spolszczenie-$SLUG.sh"
+    cp -- "$PACKAGE/instaluj.sh" "$state/instaluj.sh" || fail 'Nie udało się zapisać odinstalatora'
+    in_added "$launcher" || { printf '%s\n' "$launcher" >> "$state/added.txt" || fail 'Nie udało się zapisać listy plików'; }
+    cat > "$GAME/$launcher" <<EOF || fail 'Nie udało się zapisać odinstalatora'
+#!/usr/bin/env bash
+game=\$(cd -- "\$(dirname -- "\$0")" && pwd)
+if [[ ! -f \$game/.$SLUG-pl/instaluj.sh ]]; then
+    echo 'Nie znaleziono folderu .$SLUG-pl - spolszczenie jest już odinstalowane.'
+    [[ -t 0 ]] && read -r -p 'Naciśnij Enter, aby zamknąć...' _
+    exit 1
+fi
+exec bash "\$game/.$SLUG-pl/instaluj.sh" --uninstall --game "\$game"
+EOF
+    chmod +x -- "$GAME/$launcher" || fail 'Nie udało się nadać prawa uruchamiania odinstalatorowi'
+    UNINSTALLER="$GAME/$launcher"
 }
 
 remove() {
     local state="$GAME/.$SLUG-pl" base="$GAME/.$SLUG-pl/base" file name i=0 total
     if [[ ! -d $state ]]; then
-        say 'Spolszczenie nie jest zainstalowane w tym folderze — nie ma czego przywracać.' "$C_YELLOW"
-        return
+        NOT_INSTALLED=1
+        return 0
     fi
     local -a restore=()
+    shopt -s dotglob
     for file in "$base"/**; do [[ -f $file ]] && restore+=("$file"); done
+    shopt -u dotglob
     read_added "$state"
     total=$(( ${#restore[@]} + ${#ADDED[@]} ))
     for file in "${restore[@]}"; do
         i=$((i + 1)); name=${file#"$base"/}
-        say "[$i/$total] Przywracam: $name"
+        say "[$i/$total] Przywracam: $name" '' file-step
         mkdir -p -- "$(dirname -- "$GAME/$name")" && cp -p -- "$file" "$GAME/$name" || fail "Nie udało się przywrócić: $name"
+        progress "$i" "$total" 'Przywracanie plików'
     done
     for name in "${ADDED[@]}"; do
         i=$((i + 1))
-        say "[$i/$total] Usuwam dodany plik: $name"
+        say "[$i/$total] Usuwam dodany plik: $name" '' file-step
         rm -f -- "$GAME/$name" || fail "Nie udało się usunąć: $name"
+        progress "$i" "$total" 'Przywracanie plików'
     done
     rm -rf -- "$state" || fail "Nie udało się usunąć $state"
 }
@@ -267,17 +334,32 @@ while (( $# )); do
     shift
 done
 
-say "$TITLE - spolszczenie $VERSION"
-say "Log: $LOG"
+say "$RULE"
+say "$TITLE — spolszczenie $VERSION"
+say "$RULE"
+say 'Autor spolszczenia: Brodacz (discord: bearded1305)'
+say 'Spolszczenie powstało przy użyciu AI'
+say "$RULE"
+say ''
 choose_game
-say "Gra: $GAME"
+say "$BULLET Folder gry: $GAME"
 if (( UNINSTALL )); then remove; else install; fi
-say '----------------------------------'
-if (( OTHER_VERSION )); then
-    say 'Spolszczenie zainstalowane, ale może nie działać:' "$C_ORANGE"
-    say 'zostało przygotowane dla innej wersji gry.' "$C_ORANGE"
+say ''
+if (( NOT_INSTALLED )); then
+    result 'Nic do odinstalowania. Spolszczenie nie jest zainstalowane w tym folderze.' "$C_YELLOW"
+elif (( OTHER_VERSION )); then
+    result 'Spolszczenie zainstalowane, ale może nie działać (inna wersja gry).' "$C_ORANGE"
 else
-    say "$(action_done) sukcesem :)" "$C_GREEN"
+    result "$SUCCESS_MARK$(action_done) pomyślnie! :)" "$C_GREEN"
 fi
-say '----------------------------------'
+if (( ! UNINSTALL )) && [[ -n $LAUNCH_OPTIONS ]]; then
+    # Paczka Windows (Proton) ustawia WINEDLLOVERRIDES; natywna Linux zawsze działa na Linuxie.
+    if [[ $LAUNCH_OPTIONS == WINEDLLOVERRIDES=* ]]; then
+        say "$BULLET Jeśli uruchamiasz grę przez Steam na Linuxie lub Steam Decku, ustaw w Opcjach uruchamiania:" "$C_YELLOW"
+    else
+        say "$BULLET Ustaw w Steamie (Właściwości gry → Opcje uruchamiania):" "$C_YELLOW"
+    fi
+    say "  $LAUNCH_OPTIONS" "$C_YELLOW"
+fi
+[[ -n $UNINSTALLER ]] && say "$BULLET Odinstalator jest w folderze gry: $UNINSTALLER"
 finish 0

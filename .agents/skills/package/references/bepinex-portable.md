@@ -47,6 +47,8 @@ Wynik: folder i ZIP jak przy instalatorze kopiującym — `GameFiles/` (nakładk
 Instalator kopiuje nakładkę do gry, robi kopię każdego nadpisywanego pliku (także
 `doorstop_config.ini`/`winhttp.dll` po innym modzie), nadaje `+x` skryptom `.sh`
 (`run_bepinex.sh`) i odinstalowuje, przywracając kopie. Wersji gry nie sprawdza.
+Po instalacji przez Bash wyświetla opcje uruchamiania dla natywnej gry na Linuxie
+lub dla gry Windows uruchamianej przez Steam z Protonem.
 `--markers`: pliki/foldery charakterystyczne dla tej gry (EXE i `*_Data`), nie ogólne.
 
 ### Własne AssetBundle PL — wyłącznie po jawnym dopuszczeniu

@@ -85,6 +85,9 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
             raise ValueError(f'Nieprawidłowe {key}')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', cfg['slug']):
         raise ValueError('slug: małe litery ASCII, cyfry i myślniki; nie zmieniaj go między wersjami')
+    launch_options = cfg.get('launch_options', '')
+    if not isinstance(launch_options, str) or (launch_options and not launch_options.isprintable()):
+        raise ValueError('launch_options: wymagana jedna linia tekstu bez znaków sterujących')
     for key in ('app_id', 'process_names'):
         if key in cfg:
             log(f'Pole {key} jest ignorowane przez nowy instalator.')
@@ -94,9 +97,10 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
     checks = [relative(p) for p in checks]
     if len({p.casefold() for p in checks}) != len(checks):
         raise ValueError('version_check: duplikat')
-    for key in ('files', 'markers'):
-        if not isinstance(cfg[key], list) or not cfg[key]:
-            raise ValueError(f'{key}: wymagana niepusta lista')
+    cfg.setdefault('exclude_markers', [])
+    for key in ('files', 'markers', 'exclude_markers'):
+        if not isinstance(cfg[key], list) or (key != 'exclude_markers' and not cfg[key]):
+            raise ValueError(f'{key}: wymagana lista ścieżek (pusta tylko dla exclude_markers)')
         cfg[key] = [relative(p) for p in cfg[key]]
         folded = [p.casefold() for p in cfg[key]]
         if len(set(folded)) != len(folded):
@@ -105,6 +109,14 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
                for p in folded):
             raise ValueError('Zasoby nie mogą wskazywać katalogu stanu instalatora')
     names = cfg['files']
+    launchers = {f'odinstaluj-spolszczenie-{cfg["slug"]}.{ext}' for ext in ('bat', 'sh')}
+    if launchers & {p.casefold() for p in names}:
+        raise ValueError('files: nazwa zarezerwowana dla odinstalatora w folderze gry')
+    for marker in cfg['exclude_markers']:
+        excluded = marker.casefold()
+        if any(path.casefold() == excluded or path.casefold().startswith(excluded + '/')
+               for path in (*cfg['markers'], *names, *checks)):
+            raise ValueError(f'exclude_markers: znacznik koliduje z wymaganym plikiem lub folderem: {marker}')
     if any(a.casefold().startswith(b.casefold() + '/') for a in names for b in names if a != b):
         raise ValueError('Kolizja pliku i katalogu w files')
     extra_root_files = dict(extra_root_files or {})
@@ -141,8 +153,10 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
             shutil.copy(src, dest)  # z prawami (np. wykonywalny run_bepinex.sh)
             log(f'[{index}/{len(sources)}] Spakowano: {name}')
         log('Przygotowuję instalatory Windows i Linux (bez Pythona u gracza).')
-        lists = {'files': names, 'markers': cfg['markers'], 'check_files': checks, 'check_hashes': expected}
+        lists = {'files': names, 'markers': cfg['markers'], 'exclude_markers': cfg['exclude_markers'],
+                 'check_files': checks, 'check_hashes': expected}
         shell_cfg = '\n'.join(f'{k.upper()}={shlex.quote(cfg[k])}' for k in ('title', 'slug', 'version'))
+        shell_cfg += '\nLAUNCH_OPTIONS=' + shlex.quote(launch_options)
         ps_cfg = '\n'.join(f'${k} = {ps(cfg[k])}' for k in ('title', 'slug', 'version'))
         for k, values in lists.items():
             shell_cfg += '\n' + k.upper() + '=(' + ' '.join(map(shlex.quote, values)) + ')'
@@ -154,10 +168,23 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
         (root / 'odinstaluj.ps1').write_text('& "$PSScriptRoot/instaluj.ps1" -Uninstall @args\nexit $LASTEXITCODE\n', encoding='utf-8-sig')
         for uninstall in (False, True):
             name = 'odinstaluj' if uninstall else 'instaluj'
-            bat = ('@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0instaluj.ps1" '
-                   + ('-Uninstall ' if uninstall else '') + '%*\r\nset "result=%errorlevel%"\r\n'
-                   + 'if not defined TOOLBOX_NO_PAUSE pause\r\nexit /b %result%\r\n')
-            (root / (name + '.bat')).write_bytes(bat.encode('ascii'))
+            bat = ['@echo off', 'setlocal DisableDelayedExpansion', 'set "TOOLBOX_PAUSE_IN_BAT=1"',
+                   'if not exist "%~dp0instaluj.ps1" goto incomplete']
+            if not uninstall:
+                bat.append('if not exist "%~dp0GameFiles\\" goto incomplete')
+            bat.extend([
+                'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0instaluj.ps1" '
+                + ('-Uninstall ' if uninstall else '') + '%*',
+                'set "result=%errorlevel%"',
+                'if not "%result%"=="0" if not "%result%"=="2" set "result=1"',
+                'goto finish', ':incomplete',
+                'echo Najpierw rozpakuj CALE archiwum ZIP do osobnego folderu,',
+                f'echo a potem uruchom {name}.bat z rozpakowanego folderu.',
+                'set "result=1"', ':finish',
+                'if not defined TOOLBOX_NO_PAUSE set /p "close=Nacisnij Enter, aby zamknac... "',
+                'exit /b %result%',
+            ])
+            (root / (name + '.bat')).write_bytes(('\r\n'.join(bat) + '\r\n').encode('ascii'))
         (root / 'CZYTAJ_MNIE.txt').write_text(instructions, encoding='utf-8')
         for name, data in extra_root_files.items():
             (root / name).write_bytes(data)

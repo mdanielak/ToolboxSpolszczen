@@ -13,7 +13,8 @@ Przygotowano na wersji gry: {{SKLEP}}, {{WERSJA_GRY}}{{PLATFORMA}}.
 
 INSTALACJA — WINDOWS
 1. Zamknij grę. Rozpakuj całe archiwum do dowolnego folderu.
-2. Uruchom instaluj.bat. Instalator sam znajdzie grę (Steam, GOG, Epic).
+2. W rozpakowanym folderze uruchom instaluj.bat. Instalator sam znajdzie grę
+   (Steam, GOG, Epic).
    Jeśli jej nie znajdzie, poprosi o folder gry — przeciągnij ten folder
    do okna instalatora albo wklej ścieżkę i naciśnij Enter.
 3. Jeśli Windows ostrzeże przed uruchomieniem pliku, potwierdź uruchomienie
@@ -34,6 +35,9 @@ ODINSTALOWANIE
 Windows: uruchom odinstaluj.bat.
 Linux / Steam Deck: w folderze spolszczenia wpisz w terminalu: bash odinstaluj.sh
 Przywraca oryginalne pliki gry i usuwa pliki dodane przez spolszczenie.
+Po instalacji odinstalator jest też w folderze gry (plik zaczynający się od
+odinstaluj-spolszczenie): Windows — .bat, Linux / Steam Deck — .sh.
+Działa nawet po usunięciu rozpakowanej paczki.
 {{ODINSTALOWANIE_DODATKOWO}}
 
 NOWA WERSJA SPOLSZCZENIA LUB AKTUALIZACJA GRY

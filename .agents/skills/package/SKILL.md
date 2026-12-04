@@ -40,7 +40,7 @@ python3 package/installer/bepinex-portable/build.py --bepinex work/BepInEx-runti
 
 Najpierw skopiuj **oba** katalogi `templates/bepinex-portable/` i `templates/copy-installer/` do `package/installer/` (obok siebie; nie nadpisuj istniejącego generatora bez potrzeby). Dawna goła nakładka do ręcznego rozpakowania: `--nakladka-zip` — tylko na wyraźne życzenie użytkownika. Opcje platformy i testy są w `references/bepinex-portable.md`. Runtime pobierz z oficjalnego źródła adekwatnego do wersji Unity, jeżeli go potrzebujesz; nie mieszaj wariantów.
 
-**Silnik inny niż Unity → instalator kopiujący jako domyślna metoda.** Użyj gotowego `templates/copy-installer/` (README tamże) i `references/installer-contract.md`; nie pisz instalatora od nowa. Działa z każdą wersją gry (Steam, GOG, Epic): kopiuje pełne pliki spolszczenia, robi kopię oryginałów i umożliwia odinstalowanie. Wybierz charakterystyczne `markers` i maks. 3 pliki `version_check` (np. EXE, główny plik danych), a `--originals` wskaż czystą grę.
+**Silnik inny niż Unity → instalator kopiujący jako domyślna metoda.** Użyj gotowego `templates/copy-installer/` (README tamże) i `references/installer-contract.md`; nie pisz instalatora od nowa. Działa z każdą wersją gry (Steam, GOG, Epic): kopiuje pełne pliki spolszczenia, robi kopię oryginałów i umożliwia odinstalowanie. Wybierz charakterystyczne `markers` (jeśli gra ma demo lub inne wydanie z tymi samymi plikami, odrzuć je przez `exclude_markers`) i maks. 3 pliki `version_check` (np. EXE, główny plik danych), a `--originals` wskaż czystą grę.
 
 **Delta tylko wyjątkowo** — gdy pełne pliki są nieracjonalnie duże. Wtedy `references/deltas.md` (ten sam kontrakt dla gracza, agent pisze generator i instalator). Zapisz powód w `docs/PAKOWANIE.md`.
 
@@ -55,14 +55,17 @@ wynikiem i zapisuje log przy instalatorze. Nie dodawaj blokad, rollbacku, sum
 payloadu ani dodatkowych pytań.
 
 Paczka BepInEx używa tego samego instalatora (kopie, odinstalowanie), ale wersji gry
-nie sprawdza — mod nie zależy od plików gry. Na Linux/Proton gracz dodaje opcje
-uruchamiania (gotowe teksty w `references/czytaj-mnie.md`).
+nie sprawdza — mod nie zależy od plików gry. Po instalacji w Bashu gracz dostaje
+instrukcję ustawienia opcji uruchamiania dla Linuxa lub Protona. Gotowe teksty
+do CZYTAJ_MNIE są w `references/czytaj-mnie.md`.
 
 ## 4. Sprawdź wydawany ZIP
 
 Przed opublikowaniem testuj rozpakowany końcowy ZIP na kopii gry, nie na właściwej
 grze. Instalator kopiujący/delta: instalacja → ponowna instalacja → inna wersja gry
 (`n` i `T`) → odinstalowanie bez `GameFiles`; ścieżka ze spacjami i polskimi znakami.
+Instalator kopiujący i BepInEx: także odinstalowanie plikiem `odinstaluj-spolszczenie-*` z folderu
+gry po usunięciu rozpakowanej paczki.
 BepInEx: instalacja → odinstalowanie na kopii gry z innym modem BepInEx, potem uruchomienie gry i log
 loadera/pluginu. Brak PowerShell/Windows oznacza **niewykonane**, nie „działa”;
 instalacja plików nie dowodzi działania spolszczenia w grze.
