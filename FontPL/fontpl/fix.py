@@ -187,7 +187,8 @@ def _instantiate_if_requested(font: TTFont, instance: dict[str, float] | None) -
     axis_limits = {**axes, **instance}
     from fontTools.varLib.instancer import instantiateVariableFont
 
-    instantiateVariableFont(font, axis_limits, inplace=True)
+    # bez nazw z STAT każda instancja zostaje „Regular” i grubości gryzą się w składzie
+    instantiateVariableFont(font, axis_limits, inplace=True, updateFontNames="STAT" in font)
 
 
 def _twin(font: TTFont, todo: list[PolishLetter], options: Options) -> FontProfile | None:
@@ -257,10 +258,12 @@ def _verify(dst: Path, results: list[FaceResult], options: Options) -> None:
         for font, result in zip(reopened, results, strict=True):
             buf = io.BytesIO()
             font.save(buf)  # pełna kompilacja wszystkich tabel: wyłapie uszkodzenia
-            missing = [s.char for s in report(font, wanted) if not s.ok]
+            bad = [s for s in report(font, wanted) if not s.ok]
             expected = {c for c, _ in result.skipped}
-            if set(missing) - expected:
-                raise RuntimeError(f"{dst.name}: po zapisie nadal brak {''.join(missing)}")
+            if {s.char for s in bad} - expected:
+                problems = ", ".join(f"{s.char}: {s.state.value}" + (f" ({s.detail})" if s.detail else "")
+                                     for s in bad)
+                raise RuntimeError(f"{dst.name}: po zapisie wadliwe litery (plik zapisany): {problems}")
     finally:
         for font in reopened:
             font.close()

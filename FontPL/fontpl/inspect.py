@@ -88,6 +88,14 @@ def status(font: TTFont, char: str, _ascii: dict | None = None) -> GlyphStatus:
     return GlyphStatus(char, State.OK, name)
 
 
+def _descender_floor(font: TTFont, glyph_set) -> float | None:
+    """Najniższy punkt g j p q y (None, gdy font ich nie ma lub nie schodzą poniżej linii pisma)."""
+    cmap = font.getBestCmap() or {}
+    boxes = [g.bounds(g.glyph_path(glyph_set, cmap[ord(c)])) for c in "gjpqy" if cmap.get(ord(c)) in glyph_set]
+    floor = min((b.y0 for b in boxes if b is not None), default=None)
+    return floor if floor is not None and floor < 0 else None
+
+
 def _check_ogonek(font: TTFont, glyph_set, name: str, base_name: str) -> str | None:
     comp_path = g.glyph_path(glyph_set, name)
     base_path = g.glyph_path(glyph_set, base_name)
@@ -104,7 +112,11 @@ def _check_ogonek(font: TTFont, glyph_set, name: str, base_name: str) -> str | N
             if pbox is not None and pbox.y1 < base_box.y0 - 0.005 * upm:
                 return "odłączony ogonek"
     extra_drop = base_box.y0 - comp_box.y0
-    if base_box.height > 0 and extra_drop > 0.45 * base_box.height:
+    # ogonki projektantów sięgają ~0,65 wysokości litery, ale nie schodzą wyraźnie niżej niż p/g
+    deep = _descender_floor(font, glyph_set)
+    hhea_descent = getattr(font.get("hhea"), "descent", 0) or 0
+    below_descenders = deep is None or comp_box.y0 < min(deep, hhea_descent) - 0.08 * upm
+    if base_box.height > 0 and extra_drop > 0.45 * base_box.height and below_descenders:
         return "przerośnięty ogonek"
     hhea = font.get("hhea")
     descent = getattr(hhea, "descent", 0) or 0

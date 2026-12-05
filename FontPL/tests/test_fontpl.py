@@ -1258,6 +1258,13 @@ class P2RegressionTests(unittest.TestCase):
                       for name in font.getGlyphOrder()})
         return roundtrip(font)
 
+    def test_instance_takes_weight_name_from_stat(self):
+        font = self.variable_font()
+        FontBuilder(font=font).setupStat([{"tag": "wght", "name": "Weight", "values": [
+            {"value": 400, "name": "Regular", "flags": 0x2}, {"value": 700, "name": "Bold"}]}])
+        fix_face(font, Options(chars="ą", twin_dirs=None, instance={"wght": 700}))
+        self.assertIn("Bold", font["name"].getDebugName(2))
+
     def test_variable_font_needs_instance_and_instance_fixes_it(self):
         with self.assertRaises(FontWriteError) as ctx:
             fix_face(self.variable_font(), Options(chars="ą", twin_dirs=None))
@@ -1892,6 +1899,15 @@ class OgonekAndAcuteHardeningTests(unittest.TestCase):
         ours = g.glyph_path(glyphs, cmap[ord("ą")])
         base = g.glyph_path(glyphs, cmap[ord("a")])
         self.assertEqual(len(g.contours(ours)), len(g.contours(base)))
+
+    def test_long_designer_ogonek_within_descenders_is_ok(self):
+        long_ogonek = SHAPES["a"] + _rects((340, -280, 430, 15))  # 0,56 wysokości „a”, jak Bodoni Black
+        p = _rects((60, -250, 150, 500), (60, 410, 460, 500))
+        font = build_font(extra={"aogonek": ("ą", long_ogonek), "p": ("p", p)})
+        self.assertEqual(status(font, "ą").state, State.OK)
+        too_deep = SHAPES["a"] + _rects((340, -420, 430, 15))
+        font = build_font(extra={"aogonek": ("ą", too_deep), "p": ("p", p)})
+        self.assertEqual(status(font, "ą").detail, "przerośnięty ogonek")
 
     def test_oversized_ogonek_detected_and_cli_rebuild_ogonki_replaces_connected(self):
         oversized = SHAPES["a"] + _rects((340, -280, 430, 15))
