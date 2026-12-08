@@ -23,7 +23,7 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Przyimek wymuszający przypadek zależny przed nieodmiennym tagiem imienia (`<NAME_*>`) — omijaj przyimek lub użyj formy w mianowniku — Chrono Trigger
 - Niespójna forma zwracania się postaci (ty / pan / pani) między scenami — ustal w glosariuszu — wyjściowa lista
 - Rodzaj gramatyczny mówiącego niezgodny z postacią — sprawdzaj kontekst sceny — wyjściowa lista (+ Final Fantasy IV 3D)
-- Angielskie cudzysłowy "…" w PL — „…” — wyjściowa lista
+- Angielskie cudzysłowy "…" w PL — „…” (warto sprawdzać proste `"` automatycznie po tłumaczeniu, z pominięciem par sklejanych komunikatów) — wyjściowa lista (+ Legend of Grimrock 2)
 - „niesamowicie” jako fałszywy przyjaciel dla *eerie* w kontekście grozy/zbrodni — „upiornie”, „nieswojo”, „przerażająco” — Murders on the Yangtze River
 - Liczba mnoga rzeczowników niepoliczalnych (np. *ashes* → „popioły” zamiast „popiół”, gdy chodzi o popiół z papieru) — Murders on the Yangtze River
 - Pozostawione bez przekładu pojedyncze zdania/opcje `PL == EN` w dużym korpusie — zawsze uruchamiaj `review_tools.py completeness` przed wydaniem — Murders on the Yangtze River
@@ -38,4 +38,4 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Niesprawdzone ciągi tekstowe zahardkodowane bezpośrednio w kodzie/skryptach poza główną tabelą tłumaczeń — po ukończeniu korpusu wykonuj statyczną inspekcję zasobów pod kątem pozostałych napisów gracza — Mindcop
 - W opisach mechaniki porównuj warunek, moment aktywacji, skutek i wartości w równoległych opisach. Rozróżniaj zmianę tempa od zmiany czasu trwania — 2 gry
 - Przy zaimkach i pokrewieństwie zestawiaj kwestię z opisem uczestników sceny — Ender Magnolia
-- Zdanie sklejane z etykiet, wartości i klawiszy, które jest poprawne tylko we fragmentach — odczytaj wynik jako całość, sprawdź składnię i odstępy na granicach — 1 gra
+- Zdanie sklejane z etykiet, wartości i klawiszy, które jest poprawne tylko we fragmentach — odczytaj wynik jako całość, sprawdź składnię i odstępy na granicach — 2 gry

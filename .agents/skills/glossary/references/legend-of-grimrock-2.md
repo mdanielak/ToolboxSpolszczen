@@ -1,6 +1,6 @@
 # Glosariusz Legend of Grimrock 2
 
-Wersja 1.0.0-rc1, 2026-12-01.
+Wersja 1.0.0, 2026-12-08.
 
 ## Postacie
 

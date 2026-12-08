@@ -72,7 +72,8 @@ Przypadek: [TROUBLESHOOTER: Abandoned Children, Steam build 25474262 / Windows x
 
 ## Własny silnik GRA2 / LuaJIT — warunkowe lekcje Legend of Grimrock 2
 
-- W [Steam Windows x86 build 588981](cases/legend-of-grimrock-2.md) ta sama stała LuaJIT może identyfikować globalną tabelę i wyświetlać etykietę. Sprawdź użycia stałej w bytecode i rozdziel klucz od wyświetlanego tekstu.
+- W [Steam Windows x86 build 588981](cases/legend-of-grimrock-2.md) ta sama stała LuaJIT może identyfikować globalną tabelę, pole tabeli lub porównanie tekstowe i jednocześnie wyświetlać etykietę. Sprawdź użycia stałej w bytecode (`GGET`/`GSET`, `ISEQ`, `TGETS`/`TSETS`) i rozdziel klucz od wyświetlanego tekstu.
+- Dynamiczne tokeny przekazywane do `string.capitalize` w runtime można zlokalizować przez wstrzyknięcie małego helpera do `util.lua` (dopisanie nowych stałych na początek tablicy GC zachowuje ujemne indeksy `~operand` wszystkich istniejących instrukcji).
 - Przy mapie jednobajtowej sprawdzaj ładowanie glifów powyżej 127 w każdej ścieżce renderowania. W tym buildzie atlas wymagał korekty rozszerzania indeksów ze znakiem, podczas gdy ścieżka TrueType miała osobną pętlę odczytu. Potwierdź oba renderery w grze.
 
 ## Przypadki (indeks: `cases/INDEX.md`)
