@@ -4,8 +4,7 @@ Unity sprawdza lokalne bundle wg ``m_Crc`` z katalogu; po zmianie bundla stare C
 daje „CRC Mismatch … Will not load AssetBundle” (czarny ekran). Zamiast wyłączać
 kontrolę, liczymy CRC tak jak Unity - **CRC32 rozpakowanych bloków UnityFS**
 (potwierdzone na 40/40 bundlach Windblown, Addressables 2.x) - i najpierw
-sprawdzamy, czy ta metoda odtwarza CRC oryginału z katalogu. Dopiero gdy nie
-odtwarza, CRC jest zerowane (wyłączona kontrola) z ostrzeżeniem.
+sprawdzamy, czy ta metoda odtwarza CRC oryginału z katalogu. Niezgodność zatrzymuje aktualizację wpisu.
 
 * ``catalog.bin`` (Addressables 2.x): po 32-znakowym hashu bundla leżą
   ``… CRC (u32 LE) | rozmiar (u32 LE)``; wpis rozpoznajemy po nazwie pliku w
@@ -88,8 +87,11 @@ def _new_crc(old: bytes, new: bytes, catalog_crc: int) -> tuple[int, str]:
     if catalog_crc == 0:
         return 0, "CRC wyłączone już w oryginale"
     if bundle_crc(old) == catalog_crc:
-        return bundle_crc(new), "CRC przeliczone (metoda potwierdzona na oryginale)"
-    return 0, "UWAGA: CRC oryginału nie dało się odtworzyć - kontrola CRC wyłączona (0)"
+        crc = bundle_crc(new)
+        if not crc:
+            raise ValueError("CRC nowego bundla wynosi 0, co wyłączyłoby kontrolę")
+        return crc, "CRC przeliczone (metoda potwierdzona na oryginale)"
+    raise ValueError("CRC oryginalnego bundla nie zgadza się z katalogiem")
 
 
 def update_catalog_bin(catalog: bytes, name: str, old: bytes, new: bytes) -> tuple[bytes, CatalogChange]:
@@ -158,25 +160,17 @@ def update_catalog_json(catalog: bytes, name: str, old: bytes, new: bytes) -> tu
         delta = len(new_bytes) - (end - start)
         extra = extra[:start - 4] + struct.pack("<I", len(new_bytes)) + new_bytes + extra[end:]
         entry_data = bytearray(base64.b64decode(data["m_EntryDataString"]))
-        if len(entry_data) >= 4:
-            count = struct.unpack_from("<i", entry_data, 0)[0]
-            for i in range(count):
-                off = 4 + i * 28 + 16
-                if off + 4 > len(entry_data):
-                    break
-                idx = struct.unpack_from("<i", entry_data, off)[0]
-                if idx >= start:
-                    struct.pack_into("<i", entry_data, off, idx + delta)
+        count = struct.unpack_from("<i", entry_data, 0)[0] if len(entry_data) >= 4 else -1
+        if count < 0 or 4 + count * 28 > len(entry_data):
+            raise ValueError("catalog.json: błędna tabela przesunięć")
+        for i in range(count):
+            off = 4 + i * 28 + 16
+            idx = struct.unpack_from("<i", entry_data, off)[0]
+            if idx >= start:
+                struct.pack_into("<i", entry_data, off, idx + delta)
         data["m_EntryDataString"] = base64.b64encode(bytes(entry_data)).decode("ascii")
     else:
-        if crc:
-            # brak miejsca na dłuższe liczby: CRC 0 skraca wpis (kontrola wyłączona)
-            crc, note = 0, "UWAGA: brak miejsca na nowe CRC - kontrola CRC wyłączona (0)"
-            patched = patch(0)
-        if len(patched) > len(entry):
-            raise ValueError(f"catalog.json: nowy wpis {name} dłuższy od starego - wymaga przeliczenia przesunięć")
-        patched = patched[:-1] + " " * (len(entry) - len(patched)) + "}"   # ta sama długość, poprawny JSON
-        extra = extra[:start] + patched.encode("utf-16-le") + extra[end:]
+        raise ValueError(f"catalog.json: wpis {name} wymaga przeliczenia przesunięć, brak miejsca na CRC lub rozmiar")
     data["m_ExtraDataString"] = base64.b64encode(extra).decode("ascii")
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return text.encode("utf-8"), CatalogChange(name, len(old), len(new), old_crc, crc, note)

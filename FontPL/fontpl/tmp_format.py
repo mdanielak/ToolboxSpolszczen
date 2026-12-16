@@ -148,6 +148,12 @@ class _NewFormat:
             t.setdefault("m_UsedGlyphRects", []).append(box)
         used = {g["m_Index"] for g in table}
         gid = want_gid if want_gid and want_gid not in used else max(used, default=0) + 1
+        if replace:
+            mapping = characters(t)
+            old_gid = mapping[code]
+            if old_gid in used and list(mapping.values()).count(old_gid) == 1:
+                gid = old_gid
+                table[:] = [g for g in table if g["m_Index"] != gid]
         glyph = {"m_Index": gid, "m_Metrics": dict(metrics),
                  "m_GlyphRect": rect(box["m_X"] + pad, box["m_Y"] + pad, *size),
                  "m_Scale": 1.0, "m_AtlasIndex": atlas_index}

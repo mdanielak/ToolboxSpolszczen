@@ -80,9 +80,22 @@ def _target(src: Path, args) -> Path:
     return Path(args.o) / f"{src.stem}{src.suffix}" if args.o else src.with_name(f"{src.stem}_PL{src.suffix}")
 
 
+def _pixel_options(args):
+    from .pixel_art import profiles
+    return dict(adaptive_marks=getattr(args, "adaptacyjne_znaki", False),
+                pixel_art=getattr(args, "pixel_art", "auto"),
+                pixel_profiles=profiles(getattr(args, "profile_bitmap", None)))
+
+
+def _pixel_args(parser):
+    parser.add_argument("--pixel-art", choices=["auto", "A", "B", "C", "off"], default="auto",
+                        help="małe bitmapy TMP: A dawca, B kompaktowy, C cieniowany")
+    parser.add_argument("--profile-bitmap", metavar="JSON", help="warianty wg nazw assetów TMP")
+
+
 def _font_options(args, **extra) -> Options:
     """Wspólne flagi naprawy fontu (``napraw`` i ``unity-napraw``) -> Options; ValueError przy złej instancji."""
-    return Options(rebuild_ogoneks=args.przebuduj_ogonki,
+    return Options(**_pixel_options(args), rebuild_ogoneks=args.przebuduj_ogonki,
                    drawn_accents=args.rysowane_akcenty,
                    mirror_grave=not args.bez_lustra_grawisu,
                    widen_l=args.poszerz_l,
@@ -103,10 +116,11 @@ def cmd_fix(args) -> int:
     pairs = [(src, _target(src, args)) for src in _expand(args.fonty)]
     # Przed jakimkolwiek zapisem: oryginał nadpisuje tylko --w-miejscu (z kopią .orig),
     # a dwa fonty o tej samej nazwie nie mogą trafić do jednego pliku wyniku.
+    inputs = {src.resolve() for src, _ in pairs}
     if not args.w_miejscu:
         seen: dict[str, Path] = {}
         for src, dst in pairs:
-            if dst.resolve() == src.resolve():
+            if dst.resolve() in inputs:
                 print(f"BŁĄD     {src}: wynik nadpisałby oryginał; wskaż inny -o albo użyj --w-miejscu")
                 return 1
             key = str(dst.resolve()).casefold()
@@ -114,7 +128,13 @@ def cmd_fix(args) -> int:
                 print(f"BŁĄD     {src} i {seen[key]} dałyby ten sam plik {dst}; naprawiaj je osobno")
                 return 1
             seen[key] = src
+    if args.podglad:
+        previews = [dst.with_suffix(".png").resolve() for _, dst in pairs]
+        if set(previews) & inputs or len(set(previews)) != len(previews):
+            print("BŁĄD     kolizja ścieżek podglądów")
+            return 1
     failed = False
+    incomplete = False
     for src, dst in pairs:
         if args.w_miejscu:
             backup = src.with_name(src.name + ".orig")
@@ -122,15 +142,19 @@ def cmd_fix(args) -> int:
                 shutil.copy2(src, backup)
         try:
             results = fix_file(src, dst, options)
-        except (FontWriteError, RuntimeError, ValueError) as exc:
+        except (FontWriteError, RuntimeError, ValueError, OSError) as exc:
             print(f"BŁĄD     {src}: {exc}")
             failed = True
             continue
-        changed = any(r.changed for r in results)
+        partial = args.w_miejscu and any(r.skipped for r in results)
+        changed = not partial and any(r.changed for r in results)
+        if partial:
+            print(f"POMINIĘTO {src}: niepełny wynik, przerwano zapis")
         print(f"{'NAPRAWA' if changed else 'BEZ ZMIAN':9} {src}" + (f"  ->  {dst}" if changed else ""))
         for r in results:
             for b in r.built:
                 print(f"            {b.letter.char}  {b.method:9} {b.source}")
+            incomplete |= bool(r.skipped)
             for char, why in r.skipped:
                 print(f"            {char}  POMINIĘTO {why}")
             for warning in r.warnings:
@@ -139,7 +163,7 @@ def cmd_fix(args) -> int:
             png = dst.with_suffix(".png")
             render.preview(dst, png, before=src if not args.w_miejscu else src.with_name(src.name + ".orig"))
             print(f"            podgląd: {png}")
-    return 1 if failed else 0
+    return 1 if failed else (3 if incomplete else 0)
 
 
 # --- podglad / glify -------------------------------------------------------------------
@@ -159,6 +183,7 @@ def cmd_glyphs(args) -> int:
     missing = "".join(c for c in dict.fromkeys(chars) if c not in {g.char for g in glyphs})
     if missing:
         print(f"POMINIĘTO (font ich nie ma): {missing}")
+        return 3
     return 0
 
 
@@ -196,7 +221,7 @@ def cmd_tmp_patch(args) -> int:
     try:
         results = unity_tmp.patch_file(src, dst, Path(args.ttf) if args.ttf else None, args.asset or None, chars,
                                        spread=args.spread, typetree_from=typetree, replace=args.przebuduj,
-                                       options=Options(drawn_accents=args.rysowane_akcenty,
+                                       options=Options(**_pixel_options(args), drawn_accents=args.rysowane_akcenty,
                                                        mirror_grave=not args.bez_lustra_grawisu))
     except (ValueError, OSError) as exc:
         print(f"BŁĄD     {src}: {exc}")
@@ -211,13 +236,17 @@ def cmd_tmp_patch(args) -> int:
             print(f"            {char}  {source}")
         for char, why in rep.skipped:
             print(f"            {char}  POMINIĘTO {why}")
-    missing = {name: m for name, m in unity_tmp.verify(dst, chars, typetree).items()
+    warnings = []
+    verified = unity_tmp.verify(dst, chars, typetree, results, warnings)
+    for warning in warnings:
+        print(f"UWAGA     {warning}")
+    missing = {name: m for name, m in verified.items()
                if not args.asset or name in args.asset}
     bad = {name: m for name, m in missing.items() if m}
     print(f"ZAPIS     {dst} (ponowny odczyt: " + ("OK" if not bad else f"brak {bad}") + ")")
     print("            Addressables: zaktualizuj CRC/rozmiar bundla w katalogu (catalog.json/.bin) - "
           "patrz lekcje silnika Unity.")
-    return 1 if bad else 0
+    return 1 if bad else (3 if any(r.report.skipped for r in results) else 0)
 
 
 def cmd_tmp_preview(args) -> int:
@@ -228,7 +257,15 @@ def cmd_tmp_preview(args) -> int:
     if not assets:
         print("nie znaleziono pasujących font assetów TMP")
         return 1
-    sheet = unity_tmp.preview_sheet(assets, args.tekst, scale=args.skala)
+    if args.warianty:
+        from .pixel_art import compare
+        try:
+            sheet = compare(assets, adaptive_marks=args.adaptacyjne_znaki)
+        except ValueError as exc:
+            print(f"BŁĄD     {exc}")
+            return 1
+    else:
+        sheet = unity_tmp.preview_sheet(assets, args.tekst, scale=args.skala)
     Path(args.o).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(args.o)
     print(args.o)
@@ -275,7 +312,8 @@ def cmd_unity_fix(args) -> int:
     (out / "FONT-raport.md").parent.mkdir(parents=True, exist_ok=True)
     (out / "FONT-raport.md").write_text(unity_game.render_report(before, report, after), "utf-8")
     for title, items in (("FONT", report.fonts), ("ATLAS", report.atlases), ("KATALOG", report.catalog),
-                         ("PLIK", report.files), ("PODGLĄD", report.previews), ("PROBLEM", report.problems)):
+                         ("PLIK", report.files), ("PODGLĄD", report.previews), ("PROBLEM", report.problems),
+                         ("BŁĄD", report.errors)):
         for item in items:
             print(f"{title:9} {item}")
     print(f"RAPORT    {out / 'FONT-raport.md'}")
@@ -283,7 +321,7 @@ def cmd_unity_fix(args) -> int:
         print("BEZ ZMIAN nic do naprawienia albo nic nie dało się naprawić (zob. PROBLEM)")
     for problem in after:
         print(f"ODCZYT    {problem}")
-    return 1 if after else 0
+    return 1 if after or report.errors else 0
 
 
 def cmd_catalog(args) -> int:
@@ -305,8 +343,9 @@ def cmd_catalog(args) -> int:
         print(f"KATALOG   {change.bundle}: rozmiar {change.old_size} -> {change.new_size}, "
               f"CRC {change.old_crc:08x} -> {change.new_crc:08x} ({change.note})")
     out = Path(args.o)
-    if out.resolve() == catalog.resolve():
-        print("BŁĄD     zapis musi iść do innego pliku niż oryginalny katalog")
+    inputs = {Path(p).resolve() for pair in args.bundle for p in pair.split("=", 1)}
+    if out.resolve() == catalog.resolve() or out.resolve() in inputs:
+        print("BŁĄD     ścieżka wyniku pokrywa się z plikiem wejściowym")
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
@@ -393,6 +432,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--bez-lustra-grawisu", action="store_true",
                    help="w składaniu w atlasie nie używaj lustra grawisu (`)")
     p.add_argument("--typetree-z", metavar="PLIK", help="plik z typetree TMP (gdy .assets go nie ma)")
+    _pixel_args(p)
     p.set_defaults(func=cmd_tmp_patch)
 
     p = sub.add_parser("tmp-podglad", help="napis złożony z atlasu TMP (to, co pokaże gra) do PNG")
@@ -402,6 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tekst", default=render.SAMPLE)
     p.add_argument("--skala", type=float, default=1.0)
     p.add_argument("--typetree-z", metavar="PLIK")
+    p.add_argument("--warianty", action="store_true", help="porównaj bitmapy A/B/C w skali 1× i 5×")
     p.set_defaults(func=cmd_tmp_preview)
 
     p = sub.add_parser("unity-fonty", help="rekonesans fontów całej gry Unity (fonty, atlasy TMP, użycia)")
@@ -442,6 +483,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="przy 65535 glifach w TTF nadpisz nieużywane/PUA/CJK sloty")
     p.add_argument("--male-z-wielkich", action="store_true",
                    help="w fontach bez a..z zmapuj małe polskie litery na wielkie")
+    _pixel_args(p)
     p.set_defaults(func=cmd_unity_fix)
 
     p = sub.add_parser("katalog-aa", help="popraw CRC i rozmiar zmienionych bundli w katalogu Addressables")
@@ -450,5 +492,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", required=True, metavar="WYJŚCIE")
     p.set_defaults(func=cmd_catalog)
 
+    for command in ("napraw", "unity-napraw", "tmp-wstaw", "tmp-podglad"):
+        sub.choices[command].add_argument("--adaptacyjne-znaki", action="store_true",
+                                          help="inne proporcje ł/Ł i ogonków oraz skalowanie znaków bitmapowych")
     args = ap.parse_args(argv)
     return args.func(args)

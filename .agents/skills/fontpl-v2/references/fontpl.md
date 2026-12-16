@@ -47,8 +47,7 @@ Po pełnej ścieżce, bez zmiany CWD i bez `PYTHONPATH` (Windows: `.venv\Scripts
    i starym (`m_glyphInfoList`, TMP < 1.4) formacie (z naprawionego fontu źródłowego albo złożone
    w atlasie), a z `--napraw-dynamiczne` także dynamiczne atlasy TMP (`m_IsReadable=True`,
    osadzenie tekstur z `.resS` inline, `m_IsMultiAtlasTexturesEnabled=1`), oraz katalog Addressables
-   (CRC przeliczone metodą sprawdzoną na oryginale; wyzerowane tylko gdy nie da się go odtworzyć —
-   z ostrzeżeniem). Wynik: zmienione pliki w ścieżkach względem katalogu gry (gotowe `files` dla
+   (niezgodność aktywnego CRC przerywa aktualizację wpisu i zgłasza błąd). Wynik: zmienione pliki w ścieżkach względem katalogu gry (gotowe `files` dla
    instalatora), `podglad/*.png` do akceptacji wyglądu i `FONT-raport.md` (szkic `docs/FONT.md`).
    Ponowny odczyt zapisanych plików jest automatyczny. `--tylko NAZWA` / `--pomin NAZWA` zawężają zakres.
 3. Pliki `.assets` bez typetree czytane są generatorem typetree z DLL gry (`TypeTreeGeneratorAPI`
@@ -107,3 +106,48 @@ multi-atlas i zewnętrzne tekstury `FileID != 0`) i starym (`m_glyphInfoList`, T
 (`tmp-wstaw`, `unity-napraw`), naprawia dynamiczne atlasy TMP (`--napraw-dynamiczne`) oraz
 przelicza katalogi Addressables (`catalog.bin` oraz `catalog.json`, w tym z przesuwaniem offsetów
 `m_EntryDataString`), ale nie paki innych silników — integracja jak w SKILL.md.
+
+## Wariant adaptacyjny od 0.3.0
+
+Polecenia `napraw`, `unity-napraw`, `tmp-wstaw` i `tmp-podglad` obsługują
+`--adaptacyjne-znaki`. W wektorach zmienia proporcje rysowanego ł/Ł i dopasowuje
+ogonek do wydłużeń dolnych. W bitmapach z prostokątem A, E, L lub Z wyższym niż
+14 px skaluje kreski, ogonki i przekreślenia oraz kopiuje cieniowanie kropki z i.
+Dla mniejszych bitmap zachowuje kompaktowe wzory. Przy zapisie użyj tych samych
+flag co na wybranym podglądzie. Pozostaw tryb domyślny, jeśli efekt nie jest lepszy.
+
+## Małe bitmapy TMP od wersji 0.2.0
+
+```powershell
+fontpl tmp-podglad gra.assets --asset Options --warianty -o porownanie.png
+fontpl tmp-wstaw gra.assets --asset Options --pixel-art B -o wynik/gra.assets
+fontpl unity-napraw GRA -o wynik-unity --profile-bitmap bitmapy.json
+```
+
+Dla assetów bez typetree dodaj do obu poleceń TMP `--typetree-z PLIK`.
+Porównanie pokazuje oryginalne litery i przebudowane polskie znaki w skali 1× i 5×.
+Zwykły zapis uzupełnia braki. Aby ujednolicić również istniejące litery w wybranym
+atlasie, użyj świadomie `tmp-wstaw --przebuduj` z opcjonalnym `--znaki óÓ`.
+Wybór wariantu A/B/C wprost daje składaniu bitmap pierwszeństwo przed TTF dla atlasów rastrowych.
+
+- `auto` wybiera B przy składaniu bez TTF, gdy najwyższy dostępny glif z AEae ma do 24 px.
+  Flaga `--rysowane-akcenty` zachowuje dotychczasowe składanie w trybie auto.
+- A pobiera kreskę z ó, é, á lub ú w odpowiedniej wielkości, jeśli da się ją wydzielić.
+- B rysuje krótką kreskę w dwóch rzędach i krótki ogonek.
+- C korzysta z tonów pośrednich w obrysowanych bitmapach. Przy ograniczonej palecie
+  warianty mogą wyglądać podobnie.
+- `off` wybiera dotychczasowy sposób generowania. Tryby SDF mają własną ścieżkę.
+
+Przykład pliku UTF-8 `bitmapy.json` z ustawieniami nadrzędnymi dla dokładnych nazw assetów
+
+```json
+{"Options": "B", "Options_White_Clear": "C"}
+```
+
+Sprawdź po zapisie oryginalne piksele RGBA, kolor konturu i metryki.
+Kompresja tekstury przez silnik może zmieniać kolory. W formatach z indeksami palety
+adapter odpowiada za odczyt i zapis. Funkcja `fontpl.pixel_art.add_mark` przyjmuje
+bitmapę, maskę widoczności, maskę rdzenia, znak oraz wartości tuszu i obrysu.
+Zwraca bitmapę i przesunięcia lewego oraz górnego brzegu. Opcjonalne argumenty
+`foot`, `shades` i `donor` określają maskę stopy, trzy odcienie od ciemnego do jasnego
+oraz maskę akcentu. Indeks 0 oznacza tło.

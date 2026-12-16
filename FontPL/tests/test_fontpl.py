@@ -230,6 +230,20 @@ def methods(result) -> dict[str, str]:
 
 
 class FixTests(unittest.TestCase):
+    def test_adaptive_stroke_requires_opt_in(self):
+        def stroke(**kwargs):
+            result = fix_face(build_font(), Options(chars="Ł", twin_dirs=None, **kwargs))
+            return list(result.built[0].path.segments)
+
+        self.assertEqual(stroke(), stroke(adaptive_marks=False))
+        self.assertNotEqual(stroke(), stroke(adaptive_marks=True))
+
+    def test_detached_ogonek_is_rejected(self):
+        from unittest.mock import patch
+        with patch("fontpl.compose.Composer._ogonek_connected", return_value=False):
+            with self.assertRaisesRegex(ValueError, "połączyć ogonka"):
+                fix_face(build_font(), Options(chars="ą", twin_dirs=None))
+
     def check_complete(self, font: TTFont) -> None:
         font = roundtrip(font)
         self.assertEqual([s.char for s in report(font) if not s.ok], [])
@@ -937,15 +951,14 @@ class AddressablesTests(unittest.TestCase):
         self.assertEqual(change.new_crc, ad.bundle_crc(new))
         self.assertIn(struct.pack("<II", ad.bundle_crc(new), len(new)), out)
 
-    def test_catalog_bin_disables_crc_when_method_does_not_match(self):
+    def test_catalog_bin_rejects_mismatched_crc(self):
         import struct
 
         from fontpl import addressables as ad
         old, new = _unityfs([b"stary"]), _unityfs([b"nowy"])
         entry = b"x.bundle" + b"\0" * 8 + struct.pack("<II", 12345, len(old))
-        _out, change = ad.update_catalog("catalog.bin", entry, "x.bundle", old, new)
-        self.assertEqual(change.new_crc, 0)
-        self.assertIn("UWAGA", change.note)
+        with self.assertRaisesRegex(ValueError, "CRC"):
+            ad.update_catalog("catalog.bin", entry, "x.bundle", old, new)
 
     @staticmethod
     def _json_catalog(old: bytes, crc: int):
@@ -980,16 +993,15 @@ class AddressablesTests(unittest.TestCase):
         self.assertEqual((parsed["m_Crc"], parsed["m_BundleSize"]), (ad.bundle_crc(new), len(new)))
         self.assertNotIn("UWAGA", change.note)
 
-    def test_catalog_json_disables_crc_only_when_it_does_not_fit(self):
+    def test_catalog_json_rejects_unrepresentable_crc(self):
         from fontpl import addressables as ad
         n = 0
         while len(str(ad.bundle_crc(old := _unityfs([f"s{n}".encode()])))) != 9:
             n += 1
         while len(str(ad.bundle_crc(new := _unityfs([f"n{n}".encode()])))) != 10:
             n += 1
-        parsed, change = self._patched(old, new)
-        self.assertEqual((parsed["m_Crc"], parsed["m_BundleSize"]), (0, len(new)))
-        self.assertIn("UWAGA", change.note)
+        with self.assertRaisesRegex(ValueError, "CRC"):
+            self._patched(old, new)
 
 
 class UnityGameTests(unittest.TestCase):
@@ -999,7 +1011,7 @@ class UnityGameTests(unittest.TestCase):
         from fontpl import unity_game
         seen = []
         with mock.patch("fontpl.fix.fix_face", side_effect=lambda font, opts: seen.append(opts) or
-                        type("R", (), {"changed": False})()):
+                        type("R", (), {"changed": False, "skipped": []})()):
             raw = io.BytesIO()
             build_font().save(raw)
             unity_game._fix_font_bytes(raw.getvalue(), "ą", None,
@@ -1045,7 +1057,7 @@ class UnityGameTests(unittest.TestCase):
             report = unity_game.FixReport()
             with mock.patch("fontpl.addressables.update_catalog", side_effect=ValueError("dwa wpisy")):
                 unity_game._update_catalogs(data_dir, data_dir.parent, Path(tmp) / "out", [(old, new)], report)
-            self.assertTrue(any("dwa wpisy" in p and "nie wgrywaj fonts.bundle" in p for p in report.problems))
+            self.assertTrue(any("dwa wpisy" in p and "nie wgrywaj fonts.bundle" in p for p in report.errors))
             self.assertEqual(report.files, [])
 
     def test_fonts_of_other_scripts_are_skipped_by_default(self):
@@ -1650,7 +1662,7 @@ class P2RegressionTests(unittest.TestCase):
         from fontpl import unity_tmp
 
         def mk_tex(pid, w, h):
-            img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+            img = Image.new("RGBA", (w, h), (255, 255, 255, 255))
             return SimpleNamespace(path_id=pid, read=lambda: SimpleNamespace(image=img))
 
         def mk_asset(name, tree, externals=()):
@@ -1668,14 +1680,18 @@ class P2RegressionTests(unittest.TestCase):
         tex2 = mk_tex(11, 32, 16)
         old_tree = {
             "m_Name": "OldTMP",
-            "m_glyphInfoList": [{"id": ord("a"), "x": 1, "y": 1, "width": 4, "height": 4}],
+            "m_glyphInfoList": [{"id": ord("a"), "x": 1, "y": 1, "width": 4, "height": 4,
+                                 "xOffset": 0, "yOffset": 4, "xAdvance": 5}],
             "m_fontInfo": {"AtlasWidth": 32, "AtlasHeight": 16},
             "atlas": {"m_FileID": 0, "m_PathID": 10},
         }
         multi_tree = {
             "m_Name": "MultiTMP", "m_FaceInfo": {"m_PointSize": 32},
             "m_AtlasWidth": 32, "m_AtlasHeight": 16, "m_AtlasPadding": 5,
-            "m_GlyphTable": [{"m_Index": 1}],
+            "m_GlyphTable": [{"m_Index": 1, "m_AtlasIndex": 1,
+                              "m_GlyphRect": dict(m_X=1, m_Y=1, m_Width=4, m_Height=4),
+                              "m_Metrics": dict(m_Width=4, m_Height=4, m_HorizontalAdvance=5,
+                                                m_HorizontalBearingX=0, m_HorizontalBearingY=4)}],
             "m_CharacterTable": [{"m_Unicode": ord("a"), "m_GlyphIndex": 1}],
             "m_AtlasTextures": [{"m_FileID": 0, "m_PathID": 10}, {"m_FileID": 0, "m_PathID": 11}],
         }
@@ -1706,7 +1722,7 @@ class P2RegressionTests(unittest.TestCase):
         self.assertEqual(res["OldTMP"], "")
         self.assertEqual(res["MultiTMP"], "")
         self.assertEqual(res["BadSize"], "atlas (32, 16) ≠ asset 64x32")
-        self.assertEqual(res["ExtTex"], "")
+        self.assertIn("atlas w innym pliku", res["ExtTex"])
 
     def test_tiles_from_atlas_respects_replace_flag(self):
         helper = TmpAtlasTests()

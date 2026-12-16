@@ -452,7 +452,10 @@ class FixReport:
     fonts: list[str] = field(default_factory=list)          # opisy naprawionych fontów
     atlases: list[str] = field(default_factory=list)        # opisy uzupełnionych atlasów
     catalog: list[str] = field(default_factory=list)        # zmiany katalogu Addressables
-    problems: list[str] = field(default_factory=list)       # czego nie dało się zrobić
+    problems: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    checks: dict = field(default_factory=dict, repr=False)
+    data_dir: Path | None = field(default=None, repr=False)
     previews: list[str] = field(default_factory=list)
     font_pairs: list = field(default_factory=list, repr=False)   # (nazwa, TTF przed, TTF po) do podglądu
     readers: tuple = field(default=(None, None), repr=False)       # (generator typetree, struktura TMP z bundla)
@@ -475,6 +478,8 @@ def _fix_font_bytes(raw: bytes, chars: str, twin_dirs, font_options=None):
         result = fix_face(font, opts)
     except (FontWriteError, ValueError) as exc:
         return None, font, str(exc)
+    if result.skipped:
+        return None, font, ", ".join(f"{c}: {reason}" for c, reason in result.skipped)
     if not result.changed:
         return None, font, "bez zmian"
     buf = io.BytesIO()
@@ -605,7 +610,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
             continue
         data, ttf, info = _fix_font_bytes(raw, missing, twin_dirs, font_options=font_options)
         if data is None:
-            report.problems.append(f"{font.m_Name} [{file_of(obj)}]: {info}")
+            report.errors.append(f"{font.m_Name} [{file_of(obj)}]: {info}")
             continue
         font.m_FontData = list(data)
         font.save()
@@ -659,7 +664,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
             if not missing:
                 continue
             if ttf is None:
-                report.problems.append(f"{asset.name} [{file}]: atlas dynamiczny bez osadzonego fontu źródłowego")
+                report.errors.append(f"{asset.name} [{file}]: atlas dynamiczny bez osadzonego fontu źródłowego")
             elif getattr(ttf, "fontpl_fixed", False):
                 report.atlases.append(f"{asset.name} [{file}]: dynamiczny - litery z naprawionego fontu źródłowego")
             else:
@@ -678,8 +683,10 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
         try:
             result = unity_tmp.patch_asset(env, asset, ttf, chars, options=font_options)
         except ValueError as exc:
-            report.problems.append(f"{asset.name} [{file}]: {exc}")
+            report.errors.append(f"{asset.name} [{file}]: {exc}")
             continue
+        if result.check:
+            report.checks[(file, asset.path_id)] = result.check
         rep = result.report
         if ttf is None:
             how = "złożone w atlasie (baza z atlasu + znak FontPL)"
@@ -687,7 +694,7 @@ def _fix_env(env, file_of, todo_files: set[str], chars: str, twin_dirs, report: 
                               + (f", kerning +{rep.kerning_pairs}" if rep.kerning_pairs else "")
                               + (f", atlas {rep.grown_to[0]}x{rep.grown_to[1]}" if rep.grown_to else ""))
         for char, why in rep.skipped:
-            report.problems.append(f"{asset.name} [{file}]: {char} pominięte - {why}")
+            report.errors.append(f"{asset.name} [{file}]: {char} pominięte - {why}")
         changed.add(file)
         for obj in result.touched_objects:
             changed.add(file_of(obj))
@@ -705,7 +712,7 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
     if out_dir.resolve().is_relative_to(game_root.resolve()):
         raise ValueError("katalog wyjściowy nie może leżeć w katalogu gry")
     before = scan(data_dir, chars, bundles, log)
-    report = FixReport()
+    report = FixReport(data_dir=data_dir)
     allow_fvar = font_options is not None and font_options.instance is not None
     rebuild = _ogoneks_to_rebuild(chars, font_options)
     todo = {f.file for f in before.fonts
@@ -713,6 +720,12 @@ def fix_game(target: Path, out_dir: Path, chars: str = ALL, bundles: bool = True
             and _wanted(f.name, only, skip)}
     todo |= {t.file for t in before.tmp
              if t.readable and (t.missing or (fix_dynamic and t.texture_issue)) and _wanted(t.name, only, skip)}
+    for asset in before.tmp:
+        if not asset.readable and _wanted(asset.name, only, skip):
+            report.errors.append(f"{asset.file}: nieczytelny atlas {asset.name}")
+    for font in before.fonts:
+        if font.missing and font.note and _wanted(font.name, only, skip) and not (allow_fvar and "fvar" in font.note):
+            report.errors.append(f"{font.file}: {font.name}: {font.note}")
     todo_main = {f for f in todo if "/" not in f}
     if any(not t.readable for t in before.tmp):
         report.problems += before.notes
@@ -799,7 +812,7 @@ def _update_catalogs(data_dir: Path, game_root: Path, out_dir: Path, changed, re
                                                            old_path.read_bytes(), new_path.read_bytes())
             except ValueError as exc:
                 # Bundle jest już zapisany: bez wpisu w katalogu gra odrzuci go (CRC/rozmiar).
-                report.problems.append(f"{catalog_path.name}: nie zaktualizowano wpisu {old_path.name} ({exc}) - "
+                report.errors.append(f"{catalog_path.name}: nie zaktualizowano wpisu {old_path.name} ({exc}) - "
                                        f"nie wgrywaj {old_path.name} z wyniku bez ręcznej poprawy katalogu")
                 continue
             report.catalog.append(f"{catalog_path.name}: {change.bundle} rozmiar {change.old_size} -> "
@@ -868,6 +881,7 @@ def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), s
     UnityPy = _unitypy()
     from . import unity_tmp
     problems = []
+    pending = dict(report.checks)
     for rel in report.files:
         path = out_dir / rel
         if path.name.startswith("catalog."):
@@ -879,7 +893,7 @@ def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), s
                 font = obj.read()
                 raw = bytes(font.m_FontData or b"")
                 missing, note = _font_missing(raw, chars) if raw else ("", "")
-                if missing and not note and _wanted(font.m_Name, only, skip):
+                if missing and _wanted(font.m_Name, only, skip):
                     problems.append(f"{rel}: font {font.m_Name} nadal bez {missing}")
         for asset in unity_tmp.font_assets(env):
             if not _wanted(asset.name, only, skip):
@@ -890,10 +904,22 @@ def verify_output(out_dir: Path, report: FixReport, chars: str = ALL, only=(), s
                     if tex_issue:
                         problems.append(f"{rel}: {asset.name} nadal ma problem tekstury dynamicznej ({tex_issue})")
             else:
-                missing = asset.missing(chars)
-                if missing:
-                    problems.append(f"{rel}: {asset.name} nadal bez {missing}")
+                file = Path(*Path(rel).parts[1:]).as_posix()
+                check = pending.pop((file, asset.path_id), ())
+                issue = unity_tmp.check_asset(asset, chars, check, report.problems)
+                if issue and "atlas w innym pliku" in issue and report.data_dir and len(Path(rel).parts) == 2:
+                    paths = [path.parent / p.name if (path.parent / p.name).is_file() else p
+                             for p in main_files(report.data_dir)]
+                    linked = UnityPy.load(*map(str, paths))
+                    linked.typetree_generator, linked.fontpl_tmp_nodes = report.readers
+                    for other in unity_tmp.font_assets(linked):
+                        if other.path_id == asset.path_id and Path(other.obj.assets_file.name).name == path.name:
+                            issue = unity_tmp.check_asset(other, chars, check, report.problems)
+                            break
+                if issue:
+                    problems.append(f"{rel}: {asset.name}: {issue}")
         del env
+    problems.extend(f"{file}: brak atlasu {pid} po zapisie" for file, pid in pending)
     return problems
 
 
@@ -908,6 +934,10 @@ def render_report(scan_: Scan, report: FixReport, problems_after: list[str]) -> 
         if items:
             lines += [f"## {title}", ""] + [f"- {x}" for x in items] + [""]
     lines += ["## Ponowny odczyt zapisanych plików", ""]
-    lines += [f"- {p}" for p in problems_after] if problems_after else ["- wszystkie litery obecne"]
+    failures = report.errors + problems_after
+    if failures:
+        lines.extend(f"- {p}" for p in failures)
+    else:
+        lines.append("- weryfikacja poprawna" if report.files else "- brak plików do weryfikacji")
     lines += ["", "Test na kopii nie potwierdza wyglądu ani działania w grze — sprawdź w grze."]
     return "\n".join(lines) + "\n"

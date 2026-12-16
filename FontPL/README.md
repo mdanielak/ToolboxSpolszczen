@@ -263,3 +263,69 @@ modele zostały bez zmian (szczegóły i ślepe zaułki: `docs/archiwum/AUDYT-CL
 
 Porównanie z OgonekFix (miara z 20.11, operacje boolowskie): IoU całej litery Latin-1 0,928 vs
 0,851; zła szerokość `ą` 3 vs 81 na 98, `Ą`/`Ę` 4/3 vs 68/71 (OgonekFix poszerza literę).
+
+## Opcjonalne dopasowanie znaków od 0.3.0
+
+Domyślne proporcje znaków wektorowych pozostają takie jak w 0.2.1. Flaga
+`--adaptacyjne-znaki` pozwala porównać inny kąt i położenie przekreślenia ł/Ł
+oraz głębokość ogonka dobraną do wydłużeń dolnych g, p, q i y. Jeśli ogonka
+nie można połączyć z literą także po zmianie punktu zaczepienia, FontPL zgłasza błąd.
+
+W próbie 74 krojów po ograniczeniu do ASCII średnie pokrycie masek znaków
+diakrytycznych (IoU) wzrosło dla ł/Ł z 0,388 do 0,403, a dla ąęĄĘ z 0,455 do 0,477.
+W ostatnich 18 krojach spadło odpowiednio z 0,440 do 0,392 i z 0,498 do 0,495.
+Dlatego przed wyborem wariantu porównaj oba podglądy w rozmiarze używanym w grze.
+
+W bitmapach TMP flaga skaluje ozdobniki, gdy wysokość prostokąta przynajmniej jednej
+z liter A, E, L, Z przekracza 14 pikseli. Wariant A zachowuje kolory i przezroczystość
+kropki z i. Podgląd A/B/C odczytuje każdą stronę atlasu raz i składa próbki bez przepakowania.
+
+## Kontrola wyniku od 0.2.1
+
+`napraw` sprawdza kolizje ścieżek przed zapisem i otwiera ponownie plik tymczasowy przed podmianą.
+Przy pominiętych literach `napraw` i `glify` zwracają kod 3. W trybie `--w-miejscu`
+niepełny wynik pozostawia oryginał na miejscu. `unity-napraw` zwraca kod 1 przy błędzie
+naprawy, weryfikacji lub aktualizacji CRC. Przed instalacją popraw przyczynę i ponów generowanie.
+CRC wyłączone w oryginale pozostaje wyłączone.
+
+Po zapisie TMP sprawdzane są mapowania, strony, prostokąty, metryki i zawartość glifów.
+Dla zmienionych bitmap program porównuje RGBA z obrazem sprzed kodowania tekstury.
+Ostrzeżenia o zmianach koloru, jasności i kształcie kresek oraz możliwych kolizjach
+przed kerningiem wymagają oceny wizualnej. Przebudowa może ponownie wykorzystać
+miejsce glifu o tych samych wymiarach, jeśli jest ono zajmowane tylko przez ten znak.
+
+## Małe bitmapy TMP od wersji 0.2.0
+
+```powershell
+fontpl tmp-podglad gra.assets --asset Options --warianty -o porownanie.png
+fontpl tmp-wstaw gra.assets --asset Options --pixel-art B -o wynik/gra.assets
+fontpl unity-napraw GRA -o wynik-unity --profile-bitmap bitmapy.json
+```
+
+Dla assetów bez typetree dodaj do obu poleceń TMP `--typetree-z PLIK`.
+Porównanie pokazuje oryginalne litery i przebudowane polskie znaki w skali 1× i 5×.
+Zwykły zapis uzupełnia braki. Aby ujednolicić również istniejące litery w wybranym
+atlasie, użyj świadomie `tmp-wstaw --przebuduj` z opcjonalnym `--znaki óÓ`.
+Wybór wariantu A/B/C wprost daje składaniu bitmap pierwszeństwo przed TTF dla atlasów rastrowych.
+
+- `auto` wybiera B przy składaniu bez TTF, gdy najwyższy dostępny glif z AEae ma do 24 px.
+  Flaga `--rysowane-akcenty` zachowuje dotychczasowe składanie w trybie auto.
+- A pobiera kreskę z ó, é, á lub ú w odpowiedniej wielkości, jeśli da się ją wydzielić.
+- B rysuje krótką kreskę w dwóch rzędach i krótki ogonek.
+- C korzysta z tonów pośrednich w obrysowanych bitmapach. Przy ograniczonej palecie
+  warianty mogą wyglądać podobnie.
+- `off` wybiera dotychczasowy sposób generowania. Tryby SDF mają własną ścieżkę.
+
+Przykład pliku UTF-8 `bitmapy.json` z ustawieniami nadrzędnymi dla dokładnych nazw assetów
+
+```json
+{"Options": "B", "Options_White_Clear": "C"}
+```
+
+Sprawdź po zapisie oryginalne piksele RGBA, kolor konturu i metryki.
+Kompresja tekstury przez silnik może zmieniać kolory. W formatach z indeksami palety
+adapter odpowiada za odczyt i zapis. Funkcja `fontpl.pixel_art.add_mark` przyjmuje
+bitmapę, maskę widoczności, maskę rdzenia, znak oraz wartości tuszu i obrysu.
+Zwraca bitmapę i przesunięcia lewego oraz górnego brzegu. Opcjonalne argumenty
+`foot`, `shades` i `donor` określają maskę stopy, trzy odcienie od ciemnego do jasnego
+oraz maskę akcentu. Indeks 0 oznacza tło.

@@ -16,8 +16,9 @@ literami (``tools/calibrate.py``, ``tools/measure_anchors.py``):
 
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+import statistics
+from dataclasses import dataclass, replace
+from functools import cached_property
 
 import pathops
 
@@ -65,7 +66,7 @@ class Composer:
     def __init__(self, profile: FontProfile, skip: set[str] = frozenset(),
                  twin: FontProfile | None = None, drawn_accents: bool = False,
                  mirror_grave: bool = True, widen_l: bool = False,
-                 drawn_ogoneks: bool = False):
+                 drawn_ogoneks: bool = False, adaptive_marks: bool = False):
         self.p = profile
         self.skip = set(skip)
         self.twin = twin
@@ -73,14 +74,19 @@ class Composer:
         self.mirror_grave = mirror_grave
         self.widen_l = widen_l
         self.drawn_ogoneks = drawn_ogoneks
+        self.adaptive_marks = adaptive_marks
+        self._acute_donors = {}
+        self._centers = {}
 
     # --- punkty odniesienia ---------------------------------------------------
 
     def top_center(self, char: str) -> float:
         """Środek optyczny góry litery: środek tuszu w górnych 40% wysokości."""
-        box = self.p.box(char)
-        band = g.band_box(self.p.path(char), box.y0 + box.height * 0.6, box.y1 + 1)
-        return (band or box).cx
+        if char not in self._centers:
+            box = self.p.box(char)
+            band = g.band_box(self.p.path(char), box.y0 + box.height * 0.6, box.y1 + 1)
+            self._centers[char] = (band or box).cx
+        return self._centers[char]
 
     def shift_of(self, char: str, table: dict[str, float]) -> float:
         key = char.upper() if self.p.all_caps else char
@@ -180,7 +186,11 @@ class Composer:
             cap_ref = self.p.cap_height
         cap_min_gap = max(em * 0.025, float(self.p.pixel_unit or 0))
         if not self.drawn_accents:
-            for donor in donors.acutes(self.p, eff_upper, self.skip, allow_mirror_grave=self.mirror_grave):
+            if eff_upper not in self._acute_donors:
+                candidates = donors.acutes(self.p, eff_upper, self.skip, allow_mirror_grave=self.mirror_grave)
+                self._acute_donors[eff_upper] = next(iter(candidates), None)
+            donor = self._acute_donors[eff_upper]
+            if donor is not None:
                 box = donor.box
                 if donor.base:  # wycięty z gotowej litery: przenosimy jego wysokość
                     src = self.p.box(donor.base)
@@ -297,10 +307,21 @@ class Composer:
         return g.union(mark, g.intersection(bridge, g.translated(
             g.rect(box.x0, box.y1 - self.p.upm * 0.03, box.x1, box.y1 + self.p.upm), dx, dy)))
 
+    @cached_property
+    def _hook_model(self):
+        model = synth.ogonek_model(self.p)
+        if not self.adaptive_marks:
+            return model
+        depths = [-box.y0 / self.p.upm for c in "gpqy" if (box := self.p.box(c)) and box.y0 < 0]
+        if len(depths) < 2 or model is synth.OGONEK_THIN:
+            return model
+        # Głębokość ogonka podąża za typowym wydłużeniem dolnym danego kroju.
+        return replace(model, depth=min(.23, max(.14, .84 * statistics.median(depths))))
+
     def _ogonek(self, letter: PolishLetter):
         base = letter.base
         base_path = self.p.path(base)
-        model = synth.ogonek_model(self.p)
+        model = self._hook_model
         root_x, root_y = synth.ogonek_root(self.p, base, model)
         if not self.drawn_ogoneks:
             for donor in donors.ogoneks(self.p, self.skip, letter.upper):
@@ -320,27 +341,10 @@ class Composer:
             return mark, "rysowany", "ogonek rysowany"
         alt_root = self._fallback_right_root(base, model)
         if alt_root is not None:
-            em = self.p.upm
-            scale = em * (self.p.x_height / (em * 0.5)) ** model.size_by_xheight
-            base_box = self.p.box(base)
-            upper = base.isupper() or self.p.all_caps
-            if not upper and base_box is not None:
-                ref_h = min(self.p.x_height, base_box.height)
-                if ref_h < 0.44 * em and model.depth > 0:
-                    scale = min(scale, ref_h * (0.28 / model.depth))
-            axis = synth.ogonek_axis(model, scale, alt_root)
-            stem = self.p.cap_stem if upper else self.p.stem
-            min_thick = min(em * 0.03, max(stem * 0.80, em * 0.014))
-            t0 = min(max(stem * model.root, min_thick), em * 0.11)
-            widths = [t0 * (1 - (i / (len(axis) - 1)) * (1 - model.tip))
-                      + t0 * model.swell * math.sin(math.pi * i / (len(axis) - 1))
-                      for i in range(len(axis))]
-            alt_mark = g.stroke_along(axis, widths)
-            if self.p.slant:
-                alt_mark = g.sheared(alt_mark, self.p.slant, alt_root[1])
+            alt_mark = synth.ogonek(self.p, base, model, root=alt_root)
             if self._ogonek_connected(base_path, alt_mark):
                 return alt_mark, "rysowany", "ogonek rysowany"
-        return mark, "rysowany", "ogonek rysowany"
+        raise ValueError(f"{letter.char}: nie udało się połączyć ogonka z literą")
 
     # --- przekreślenie ----------------------------------------------------------
 
@@ -355,6 +359,12 @@ class Composer:
             # wysokość przenosimy proporcjonalnie do wysokości litery
             cy = dst_box.y0 + (donor.box.cy - src_box.y0) / src_box.height * dst_box.height
             return g.translated(donor.path, dx, cy - donor.box.cy), "font", f"kreska {donor.source}"
+        if self.adaptive_marks:
+            if model is synth.STROKE_SANS:
+                model = replace(model, center=.52, center_upper=.50, slope=.64, slope_upper=.60,
+                                left=.08, thick=1.18, thick_upper=1.18)
+            else:
+                model = replace(model, center_upper=.50)
         return synth.stroke(self.p, base, model), "rysowany", "kreska rysowana"
 
     # --- bliźniak i fonty pikselowe ---------------------------------------------

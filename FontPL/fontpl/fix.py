@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass, field
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fontTools.ttLib import TTCollection, TTFont
 
@@ -32,7 +33,7 @@ def composer_for(font: TTFont, todo: list[PolishLetter], options: Options,
     skip = {s.char for s in report(font, _DONOR_CHARS) if not s.ok} | {letter.char for letter in todo}
     return Composer(FontProfile(font), skip, twin, drawn_accents=options.drawn_accents,
                     mirror_grave=options.mirror_grave, widen_l=options.widen_l,
-                    drawn_ogoneks=options.rebuild_ogoneks)
+                    drawn_ogoneks=options.rebuild_ogoneks, adaptive_marks=options.adaptive_marks)
 
 
 def parse_instance(spec: str | None) -> dict[str, float] | None:
@@ -87,6 +88,9 @@ class Options:
     drop_bitmaps: bool = False    # usuń osadzone tabele bitmapowe (EBDT/CBDT/sbix)
     overwrite_unused: bool = False  # przy 65535 glifach nadpisz nieużywane sloty (np. PUA/CJK)
     lower_from_upper: bool = False  # w fontach bez a..z mapuj małe polskie litery na wielkie
+    pixel_art: str = "auto"
+    pixel_profiles: dict[str, str] | None = None
+    adaptive_marks: bool = False
 
 
 def load(path: Path) -> list[TTFont]:
@@ -231,22 +235,24 @@ def _quality_warnings(font: TTFont, built: list[Built]) -> list[str]:
 
 def fix_file(src: Path, dst: Path, options: Options = Options()) -> list[FaceResult]:
     fonts = load(src)
-    in_place = src.resolve() == dst.resolve()
-    tmp_dst = dst.with_name(f".{dst.name}.fontpl.tmp") if in_place else dst
-    wrote = False
     try:
         results = [fix_face(font, options) for font in fonts]
-        if any(r.changed for r in results):
-            tmp_dst.parent.mkdir(parents=True, exist_ok=True)
-            save(fonts, src, tmp_dst)
-            wrote = True
+        if src.resolve() == dst.resolve() and any(r.skipped for r in results):
+            return results
+        if not any(r.changed for r in results):
+            return results
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=dst.parent, prefix=".fontpl-") as directory:
+            candidate = Path(directory) / dst.name
+            save(fonts, src, candidate)
+            for font in fonts:
+                font.close()
+            fonts = []
+            _verify(candidate, results, options)
+            candidate.replace(dst)
     finally:
         for font in fonts:
             font.close()
-    if wrote:
-        if in_place:
-            tmp_dst.replace(dst)
-        _verify(dst, results, options)
     return results
 
 
@@ -263,7 +269,7 @@ def _verify(dst: Path, results: list[FaceResult], options: Options) -> None:
             if {s.char for s in bad} - expected:
                 problems = ", ".join(f"{s.char}: {s.state.value}" + (f" ({s.detail})" if s.detail else "")
                                      for s in bad)
-                raise RuntimeError(f"{dst.name}: po zapisie wadliwe litery (plik zapisany): {problems}")
+                raise RuntimeError(f"{dst.name}: po zapisie wadliwe litery w pliku tymczasowym: {problems}")
     finally:
         for font in reopened:
             font.close()

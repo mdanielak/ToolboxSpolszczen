@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import bitmap_checks, pixel_art
 from . import tmp_atlas as ta
 from .polish import ALL
 from .tmp_format import is_font_asset, is_old_format
@@ -84,6 +85,12 @@ def preview_sheet(assets, text: str, scale: float = 1.0, skip_unreadable: bool =
     rows = []
     for asset in assets:
         try:
+            if ta.atlas_render_mode(asset.tree) not in ta.SDF_MODES:
+                images = [page[0] for page in atlas_images(asset, rgba=True)]
+                sample = pixel_art.line(asset.tree, images, text)
+                size = tuple(max(1, round(d * scale)) for d in sample.size)
+                rows.append((asset.name, np.asarray(sample.resize(size, Image.Resampling.NEAREST))))
+                continue
             atlases = [page[0] for page in atlas_images(asset)]
         except ValueError:
             if skip_unreadable:
@@ -93,10 +100,11 @@ def preview_sheet(assets, text: str, scale: float = 1.0, skip_unreadable: bool =
     if not rows:
         return None
     width = max(img.shape[1] for _, img in rows) + 20
-    sheet = Image.new("L", (width, sum(img.shape[0] + 24 for _, img in rows) + 10), 255)
+    mode = "RGB" if any(img.ndim == 3 for _, img in rows) else "L"
+    sheet = Image.new(mode, (width, sum(img.shape[0] + 24 for _, img in rows) + 10), "white")
     draw, y = ImageDraw.Draw(sheet), 5
     for name, img in rows:
-        draw.text((10, y), name, fill=120)
+        draw.text((10, y), name, fill="gray")
         sheet.paste(Image.fromarray(img), (10, y + 16))
         y += img.shape[0] + 24
     return sheet
@@ -181,15 +189,23 @@ def _atlas_tex_pptrs(asset: FontAsset) -> list[dict]:
     return textures
 
 
-def atlas_images(asset: FontAsset) -> list[tuple[np.ndarray, object, object, dict]]:
-    """Lista ``(alfa_uint8, tex, tex_obj, pptr)`` dla wszystkich stron atlasu."""
+def atlas_images(asset: FontAsset, *, rgba: bool = False) -> list[tuple[np.ndarray, object, object, dict]]:
+    """Lista ``(alfa lub RGBA uint8, tex, tex_obj, pptr)`` dla wszystkich stron atlasu."""
     out = []
     for pptr in _atlas_tex_pptrs(asset):
         tex_obj = _resolve(asset.obj, pptr)
         tex = tex_obj.read()
         img = tex.image
-        alpha = img.getchannel("A") if img.mode in ("RGBA", "LA") else img.convert("L")
-        out.append((np.asarray(alpha, dtype=np.uint8).copy(), tex, tex_obj, pptr))
+        if rgba:
+            if img.mode in ("RGBA", "LA"):
+                pixels = np.asarray(img if img.mode == "RGBA" else img.convert("RGBA"))
+            else:
+                pixels = np.full((img.height, img.width, 4), 255, dtype=np.uint8)
+                pixels[..., 3] = img.convert("L")
+        else:
+            alpha = img.getchannel("A") if img.mode in ("RGBA", "LA") else img.convert("L")
+            pixels = np.asarray(alpha, dtype=np.uint8).copy()
+        out.append((pixels, tex, tex_obj, pptr))
     return out
 
 
@@ -215,9 +231,11 @@ def _materials_for(env, texture_path_id: int) -> list:
 
 def _save_texture(tex, atlas: np.ndarray) -> None:
     from PIL import Image
-    alpha = Image.fromarray(atlas, "L")
-    rgba = Image.new("RGBA", alpha.size, (255, 255, 255, 255))
-    rgba.putalpha(alpha)
+    if atlas.ndim == 2:
+        rgba = Image.new("RGBA", atlas.shape[::-1], "white")
+        rgba.putalpha(Image.fromarray(atlas))
+    else:
+        rgba = Image.fromarray(atlas)
     stream = getattr(tex, "m_StreamData", None)
     if stream is not None:  # dane inline - nie zależymy od .resS obok pliku
         stream.path, stream.offset, stream.size = "", 0, 0
@@ -232,6 +250,8 @@ class Result:
     report: ta.PatchReport
     materials: int
     touched_objects: list = field(default_factory=list, repr=False)
+    check: tuple = field(default=(), repr=False)
+    path_id: int | None = None
 
 
 def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | None = None,
@@ -245,15 +265,33 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
     """
     todo = chars if replace else asset.missing(chars)
     if not todo:
-        return Result(asset.name, ta.PatchReport(), 0)
+        return Result(asset.name, ta.PatchReport(), 0, path_id=asset.path_id)
     t = asset.tree
-    pages = atlas_images(asset)
+    render_mode = ta.atlas_render_mode(t)
+    bitmap = render_mode not in ta.SDF_MODES
+    pages = atlas_images(asset, rgba=bitmap)
     target_idx = len(pages) - 1
     target_atlas, target_tex, target_tex_obj, tex_pptr = pages[target_idx]
-    atlas_arg = [p[0] for p in pages] if len(pages) > 1 else target_atlas
+    images = [page[0] for page in pages]
+    masks = [image[..., 3] for image in images] if bitmap else images
+    target_atlas = masks[-1]
+    atlas_arg = masks if len(masks) > 1 else target_atlas
     _, _, pad, point_size, _, _ = ta.atlas_info(t)
-    render_mode = ta.atlas_render_mode(t)
-    if font is not None:
+    colors = {}
+    variant = (getattr(options, "pixel_profiles", None) or {}).get(
+        asset.name, getattr(options, "pixel_art", "auto"))
+    if bitmap and variant == "auto" and font is None:
+        glyphs = ta.tmp_format.glyphs(t, len(pages[0][0]))
+        heights = [glyphs[gid]["m_GlyphRect"]["m_Height"] for code, gid in ta.characters(t).items()
+                   if code in (65, 69, 97, 101) and gid in glyphs]
+        if heights and 0 < max(heights) <= 24 and not getattr(options, "drawn_accents", False):
+            variant = "B"
+    if bitmap and variant in ("A", "B", "C"):
+        tiles, colors = pixel_art.tiles(t, images, todo, variant,
+                                        adaptive_marks=getattr(options, "adaptive_marks", False))
+        sources = {tile.char: f"pixel-art {variant}" for tile in tiles}
+        why = "atlas nie ma litery bazowej"
+    elif font is not None:
         tiles = ta.render_tiles(font, todo, point_size, pad, render_mode, spread=spread)
         sources, why = {}, "font źródłowy nie ma tej litery"
     else:
@@ -263,7 +301,8 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
     new_atlas, report = ta.patch(t, target_atlas, tiles, replace=replace, atlas_index=target_idx)
     report.sources = sources
     report.skipped += [(c, why) for c in todo if c not in {tl.char for tl in tiles}]
-    _save_texture(target_tex, new_atlas)
+    texture = pixel_art.rgba_atlas(t, images[-1], new_atlas, colors, report.added) if bitmap else new_atlas
+    _save_texture(target_tex, texture)
     materials = _materials_for(env, tex_pptr["m_PathID"])
     if asset.old_format and (mat_pptr := t.get("material") or {}).get("m_PathID") and not mat_pptr.get("m_FileID"):
         seen_ids = {m.object_reader.path_id for m in materials if getattr(m, "object_reader", None) is not None}
@@ -282,7 +321,8 @@ def patch_asset(env, asset: FontAsset, font, chars: str = ALL, spread: float | N
     touched = [asset.obj, target_tex_obj] + [
         m.object_reader for m in materials if getattr(m, "object_reader", None) is not None
     ]
-    return Result(asset.name, report, len(materials), touched_objects=touched)
+    check = (target_idx, bitmap_checks.digest(texture)) if bitmap else ()
+    return Result(asset.name, report, len(materials), touched_objects=touched, check=check, path_id=asset.path_id)
 
 
 def save_env_file(env, src: Path) -> bytes:
@@ -314,21 +354,38 @@ def patch_file(src: Path, dst: Path, ttf: Path | None, assets: list[str] | None 
     return results
 
 
-def verify(path: Path, chars: str = ALL, typetree_from: Path | None = None) -> dict[str, str]:
+def check_asset(asset, chars, check=(), warnings=None):
+    if missing := asset.missing(chars):
+        return missing
+    try:
+        with_color = bool(check and warnings is not None)
+        images = [page[0] for page in atlas_images(asset, rgba=with_color)]
+        masks = [image[..., 3] for image in images] if with_color else images
+        problem = bitmap_checks.validate(asset.tree, masks, chars)
+        if problem:
+            return problem
+        if with_color:
+            index, expected = check
+            if index >= len(images):
+                return "brak zapisanej strony atlasu"
+            if bitmap_checks.digest(images[index]) != expected:
+                warnings.append(f"{asset.name}: zmiana RGBA po zapisie, sprawdź kompresję i obrysy")
+            warnings.extend(f"{asset.name}: {w}" for w in bitmap_checks.warnings_for(asset.tree, images))
+    except (ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
+        return f"błąd atlasu: {exc}"
+    return ""
+
+
+def verify(path: Path, chars: str = ALL, typetree_from: Path | None = None,
+           results=(), warnings=None) -> dict[str, str]:
     """Ponowny odczyt zapisanego pliku: brakujące znaki w każdym font assecie."""
     env = _unitypy().load(str(path))
+    checks = {(r.asset, r.path_id): r.check for r in results}
     out = {}
     for asset in font_assets(env, typetree_from):
-        missing = asset.missing(chars)
-        if not missing:
-            try:
-                pages = atlas_images(asset)
-            except ValueError as exc:
-                if "atlas w innym pliku" not in str(exc):
-                    missing = str(exc)
-            else:
-                atlas_w, atlas_h, _, _, _, _ = ta.atlas_info(asset.tree)
-                if pages[0][0].shape != (atlas_h, atlas_w):
-                    missing = f"atlas {pages[0][0].shape[::-1]} ≠ asset {atlas_w}x{atlas_h}"
-        out[asset.name] = missing
+        check = checks.pop((asset.name, asset.path_id), ())
+        problem = check_asset(asset, chars, check, warnings)
+        out[asset.name] = out.get(asset.name) or problem
+    for name, pid in checks:
+        out[name] = f"brak assetu {pid} po zapisie"
     return out

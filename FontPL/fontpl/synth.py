@@ -144,7 +144,8 @@ def ogonek_axis(model: OgonekModel, scale: float, root: tuple[float, float]):
     return g.cubic_points(p0, p1, p2, p3, _STEPS)
 
 
-def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) -> pathops.Path:
+def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None, *,
+           root: tuple[float, float] | None = None) -> pathops.Path:
     """Ogonek pod literą ``base``, już na swoim miejscu (bez scalenia z literą)."""
     model = model or ogonek_model(profile)
     em = profile.upm
@@ -155,7 +156,7 @@ def ogonek(profile: FontProfile, base: str, model: OgonekModel | None = None) ->
         ref_h = min(profile.x_height, base_box.height)
         if ref_h < 0.44 * em and model.depth > 0:
             scale = min(scale, ref_h * (0.28 / model.depth))
-    root = ogonek_root(profile, base, model)
+    root = root or ogonek_root(profile, base, model)
     axis = ogonek_axis(model, scale, root)
     stem = profile.cap_stem if upper else profile.stem
     min_thick = min(em * 0.03, max(stem * 0.80, em * 0.014))

@@ -254,6 +254,27 @@ def patch(t: dict, atlas: np.ndarray, tiles: list[Tile], replace: bool = False,
             report.skipped.append((tile.char, "asset już ma ten znak"))
             continue
         w, h = tile.rect_w + 2 * pad, tile.rect_h + 2 * pad
+        # Reuse an exclusive cell only when its padding is clear of every other glyph.
+        if replace and code in chars and list(chars.values()).count(chars[code]) == 1:
+            glyphs = tmp_format.glyphs(t, len(atlas))
+            old = glyphs.get(chars[code])
+            if old and old.get("m_AtlasIndex", 0) == atlas_index:
+                rect = old["m_GlyphRect"]
+                box = _rect(rect["m_X"] - pad, rect["m_Y"] - pad, w, h)
+                if (rect["m_Width"] == tile.rect_w and rect["m_Height"] == tile.rect_h
+                        and _contains(_rect(0, 0, atlas.shape[1], len(atlas)), box)
+                        and not any(_intersects(box, other["m_GlyphRect"]) for gid, other in glyphs.items()
+                                    if gid != chars[code] and other.get("m_AtlasIndex", 0) == atlas_index)):
+                    _blit(atlas, box, tile.image)
+                    if tmp_format.is_old_format(t):
+                        row = next(g for g in t["m_glyphInfoList"] if int(g["id"]) == code)
+                        row.update(xOffset=tile.metrics["m_HorizontalBearingX"],
+                                   yOffset=tile.metrics["m_HorizontalBearingY"],
+                                   xAdvance=tile.metrics["m_HorizontalAdvance"])
+                    else:
+                        old["m_Metrics"] = dict(tile.metrics)
+                    report.added.append(tile.char)
+                    continue
         box = _place(free_rects, w, h)
         while box is None or not _clear_area(atlas, box):
             if box is not None:  # wolny prostokąt, ale z tuszem - nie ufamy mu
