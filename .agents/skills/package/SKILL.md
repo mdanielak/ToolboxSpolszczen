@@ -50,7 +50,7 @@ Najpierw skopiuj **oba** katalogi `templates/bepinex-portable/` i `templates/cop
 
 Instalator kopiujący i delta zachowują się zgodnie z `references/installer-contract.md`:
 sam szuka gry, pyta o ścieżkę tylko gdy jej nie znajdzie, przy innej wersji gry
-pyta `[T/n]` i ostrzega na pomarańczowo, pokazuje postęp, kończy zielonym/czerwonym
+pyta `[t/N]` i ostrzega na pomarańczowo, pokazuje postęp, kończy zielonym/czerwonym
 wynikiem i zapisuje log przy instalatorze. Nie dodawaj blokad, rollbacku, sum
 payloadu ani dodatkowych pytań.
 

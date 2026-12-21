@@ -36,7 +36,7 @@ class WorkflowInstructionsTests(unittest.TestCase):
         self.assertIn('instalator kopiujący jako domyślna metoda', package)
         self.assertIn('Delta tylko wyjątkowo', package)
         self.assertIn('napisz generator patchy', flat(deltas))
-        self.assertIn('[T/n]', contract)
+        self.assertIn('[t/N]', contract)
         self.assertIn('maks. 3', contract)
         for workflow in WORKFLOWS:
             with self.subTest(workflow=workflow):

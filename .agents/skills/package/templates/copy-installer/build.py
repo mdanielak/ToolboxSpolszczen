@@ -109,6 +109,9 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
                for p in folded):
             raise ValueError('Zasoby nie mogą wskazywać katalogu stanu instalatora')
     names = cfg['files']
+    keep = cfg.get('keep_existing', [])
+    if not isinstance(keep, list) or any(relative(p) not in names for p in keep):
+        raise ValueError('keep_existing: lista ścieżek obecnych także w files')
     launchers = {f'odinstaluj-spolszczenie-{cfg["slug"]}.{ext}' for ext in ('bat', 'sh')}
     if launchers & {p.casefold() for p in names}:
         raise ValueError('files: nazwa zarezerwowana dla odinstalatora w folderze gry')
@@ -154,6 +157,7 @@ def build(config, payload, readme, output, originals=None, log=print, extra_root
             log(f'[{index}/{len(sources)}] Spakowano: {name}')
         log('Przygotowuję instalatory Windows i Linux (bez Pythona u gracza).')
         lists = {'files': names, 'markers': cfg['markers'], 'exclude_markers': cfg['exclude_markers'],
+                 'keep_existing': keep,
                  'check_files': checks, 'check_hashes': expected}
         shell_cfg = '\n'.join(f'{k.upper()}={shlex.quote(cfg[k])}' for k in ('title', 'slug', 'version'))
         shell_cfg += '\nLAUNCH_OPTIONS=' + shlex.quote(launch_options)

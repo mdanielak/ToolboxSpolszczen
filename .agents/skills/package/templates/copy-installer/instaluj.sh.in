@@ -17,6 +17,7 @@ UNINSTALL=0
 GAME_ARG=
 OTHER_VERSION=0
 NOT_INSTALLED=0
+KEPT_FILES=0
 UNINSTALLER=
 SHOW_PROGRESS=0
 PROGRESS_OPEN=0
@@ -183,6 +184,7 @@ read_added() {  # wynik w tablicy ADDED (plik added.txt + stare wpisy "-<TAB>śc
     fi
     return 0
 }
+keeps_existing() { local item; for item in "${KEEP_EXISTING[@]}"; do [[ $item == "$1" ]] && return 0; done; return 1; }
 in_added() { local item; for item in "${ADDED[@]}"; do [[ $item == "$1" ]] && return 0; done; return 1; }
 
 sha_of() { local hash; hash=$(sha256sum -- "$1") || return 1; hash=${hash#\\}; printf '%s' "${hash:0:64}"; }
@@ -197,12 +199,14 @@ read_installed() {  # installed.tsv: "SHA-256<TAB>ścieżka" każdej wersji plik
         INSTALLED[$line]=1; RECORDED[${line#*$'\t'}]=1
     done < "$state/installed.tsv"
 }
-find_stale() {  # STALE: pliki, które gra podmieniła po instalacji (np. aktualizacja Steam) = nowe oryginały
+find_stale() {  # find_stale kopie ścieżka...; STALE: pliki, które gra podmieniła po instalacji (np. aktualizacja Steam) = nowe oryginały
     local base=$1 name hash
-    for name in "${FILES[@]}"; do
+    shift
+    for name in "$@"; do
         [[ -f $base/$name && -f $GAME/$name && -n ${RECORDED[$name]:-} ]] || continue
         hash=$(sha_of "$GAME/$name") || continue
-        [[ -n ${INSTALLED[$hash$'\t'$name]:-} ]] || STALE[$name]=1
+        # Równy kopii = oryginał przywrócony np. przez sprawdzenie spójności, a nie nowsza wersja.
+        [[ -n ${INSTALLED[$hash$'\t'$name]:-} || $hash == "$(sha_of "$base/$name")" ]] || STALE[$name]=1
     done
 }
 
@@ -228,15 +232,15 @@ install() {
     done
     local hashing=0
     command -v sha256sum > /dev/null && hashing=1
-    if (( hashing )); then read_installed "$state"; find_stale "$base"; fi
+    if (( hashing )); then read_installed "$state"; find_stale "$base" "${FILES[@]}"; fi
     if (( ${#CHECK_FILES[@]} )); then
         if (( ! hashing )); then
             say "$BULLET Wersja gry: nie sprawdzono (brak sha256sum)." "$C_YELLOW"
         elif version_differs "$base"; then
             say "$BULLET Wersja gry różni się od wersji, dla której przygotowano spolszczenie." "$C_ORANGE"
             say '  Spolszczenie może nie działać poprawnie.' "$C_ORANGE"
-            ask 'Czy kontynuować instalację? [T/n] '
-            [[ ${ANSWER,,} =~ ^[[:space:]]*(n|nie)[[:space:]]*$ ]] && cancel
+            ask 'Czy mimo to kontynuować instalację? [t/N] '
+            [[ ${ANSWER,,} =~ ^[[:space:]]*(t|tak)[[:space:]]*$ ]] || cancel
             OTHER_VERSION=1
         else
             say "$BULLET Wersja gry: zgodna."
@@ -250,6 +254,12 @@ install() {
         i=$((i + 1))
         say "[$i/${#FILES[@]}] Instaluję: $name" '' file-step
         source="$PACKAGE/GameFiles/$name"; target="$GAME/$name"; backup="$base/$name"
+        # Ustawienia gracza: kopiowane tylko wtedy, gdy pliku jeszcze nie ma.
+        if [[ -f $target ]] && keeps_existing "$name"; then
+            printf 'Zostawiam istniejące ustawienia: %s\n' "$name" >> "$LOG"
+            progress "$i" "${#FILES[@]}" 'Instalacja plików'
+            continue
+        fi
         if [[ -n ${STALE[$name]:-} ]]; then
             say "Gra zaktualizowała ten plik — odświeżam kopię oryginału: $name"
             cp -p -- "$target" "$backup" || fail "Nie udało się odświeżyć kopii: $name"
@@ -305,12 +315,19 @@ remove() {
     fi
     local -a restore=()
     shopt -s dotglob
-    for file in "$base"/**; do [[ -f $file ]] && restore+=("$file"); done
+    for file in "$base"/**; do [[ -f $file ]] && restore+=("${file#"$base"/}"); done
     shopt -u dotglob
     read_added "$state"
+    # Kopia sprzed aktualizacji gry cofnęłaby część plików do starej wersji, więc nowszy plik zostaje.
+    if command -v sha256sum > /dev/null; then read_installed "$state"; find_stale "$base" "${restore[@]}"; fi
     total=$(( ${#restore[@]} + ${#ADDED[@]} ))
-    for file in "${restore[@]}"; do
-        i=$((i + 1)); name=${file#"$base"/}
+    for name in "${restore[@]}"; do
+        i=$((i + 1)); file="$base/$name"
+        if [[ -n ${STALE[$name]:-} ]]; then
+            say "Zostawiam plik z nowszej wersji gry: $name"
+            KEPT_FILES=$((KEPT_FILES + 1))
+            continue
+        fi
         say "[$i/$total] Przywracam: $name" '' file-step
         mkdir -p -- "$(dirname -- "$GAME/$name")" && cp -p -- "$file" "$GAME/$name" || fail "Nie udało się przywrócić: $name"
         progress "$i" "$total" 'Przywracanie plików'
@@ -351,6 +368,10 @@ elif (( OTHER_VERSION )); then
     result 'Spolszczenie zainstalowane, ale może nie działać (inna wersja gry).' "$C_ORANGE"
 else
     result "$SUCCESS_MARK$(action_done) pomyślnie! :)" "$C_GREEN"
+fi
+if (( KEPT_FILES )); then
+    say "$BULLET Gra została zaktualizowana po instalacji spolszczenia. Pozostawiono nowsze pliki gry: $KEPT_FILES." "$C_YELLOW"
+    say '  Sprawdź spójność plików gry w Steam (Właściwości → Zainstalowane pliki) lub w swoim launcherze.' "$C_YELLOW"
 fi
 if (( ! UNINSTALL )) && [[ -n $LAUNCH_OPTIONS ]]; then
     # Paczka Windows (Proton) ustawia WINEDLLOVERRIDES; natywna Linux zawsze działa na Linuxie.

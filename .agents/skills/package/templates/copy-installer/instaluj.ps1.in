@@ -179,15 +179,24 @@ function ReadInstalled([string]$state) {
     if ([IO.File]::Exists($list)) { foreach ($line in [IO.File]::ReadAllLines($list)) { if ($line -match '^[0-9a-f]{64}\t.+$') { [void]$installed.Add($line) } } }
     return ,$installed
 }
-function FindStale([string]$game, [string]$baseRoot, $installed) {
+function BaseFiles([string]$baseRoot) {
+    # Ścieżki względne wszystkich kopii oryginałów, także plików, których nie ma już w tej paczce.
+    if (![IO.Directory]::Exists($baseRoot)) { return ,@() }
+    return ,@([IO.Directory]::GetFiles($baseRoot, '*', [IO.SearchOption]::AllDirectories) |
+        ForEach-Object { $_.Substring($baseRoot.Length + 1).Replace('\', '/') })
+}
+function FindStale([string]$game, [string]$baseRoot, $installed, $names) {
     # Pliki, które gra podmieniła po instalacji (np. aktualizacja Steam) = nowe oryginały.
     $recorded = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $installed) { [void]$recorded.Add($entry.Substring(65)) }
     $stale = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-    foreach ($name in $files) {
+    foreach ($name in $names) {
         $target = InGame $game $name
-        if ($recorded.Contains($name) -and [IO.File]::Exists((InGame $baseRoot $name)) -and [IO.File]::Exists($target) -and
-            !$installed.Contains((Sha256 $target) + "`t" + $name)) { [void]$stale.Add($name) }
+        $backup = InGame $baseRoot $name
+        if (!$recorded.Contains($name) -or ![IO.File]::Exists($backup) -or ![IO.File]::Exists($target)) { continue }
+        $hash = Sha256 $target
+        # Równy kopii = oryginał przywrócony np. przez sprawdzenie spójności, a nie nowsza wersja.
+        if (!$installed.Contains($hash + "`t" + $name) -and $hash -ne (Sha256 $backup)) { [void]$stale.Add($name) }
     }
     return ,$stale
 }
@@ -215,13 +224,13 @@ function Install([string]$game) {
     }
     $script:otherVersion = $false
     $installed = ReadInstalled $state
-    $stale = FindStale $game $baseRoot $installed
+    $stale = FindStale $game $baseRoot $installed $files
     if ($check_files.Count) {
         if (VersionDiffers $game $baseRoot $stale) {
             Say "$bullet Wersja gry różni się od wersji, dla której przygotowano spolszczenie." 'DarkYellow'
             Say '  Spolszczenie może nie działać poprawnie.' 'DarkYellow'
-            $answer = Ask 'Czy kontynuować instalację? [T/n] '
-            if ($answer -and $answer.Trim() -match '^(n|nie)$') { Cancel }
+            $answer = Ask 'Czy mimo to kontynuować instalację? [t/N] '
+            if (!$answer -or $answer.Trim() -notmatch '^(t|tak)$') { Cancel }
             $script:otherVersion = $true
         } else {
             Say "$bullet Wersja gry: zgodna."
@@ -236,6 +245,12 @@ function Install([string]$game) {
         $source = InGame (Join-Path $package 'GameFiles') $name
         $target = InGame $game $name
         $backup = InGame $baseRoot $name
+        # Ustawienia gracza: kopiowane tylko wtedy, gdy pliku jeszcze nie ma.
+        if ($keep_existing -contains $name -and [IO.File]::Exists($target)) {
+            LogOnly "Zostawiam istniejące ustawienia: $name"
+            Progress $i $files.Count 'Instalacja plików'
+            continue
+        }
         if ($stale.Contains($name)) {
             Say "Gra zaktualizowała ten plik — odświeżam kopię oryginału: $name"
             [IO.File]::Copy($target, $backup, $true)
@@ -293,15 +308,21 @@ function Remove([string]$game) {
         return
     }
     $baseRoot = Join-Path $state 'base'
-    $restore = @()
-    if ([IO.Directory]::Exists($baseRoot)) { $restore = @([IO.Directory]::GetFiles($baseRoot, '*', [IO.SearchOption]::AllDirectories)) }
+    $restore = BaseFiles $baseRoot
+    # Kopia sprzed aktualizacji gry cofnęłaby część plików do starej wersji, więc nowszy plik zostaje.
+    $stale = FindStale $game $baseRoot (ReadInstalled $state) $restore
     $added = @()
     foreach ($name in (ReadAdded $state)) { $added += $name }
     $total = $restore.Count + $added.Count
     $i = 0
-    foreach ($backup in $restore) {
+    foreach ($name in $restore) {
         $i++
-        $name = $backup.Substring($baseRoot.Length + 1).Replace('\', '/')
+        if ($stale.Contains($name)) {
+            Say "Zostawiam plik z nowszej wersji gry: $name"
+            $script:keptFiles++
+            continue
+        }
+        $backup = InGame $baseRoot $name
         Say ('[{0}/{1}] Przywracam: {2}' -f $i, $total, $name) -FileStep
         $target = InGame $game $name
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
@@ -322,6 +343,7 @@ $code = 0
 $cancelled = $false
 $otherVersion = $false
 $notInstalled = $false
+$keptFiles = 0
 $uninstaller = $null
 $done = if ($Uninstall) { 'Odinstalowanie zakończone' } else { 'Instalacja zakończona' }
 $failed = if ($Uninstall) { 'Odinstalowanie nie powiodło się' } else { 'Instalacja nie powiodła się' }
@@ -343,6 +365,10 @@ try {
         Result 'Spolszczenie zainstalowane, ale może nie działać (inna wersja gry).' 'DarkYellow'
     } else {
         Result "$successMark$done pomyślnie! :)" 'Green'
+    }
+    if ($keptFiles) {
+        Say "$bullet Gra została zaktualizowana po instalacji spolszczenia. Pozostawiono nowsze pliki gry: $keptFiles." 'Yellow'
+        Say '  Sprawdź spójność plików gry w Steam (Właściwości → Zainstalowane pliki) lub w swoim launcherze.' 'Yellow'
     }
     if ($uninstaller) { Say "$bullet Odinstalator jest w folderze gry: $uninstaller" }
 } catch {

@@ -28,10 +28,15 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
   znacznik, aby pominąć folder automatycznie i odrzucić jego ręczne wskazanie.
   Użyj znacznika, którego nie ma w obsługiwanej wersji gry.
 - `files`: gotowe pliki spolszczenia, ścieżki względne z `/`.
+- `keep_existing` (opcjonalne): pliki z `files` z ustawieniami gracza. Instalator kopiuje je
+  tylko wtedy, gdy nie ma ich w grze; odinstalowanie usuwa je jak inne dodane pliki.
 - `version_check` (opcjonalne, **maks. 3**): kluczowe pliki gry, np. EXE lub główny
   plik danych. Build liczy ich SHA-256 z `--originals` (czysta gra, dla której
-  powstało spolszczenie). Przy innej wersji instalator pyta `[T/n]`, a po instalacji
+  powstało spolszczenie). Przy innej wersji instalator pyta `[t/N]`
+  (Enter anuluje), a po instalacji
   pokazuje pomarańczowe ostrzeżenie. Nigdy nie odmawia sam z siebie.
+  W Unity wybierz `<Gra>_Data/boot.config` zamiast EXE: `build-guid` zmienia się z każdą
+  kompilacją, a EXE często zostaje bez zmian.
 - `app_id`, `process_names` ze starych konfiguracji są ignorowane.
 - `launch_options` (opcjonalne): jedna linia opcji uruchamiania dla Steama.
   Instalator Bash wyświetla ją po instalacji. Generator BepInEx ustawia ją wg platformy.
@@ -44,7 +49,7 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
    Steam (też Flatpak), `~/Games/Heroic`, `~/Games`. Jedna gra → automatycznie;
    kilka → wybór numeru; brak → pytanie o ścieżkę (zła ścieżka → ponowne pytanie,
    Enter → anulowanie).
-3. Sprawdzenie wersji (jeśli `version_check`): inna wersja → `[T/n]`.
+3. Sprawdzenie wersji (jeśli `version_check`): inna wersja → `[t/N]`.
 4. Pasek `i/N` w terminalu oraz `[i/N] Instaluję: …` w logu i po przekierowaniu.
    Przed pierwszym nadpisaniem oryginał
    trafia do `<gra>/.<slug>-pl/base/`; pliki, których wcześniej nie było, są
@@ -56,7 +61,9 @@ Generator nie nadpisuje istniejącego wydania; każda budowa ma osobny log obok 
    BAT informuje o konieczności rozpakowania całego ZIP-a, gdy brakuje plików paczki.
    Po wyniku w terminalu instalator czeka na Enter (`TOOLBOX_NO_PAUSE=1` wyłącza pauzę).
 6. Odinstalowanie (bez `GameFiles`): przywraca `base/`, usuwa pliki z `added.txt`,
-   kasuje `.<slug>-pl`. Działa także po aktualizacji gry i ze stanem po starszym
+   kasuje `.<slug>-pl`. Plik, który gra podmieniła po instalacji (suma
+   spoza `installed.tsv`), zostaje, a gracz dostaje zalecenie sprawdzenia spójności plików.
+   Bez `sha256sum` i ze starszym stanem przywracane jest całe `base/`. Działa także ze stanem po starszym
    instalatorze (`base/` + wpisy `-` w `base.tsv`). Instalacja zapisuje w folderze gry
    `odinstaluj-spolszczenie-<slug>.bat` (PS1) lub `.sh` (Bash), a kopię skryptu w `.<slug>-pl/`:
    gracz odinstaluje spolszczenie także po skasowaniu paczki. Ten plik jest w `added.txt`.

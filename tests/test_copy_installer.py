@@ -167,6 +167,10 @@ class BuildTests(Fixture):
                 self.config['exclude_markers'] = names
                 self.build(ok=False)
 
+    def test_keep_existing_must_be_listed_in_files(self):
+        self.config['keep_existing'] = ['Data/inny.txt']
+        self.assertIn('keep_existing', self.build(ok=False).stdout)
+
     def test_legacy_fields_are_ignored(self):
         self.config.update(app_id='123', process_names=['Game.exe'])
         self.build()
@@ -262,14 +266,55 @@ class PlayerScenarios:
         shutil.rmtree(release / 'GameFiles')
         (self.game / 'Data/tekst PL.txt').write_bytes(b'changed by game update')
         self.check(self.play(release, self.game, uninstall=True))
+        # Nowszy plik gry zostaje: stara kopia cofnęłaby część gry do poprzedniej wersji.
+        self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'changed by game update')
+        log = self.last_log(release)
+        self.assertIn('Zostawiam plik z nowszej wersji gry: Data/tekst PL.txt', log)
+        self.assertIn('Sprawdź spójność plików gry', log)
+        self.assertFalse((self.game / 'Data/new.txt').exists())
+        self.assertFalse(self.state.exists())
+
+    def test_uninstall_after_store_already_restored_originals(self):
+        release = self.build()
+        self.check(self.play(release, self.game))
+        (self.game / 'Data/tekst PL.txt').write_bytes(b'EN original')  # np. sprawdzenie spójności w Steam
+        self.check(self.play(release, self.game, uninstall=True))
         self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
+        self.assertNotIn('nowszej wersji gry', self.last_log(release))
+
+    def test_uninstall_restores_file_deleted_from_game(self):
+        release = self.build()
+        self.check(self.play(release, self.game))
+        (self.game / 'Data/tekst PL.txt').unlink()
+        self.check(self.play(release, self.game, uninstall=True))
+        self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
+
+    def test_uninstall_restores_file_dropped_from_newer_release(self):
+        first = self.build()
+        self.check(self.play(first, self.game))
+        self.config['files'] = ['Data/new.txt']
+        second = self.build()
+        self.check(self.play(second, self.game))
+        self.check(self.play(second, self.game, uninstall=True))
+        self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
+
+    def test_keep_existing_preserves_player_settings(self):
+        self.config['keep_existing'] = ['Data/new.txt']
+        release = self.build()
+        self.check(self.play(release, self.game))
+        self.assertEqual((self.game / 'Data/new.txt').read_bytes(), b'new file')
+        (self.game / 'Data/new.txt').write_bytes(b'player settings')
+        self.check(self.play(release, self.game))
+        self.assertEqual((self.game / 'Data/new.txt').read_bytes(), b'player settings')
+        self.check(self.play(release, self.game, uninstall=True))
+        self.assertFalse((self.game / 'Data/new.txt').exists())
 
     def test_reinstall_after_game_update_refreshes_backup(self):
         self.config['version_check'] = ['Data/tekst PL.txt']
         release = self.build()
         self.check(self.play(release, self.game))
         (self.game / 'Data/tekst PL.txt').write_bytes(b'EN v2')  # aktualizacja gry nadpisała tłumaczenie
-        self.check(self.play(release, self.game, answers='\n'))
+        self.check(self.play(release, self.game, answers='t\n'))
         log = self.last_log(release)
         self.assertIn('różni się od wersji', log)
         self.assertIn('odświeżam kopię oryginału', log)
@@ -310,19 +355,21 @@ class PlayerScenarios:
         self.assertFalse((demo / f'.{SLUG}-pl').exists())
         self.assertTrue((self.game / 'Data/new.txt').is_file())
 
-    def test_other_game_version_no_cancels_without_changes(self):
+    def test_other_game_version_no_or_enter_cancels_without_changes(self):
         release = self.build()
         (self.game / 'ToolboxTestGame.exe').write_bytes(b'exe v2')
-        self.check(self.play(release, self.game, answers='n\n'), code=2)
-        log = self.last_log(release)
-        self.assertIn('różni się od wersji', log)
-        self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
-        self.assertFalse(self.state.exists())
+        for answer in ('n\n', '\n', ''):
+            with self.subTest(answer=answer):
+                self.check(self.play(release, self.game, answers=answer), code=2)
+                log = self.last_log(release)
+                self.assertIn('różni się od wersji', log)
+                self.assertEqual((self.game / 'Data/tekst PL.txt').read_bytes(), b'EN original')
+                self.assertFalse(self.state.exists())
 
     def test_other_game_version_yes_installs_with_warning(self):
         release = self.build()
         (self.game / 'ToolboxTestGame.exe').write_bytes(b'exe v2')
-        self.check(self.play(release, self.game, answers='\n'))
+        self.check(self.play(release, self.game, answers='Tak\n'))
         log = self.last_log(release)
         self.assertIn('zainstalowane, ale może nie działać', log)
         self.assertNotIn('zakończona sukcesem', log)
