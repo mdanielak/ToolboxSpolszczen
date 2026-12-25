@@ -246,3 +246,7 @@ Szczegóły i dowody: [cases/enigma-of-fear.md](cases/enigma-of-fear.md). Unity 
 - `cases/the-pale-beyond.md` — Unity 2021.3.45f2 Mono + BepInEx 5; Ink JSON (`ThePaleBeyondAlphaScript`, 38 263) przez Harmony Prefix na `Ink.Runtime.Story(string)` + `DOMINICA-PL` (FontPL v2) i dynamiczne fallbacki TMP.
 - `cases/murders-on-the-yangtze-river.md` — Unity 2019.4 IL2CPP + HybridCLR + YooAsset 2.0.0 (little-endian `FileCRC` w manifeście), JSON w `ConfigData/*_en_*.bundle`, 8 bundli TMP SDF (`font-deprecated`).
 - `cases/chained-echoes.md` — Unity 2020.3.36f1 IL2CPP (Linux natywny), BGDatabase v7 + Pixel Crushers Dialogue System w Addressables, `FontPL v2` + legacy bitmapowe `UnityEngine.Font` (`uv.height < 0`).
+
+## The Colonists — Unity 2021.3.45f2 Mono, I2
+
+[Przypadek](cases/the-colonists.md). Po Replace odtwarzać dodatkowy język przed filtrem kodów. W tym buildzie I2 wymagało LF po cytowanym ostatnim polu. Sprawdzić wynik GetTranslation i restart.

@@ -38,4 +38,4 @@ Tylko wzorce niezależne od gry. Format: wzorzec — poprawnie — źródło / l
 - Niesprawdzone ciągi tekstowe zahardkodowane bezpośrednio w kodzie/skryptach poza główną tabelą tłumaczeń — po ukończeniu korpusu wykonuj statyczną inspekcję zasobów pod kątem pozostałych napisów gracza — Mindcop
 - W opisach mechaniki porównuj warunek, moment aktywacji, skutek i wartości w równoległych opisach. Rozróżniaj zmianę tempa od zmiany czasu trwania — 2 gry
 - Przy zaimkach i pokrewieństwie zestawiaj kwestię z opisem uczestników sceny — Ender Magnolia
-- Zdanie sklejane z etykiet, wartości i klawiszy, które jest poprawne tylko we fragmentach — odczytaj wynik jako całość, sprawdź składnię i odstępy na granicach — 2 gry
+- Zdanie sklejane z etykiet, wartości i klawiszy, które jest poprawne tylko we fragmentach — odczytaj wynik jako całość, sprawdź składnię i odstępy na granicach — 3 gry
